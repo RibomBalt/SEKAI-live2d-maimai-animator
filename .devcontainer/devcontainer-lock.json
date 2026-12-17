@@ -1,0 +1,29 @@
+{
+  "features": {
+    "ghcr.io/ribombalt/coding-agent-devcontainer/agent-browser:1": {
+      "version": "1.0.1",
+      "resolved": "ghcr.io/ribombalt/coding-agent-devcontainer/agent-browser@sha256:e81fbed8567b5d947a1f80ccf972bd2c5e4fc14c4240faeb6a8712d470671b97",
+      "integrity": "sha256:e81fbed8567b5d947a1f80ccf972bd2c5e4fc14c4240faeb6a8712d470671b97"
+    },
+    "ghcr.io/ribombalt/coding-agent-devcontainer/codex:1": {
+      "version": "1.0.3",
+      "resolved": "ghcr.io/ribombalt/coding-agent-devcontainer/codex@sha256:e37da922f83e15f5c4a92794434be3964d61bf346f187c494d92ab250ad88298",
+      "integrity": "sha256:e37da922f83e15f5c4a92794434be3964d61bf346f187c494d92ab250ad88298"
+    },
+    "ghcr.io/ribombalt/coding-agent-devcontainer/git-delta:1": {
+      "version": "1.0.2",
+      "resolved": "ghcr.io/ribombalt/coding-agent-devcontainer/git-delta@sha256:3dd328bf94a83e34e0926060f1bd98e84ef973713deba81b92921ab50d302ebc",
+      "integrity": "sha256:3dd328bf94a83e34e0926060f1bd98e84ef973713deba81b92921ab50d302ebc"
+    },
+    "ghcr.io/ribombalt/coding-agent-devcontainer/pi:1": {
+      "version": "1.0.1",
+      "resolved": "ghcr.io/ribombalt/coding-agent-devcontainer/pi@sha256:132425fdefbabdc9147aa33f49a88fd3fcbd80ecc505ddfd8b9b77347bfcef17",
+      "integrity": "sha256:132425fdefbabdc9147aa33f49a88fd3fcbd80ecc505ddfd8b9b77347bfcef17"
+    },
+    "ghcr.io/ribombalt/coding-agent-devcontainer/x11:1": {
+      "version": "1.0.0",
+      "resolved": "ghcr.io/ribombalt/coding-agent-devcontainer/x11@sha256:b17537f07d60a3e2db81597d6b45cf4bba8314f8c3e2d9b9ad9cea404475a9a7",
+      "integrity": "sha256:b17537f07d60a3e2db81597d6b45cf4bba8314f8c3e2d9b9ad9cea404475a9a7"
+    }
+  }
+}

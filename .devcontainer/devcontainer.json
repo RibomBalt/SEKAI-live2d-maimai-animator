@@ -1,0 +1,81 @@
+{
+    "name": "OpenCode Sandbox",
+    "image": "ghcr.io/ribombalt/coding-agent-devcontainer-base:latest",
+    "features": {
+        "ghcr.io/ribombalt/coding-agent-devcontainer/agent-browser:1": {},
+        "ghcr.io/ribombalt/coding-agent-devcontainer/codex:1": {},
+        "ghcr.io/ribombalt/coding-agent-devcontainer/git-delta:1": {},
+        "ghcr.io/ribombalt/coding-agent-devcontainer/pi:1": {},
+        "ghcr.io/ribombalt/coding-agent-devcontainer/x11:1": {}
+    },
+    "runArgs": [
+        "--cap-add=NET_ADMIN",
+        "--cap-add=NET_RAW",
+        "--label=io.github.ribombalt.coding-agent-devcontainer.managed=true",
+        "--gpus=all"
+    ],
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "dbaeumer.vscode-eslint",
+                "esbenp.prettier-vscode",
+                "eamodio.gitlens",
+                "charliermarsh.ruff",
+                "ms-python.python",
+                "ms-python.vscode-pylance"
+            ],
+            "settings": {
+                "editor.formatOnSave": true,
+                "[python]": {
+                    "editor.defaultFormatter": "charliermarsh.ruff"
+                },
+                "editor.defaultFormatter": "esbenp.prettier-vscode",
+                "editor.codeActionsOnSave": {
+                    "source.fixAll.eslint": "explicit"
+                },
+                "terminal.integrated.defaultProfile.linux": "zsh",
+                "terminal.integrated.profiles.linux": {
+                    "bash": {
+                        "path": "bash",
+                        "icon": "terminal-bash"
+                    },
+                    "zsh": {
+                        "path": "zsh"
+                    }
+                }
+            }
+        }
+    },
+    "appPort": [
+        "${localEnv:DEVCONTAINER_SSH_PORT:40022}:2222"
+    ],
+    "remoteUser": "node",
+    "mounts": [
+        "source=devcontainer-bashhistory-${devcontainerId},target=/commandhistory,type=volume",
+        "source=${env:HOME}/.ssh/id_ed25519.pub,target=/ssh-auth-key.pub,type=bind,readonly",
+        "source=devcontainer-ssh-hostkey,target=/home/node/.ssh/host_ssh_key,type=volume",
+        "source=devcontainer-pnpm-home,target=/usr/local/share/pnpm-global,type=volume",
+        "source=devcontainer-uv-cache,target=/home/node/.cache/uv,type=volume"
+    ],
+    "containerEnv": {
+        "NODE_OPTIONS": "--max-old-space-size=4096",
+        "POWERLEVEL9K_DISABLE_GITSTATUS": "true",
+        "HTTP_PROXY": "http://host.docker.internal:7890",
+        "HTTPS_PROXY": "http://host.docker.internal:7890",
+        "NO_PROXY": "localhost,127.0.0.1,host.docker.internal",
+        "http_proxy": "http://host.docker.internal:7890",
+        "https_proxy": "http://host.docker.internal:7890",
+        "no_proxy": "localhost,127.0.0.1,host.docker.internal",
+        "NVIDIA_VISIBLE_DEVICES": "all",
+        "NVIDIA_DRIVER_CAPABILITIES": "compute,utility"
+    },
+    "remoteEnv": {
+        "OPENCODE_SERVER_USERNAME": "${localEnv:OPENCODE_SERVER_USERNAME}",
+        "OPENCODE_SERVER_PASSWORD": "${localEnv:OPENCODE_SERVER_PASSWORD}"
+    },
+    "workspaceMount": "source=${localWorkspaceFolder},target=/workspace/live2d-maimai,type=bind,consistency=delegated",
+    "workspaceFolder": "/workspace/live2d-maimai",
+    "postCreateCommand": "if [ -f \"$HOME/.zshrc\" ]; then sed -i 's/^export TERM=xterm$/export TERM=\"${TERM:-xterm}\"/' \"$HOME/.zshrc\"; fi",
+    "postStartCommand": "/home/node/.local/bin/init-ssh.sh",
+    "waitFor": "postStartCommand"
+}
