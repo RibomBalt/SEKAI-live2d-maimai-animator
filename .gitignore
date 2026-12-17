@@ -1,0 +1,39 @@
+# 临时文件与本地环境
+/tmp/
+.env
+.env.local
+config/config.local.yml
+
+# 生成产物：小型 JSON 可入库，大体积派生物忽略
+/artifacts/videos/
+/artifacts/frames/
+/artifacts/shots/
+/artifacts/tmp/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+.pnpm-store/
+playwright-report/
+test-results/
+
+# 日志与编辑器/系统杂项
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
