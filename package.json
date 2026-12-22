@@ -2,9 +2,10 @@
   "name": "live2d-maimai",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "preview": "node live2d_maimai/frontend/server.mjs",
+    "test": "uv run pytest",
+    "test:browser": "node tests/browser.mjs"
   },
   "keywords": [],
   "author": "",
@@ -17,5 +18,10 @@
     }
   },
   "packageManager": "pnpm@11.24.0",
-  "type": "module"
+  "type": "module",
+  "devDependencies": {
+    "playwright-core": "^1.66.0",
+    "prettier": "^3.10.3"
+  },
+  "private": true
 }

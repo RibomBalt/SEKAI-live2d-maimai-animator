@@ -2,4 +2,29 @@
 name = "live2d-maimai"
 version = "0.1.0"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["live2d_maimai*"]
+
+[tool.setuptools.package-data]
+"live2d_maimai.frontend" = ["*.js", "*.mjs", "*.html", "*.css", "export/*.mjs"]
+
+[project.scripts]
+maimai = "live2d_maimai.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

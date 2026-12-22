@@ -1,0 +1,424 @@
+const tau = 2 * Math.PI;
+const mint = "#82f8e2",
+  coral = "#ff94b1",
+  gold = "#ffe475",
+  white = "#f7f8ff";
+export function timecode(t) {
+  // Round once to avoid displaying e.g. a beat at 4.999999999999996 as 4.999.
+  const ms = Math.round(t * 1000);
+  return (
+    Math.floor(ms / 60000) +
+    ":" +
+    String(Math.floor(ms / 1000) % 60).padStart(2, "0") +
+    "." +
+    String(ms % 1000).padStart(3, "0")
+  );
+}
+function at(path, t) {
+  let i = path.findIndex((p) => p[0] >= t);
+  if (i < 0) return path.at(-1).slice(1);
+  if (!i) return path[0].slice(1);
+  const [a, x, y] = path[i - 1],
+    [b, u, v] = path[i];
+  return [x + ((u - x) * (t - a)) / (b - a), y + ((v - y) * (t - a)) / (b - a)];
+}
+// The timed path starts after the wait already parsed from simai. A
+// deliberate late hand sweep may change clearing, never the moving star.
+export function railTime(n, t) {
+  return Math.max(n.start, Math.min(n.end, t));
+}
+export async function board(canvas, data, cover) {
+  const c = canvas.getContext("2d");
+  const {
+    center: [cx, cy],
+    radius: r,
+  } = data.config;
+  const notes = data.notes;
+  let cursor = 0;
+  const icons = {};
+  function icon(name) {
+    if (!icons[name]) {
+      const image = new Image();
+      image.src = "/icons/" + name + ".svg";
+      icons[name] = image;
+    }
+    return icons[name];
+  }
+  for (const [index, n] of notes.entries()) {
+    n.start = n.path[0][0];
+    n.end = n.path.at(-1)[0];
+    n.strike = data.jack_pads?.[index];
+    n.slide = ["slide", "wifi"].includes(n.kind);
+    if (n.slide) {
+      n.sweep = data.clearing_paths?.[index] ?? n.path;
+      if (n.sweep[0][0] < n.start - 1e-6 || n.start < n.head - 1e-6)
+        throw Error("Invalid slide launch for " + n.token);
+    }
+    n.touch = n.kind.startsWith("touch");
+    n.each = n.flags.includes("e");
+    n.break = n.flags.includes("b");
+    // Separate simultaneous stars already have gold heads. Distinguish
+    // the branches of a shared star with gold rails as well.
+    n.color = n.break
+      ? "#ff9353"
+      : n.each && (!n.slide || n.token.includes("*"))
+        ? gold
+        : n.slide
+          ? mint
+          : coral;
+    if (!n.slide) {
+      const type = n.kind === "star" ? "slide-head" : n.kind;
+      const ex = n.flags.includes("x");
+      const suffix = n.break
+        ? "-break" + (ex ? "-ex" : "")
+        : ex
+          ? "-ex"
+          : n.each
+            ? "-each"
+            : "";
+      // All TOUCH HOLD faces use the four-colour sprite. The ring still
+      // signals EACH, and the progress arc still shows the remaining time.
+      n.image = icon(type === "touch-hold" ? type : type + suffix);
+    }
+  }
+  for (const key of ["tap", "hold", "slide-head", "touch"]) icon(key);
+  await Promise.all(Object.values(icons).map((img) => img.decode()));
+  function circle(x, y, r, color, line = 0) {
+    c.beginPath();
+    c.arc(x, y, r, 0, tau);
+    if (line) {
+      c.strokeStyle = color;
+      c.lineWidth = line;
+      c.stroke();
+    } else {
+      c.fillStyle = color;
+      c.fill();
+    }
+  }
+  function line(x, y, u, v, width, color) {
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(u, v);
+    c.lineWidth = width;
+    c.strokeStyle = color;
+    c.stroke();
+  }
+  function text(
+    s,
+    x,
+    y,
+    size,
+    color = white,
+    bold = 600,
+    align = "left",
+    width = 460,
+  ) {
+    c.fillStyle = color;
+    c.textAlign = align;
+    c.font = bold + " " + size + 'px "Noto Sans CJK SC",sans-serif';
+    c.fillText(s, x, y, width);
+  }
+  function info(t, visible, palms, joints) {
+    c.save();
+    if (cover) {
+      c.beginPath();
+      c.roundRect(108, 286, 294, 294, 20);
+      c.clip();
+      c.drawImage(cover, 108, 286, 294, 294);
+    }
+    c.restore();
+    text(
+      "TRACK   /   " +
+        (data.difficulty === 6
+          ? "Re:MASTER"
+          : data.difficulty === 5
+            ? "MASTER"
+            : "LEVEL " + data.difficulty),
+      108,
+      242,
+      22,
+      mint,
+    );
+    text(data.title.replace(/^\[\w+\] /, ""), 106, 652, 47);
+    text(data.artist, 108, 706, 27, "#d5d8e8", 400);
+    line(108, 752, 402, 752, 2, "#ffffff45");
+    text("LV. " + data.level, 108, 798, 23, white);
+    text(
+      (data.tempo.filter((a) => a[0] <= t).at(-1)?.[1] || "—") + " BPM",
+      402,
+      798,
+      23,
+      white,
+      600,
+      "right",
+    );
+    const x = 1500;
+    text("PLAYBACK     /     60 FPS", x, 242, 22, mint);
+    text(timecode(t), x - 3, 338, 52);
+    line(x, 376, x + 302, 376, 5, "#ffffff36");
+    line(x, 376, x + (302 * t) / data.duration, 376, 5, mint);
+    text(visible ? "掌心位置   /   px" : "谱面预览", x, 468, 24, "#d5d8e8");
+    if (visible) {
+      if (joints) text("腕角", 1802, 468, 24, "#d5d8e8", 600, "right");
+      palms.forEach(([px, py], i) => {
+        if (joints) {
+          const j = joints[i],
+            delta = j.angle - j.forearm;
+          const bend =
+            (Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) * 180) /
+            Math.PI;
+          text(
+            bend.toFixed(1) + "°",
+            1802,
+            536 + i * 60,
+            27,
+            i ? coral : mint,
+            600,
+            "right",
+          );
+        }
+        circle(x + 10, 526 + i * 60, 9, i ? coral : mint);
+        text(
+          (i ? "L" : "R") + "     " + Math.round(px) + " , " + Math.round(py),
+          x + 42,
+          536 + i * 60,
+          27,
+        );
+      });
+    }
+    const legend = [
+      ["tap", "TAP"],
+      ["hold", "HOLD"],
+      ["slide-head", "SLIDE"],
+      ["touch", "TOUCH"],
+    ];
+    legend.forEach(([id, label], i) => {
+      const u = x + (i % 2) * 168,
+        v = 703 + Math.floor(i / 2) * 62;
+      if (icon(id).complete) c.drawImage(icon(id), u - 6, v - 30, 44, 44);
+      text(label, u + 48, v, 21, "#e6e9f5");
+    });
+  }
+  function ring() {
+    circle(0, 0, r + 29, "#14193344");
+    circle(0, 0, r, "#ffffffb0", 2);
+    for (let k = 0; k < 8; k++) {
+      const a = ((k + 0.5) * tau) / 8;
+      c.beginPath();
+      c.arc(0, 0, r + 18, a - 0.325, a + 0.325);
+      c.lineWidth = 9;
+      c.strokeStyle = "#ffffff62";
+      c.stroke();
+      const x = Math.sin(a),
+        y = -Math.cos(a);
+      circle(x * r, y * r, 6, "#ffffff99");
+      circle(x * (r + 46), y * (r + 46), 17, "#16253cbb");
+      text(
+        String(k + 1),
+        x * (r + 46),
+        y * (r + 46) + 8,
+        21,
+        white,
+        700,
+        "center",
+      );
+      line(x * 42, y * 42, x * r, y * r, 1.5, "#ffffff38");
+    }
+    circle(0, 0, 7, "#ffffff80", 2);
+  }
+  function drawNote(n, t, overlay) {
+    // At impact the tracing star takes over at the same point. Avoid
+    // drawing the struck TAP for another 130 ms over the stationary star.
+    if (n.kind === "star" && n.token.includes("[") && t >= n.head) return;
+    const marker = n.slide ? railTime(n, t) : t;
+    const pending = n.slide && overlay ? t : marker;
+    const route = n.slide && overlay ? n.sweep : n.path;
+    const [x, y] = at(route, pending);
+    const remain = n.start - t;
+    const jack = n.strike && overlay;
+    if (jack && remain < 0) return;
+    c.save();
+    c.globalAlpha = Math.min(
+      0.93,
+      (n.end - t + 0.135) * 7.4,
+      Math.max(0, (t - n.head + 0.76) * 5),
+    );
+    if (n.slide) {
+      c.globalAlpha *= 0.85;
+      c.beginPath();
+      c.moveTo(x * r, y * r);
+      for (const [s, u, v] of route) if (s > pending) c.lineTo(u * r, v * r);
+      c.lineWidth = 15;
+      c.strokeStyle = "#14233490";
+      c.stroke();
+      c.lineWidth = 4;
+      c.strokeStyle = n.color;
+      c.stroke();
+      let carry = 0,
+        ax = x * r,
+        ay = y * r;
+      c.beginPath();
+      for (const [stamp, u, v] of route) {
+        if (stamp <= pending) continue;
+        const dx = u * r - ax,
+          dy = v * r - ay,
+          dist = Math.hypot(dx, dy);
+        if (dist < 1e-4) continue;
+        const ex = dx / dist,
+          ey = dy / dist;
+        for (; carry < dist; carry += 22) {
+          const px = ax + ex * carry,
+            py = ay + ey * carry;
+          c.moveTo(px - 6 * ex - 8 * ey, py - 6 * ey + 8 * ex);
+          c.lineTo(px + 2 * ex, py + 2 * ey);
+          c.lineTo(px - 6 * ex + 8 * ey, py - 6 * ey - 8 * ex);
+        }
+        carry -= dist;
+        ax = u * r;
+        ay = v * r;
+      }
+      c.stroke();
+      if (t >= n.head) {
+        const [sx, sy] = at(n.path, marker);
+        c.translate(sx * r, sy * r);
+        c.rotate(n.head * 4 + (marker - n.start) * 6);
+        c.drawImage(icon("slide-head"), -26, -26, 52, 52);
+      }
+    } else {
+      const distance = (s) =>
+        n.touch ? 1 : Math.min(1, Math.max(0.23, 1 - (s - t) * 1.04));
+      const d = distance(n.start),
+        u = x * r * d,
+        v = y * r * d;
+      if (n.end > n.start && !n.touch) {
+        const b = distance(n.end);
+        line(u, v, x * r * b, y * r * b, 28, "#ffffffdd");
+        line(u, v, x * r * b, y * r * b, 21, n.color);
+      }
+      if (n.touch) {
+        circle(u, v, 24 + Math.max(0, remain) * 48, n.color, 3);
+      }
+      if (n.end > n.start && remain <= 0 && t < n.end) {
+        c.beginPath();
+        c.arc(
+          u,
+          v,
+          31,
+          -Math.PI / 2,
+          (tau * (n.end - t)) / (n.end - n.start) - Math.PI / 2,
+        );
+        c.strokeStyle = white;
+        c.lineWidth = 5;
+        c.stroke();
+      }
+      // Dense taps otherwise form an opaque column across both palms.
+      if (jack) c.globalAlpha *= 0.26;
+      const size = (jack ? 39 : 64) * (0.53 + 0.47 * d);
+      c.translate(u, v);
+      if (n.kind === "star") c.rotate(t * 4);
+      if (n.kind === "hold") c.rotate(Math.atan2(y, x) + Math.PI / 2);
+      c.drawImage(n.image, -size / 2, -size / 2, size, size);
+    }
+    c.restore();
+    if (t >= n.end && t < n.end + 0.13) {
+      const f = (t - n.end) / 0.13;
+      c.globalAlpha = 1 - f;
+      circle(x * r, y * r, 25 + 32 * f, n.color, 5);
+      if (n.flags.includes("f"))
+        for (let i = 0; i < 12; i++)
+          circle(
+            x * r + 74 * f * Math.cos((i * tau) / 12),
+            y * r + 74 * f * Math.sin((i * tau) / 12),
+            4,
+            gold,
+          );
+      c.globalAlpha = 1;
+    }
+  }
+  function press(n, palms, t) {
+    const {
+      side,
+      xy: [x, y],
+    } = n.strike;
+    const palm = palms[side];
+    if (!palm || Math.abs(t - n.start) > 1 / 120) return;
+    const distance = Math.hypot(palm[0] - cx - r * x, palm[1] - cy - r * y);
+    if (distance > 24) return;
+    const color = side ? coral : mint;
+    const force = 1 - distance / 24;
+    c.save();
+    c.globalAlpha = 0.45 + force * 0.48;
+    circle(r * x, r * y, 29 - 6 * force, "#141933aa", 8);
+    circle(r * x, r * y, 29 - 6 * force, color, 5);
+    c.restore();
+  }
+  function wristAxes(j, palm, color) {
+    c.save();
+    c.setLineDash([10, 7]);
+    line(...j.shoulder, ...j.elbow, 8, "#111b32c9");
+    line(...j.shoulder, ...j.elbow, 3, color);
+    c.restore();
+    const tip = [
+      palm[0] + 52 * Math.cos(j.angle),
+      palm[1] + 52 * Math.sin(j.angle),
+    ];
+    for (const [width, stroke] of [
+      [9, "#111b32c9"],
+      [4, color],
+    ]) {
+      line(...j.elbow, ...j.wrist, width, stroke);
+      line(...j.wrist, ...tip, width, stroke);
+    }
+    for (const p of [j.shoulder, j.elbow, j.wrist]) {
+      circle(...p, 9, "#111b32");
+      circle(...p, 6, color);
+    }
+  }
+  return (t, palms, visible, dots, clean = false, joints = null) => {
+    c.clearRect(0, 0, 1920, 1080);
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    if (!clean) info(t, visible, palms, joints);
+    while (cursor > 0 && notes[cursor].start > t) cursor--;
+    while (cursor + 1 < notes.length && notes[cursor + 1].start <= t) cursor++;
+    if (!clean && notes[cursor].start <= t && t < notes.at(-1).end + 0.5) {
+      // Select the same strike as the nearest 60 Hz palm pulse.
+      const next = notes[cursor + 1];
+      const n =
+        visible && next?.strike && next.start - t <= 1 / 120
+          ? next
+          : notes[cursor];
+      const hit = visible && n.strike && t - n.start < 0.08 ? n.strike : null;
+      const label = hit
+        ? "TAP  ·  " + hit.index + " / " + hit.count
+        : n.kind.toUpperCase();
+      const token = hit
+        ? "RL"[hit.side] +
+          (hit.pad.startsWith("A") ? "    内屏 " : "    外键 ") +
+          hit.pad
+        : n.token;
+      text("NOTE     /     " + label, 1500, 875, 21, mint);
+      text(token, 1500, 928, 29, white, 500, "left", 314);
+    }
+    c.save();
+    if (!visible) {
+      c.translate(960, 540);
+      const zoom = 490 / (r + 62);
+      c.scale(zoom, zoom);
+    } else c.translate(cx, cy);
+    ring();
+    const active = notes.filter((n) => n.head - 0.76 <= t && n.end + 0.13 > t);
+    for (const n of active) if (n.slide) drawNote(n, t, visible);
+    for (const n of active.reverse()) if (!n.slide) drawNote(n, t, visible);
+    if (visible) for (const n of active) if (n.strike) press(n, palms, t);
+    c.restore();
+    if (visible && !clean && joints)
+      joints.forEach((j, h) => wristAxes(j, palms[h], h ? coral : mint));
+    if (visible && dots)
+      palms.forEach(([x, y], h) => {
+        circle(x, y, 11, "#121b30", 6);
+        circle(x, y, 10, h ? coral : mint, 4);
+        circle(x, y, 4, white);
+      });
+  };
+}

@@ -37,3 +37,13 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
+/artifacts/media/
+/artifacts/**/*.chart.json
+/artifacts/evidence/
+/artifacts/*.motion3.json
+
+# 参考素材不入库，仅保留目录与来源说明
+/maimai-assets/videos/*
+!/maimai-assets/videos/.gitkeep
+/maimai-assets/simulator/*
+!/maimai-assets/simulator/.gitkeep

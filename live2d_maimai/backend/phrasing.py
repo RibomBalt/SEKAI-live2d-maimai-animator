@@ -1,0 +1,351 @@
+"""Rhythm and motion clocks. Chart timestamps are never edited in place."""
+
+from dataclasses import dataclass, replace
+from itertools import groupby, pairwise
+from math import ceil, sqrt
+
+from .geometry import RADII, point
+
+RAILS = {"slide", "wifi"}
+
+
+def beat(t):
+    return round(t, 7)
+
+
+@dataclass(frozen=True, slots=True)
+class Strike:
+    """One physical surface of a numbered button, in chart coordinates."""
+
+    side: int
+    pad: str
+    index: int
+    count: int
+
+    @property
+    def position(self):
+        return point(self.pad)
+
+
+def jacks(notes):
+    """Split an unaccompanied run of fast repeated taps across two surfaces.
+
+    Reserve the outer button for the near arm and A for the other arm.
+    Keep a phrase on one pair of pads. Ending inside frees the outer hand
+    one strike earlier to pick up a following circular sweep.
+    """
+    run = []
+    occupied = -1
+    for t, rows in groupby(notes, lambda n: beat(n.start)):
+        group = list(rows)
+        tap = (
+            group[0]
+            if len(group) == 1 and group[0].kind == "tap" and t > occupied
+            else None
+        )
+        if run and (
+            tap is None or tap.token[0] != run[-1].token[0] or t - run[-1].start > 0.067
+        ):
+            if len(run) >= 4:
+                yield run
+            run = []
+        if tap:
+            run.append(tap)
+        occupied = max(occupied, *(beat(n.end) for n in group))
+    if len(run) >= 4:
+        yield run
+
+
+def jack_strikes(notes):
+    strikes = {}
+    for run in jacks(notes):
+        key = run[0].token[0]
+        outer = int(int(key) <= 4)
+        for i, n in enumerate(run):
+            inner = (len(run) - i) % 2
+            strikes[beat(n.start)] = Strike(
+                outer ^ inner, ("A" if inner else "") + key, i + 1, len(run)
+            )
+    return strikes
+
+
+def jack_pads(notes):
+    """Optional overlay metadata. The preview keeps the original tap path."""
+    pads = jack_strikes(notes)
+    return {
+        str(i): {
+            "pad": s.pad,
+            "side": s.side,
+            "xy": [s.position.real, s.position.imag],
+            "index": s.index,
+            "count": s.count,
+        }
+        for i, n in enumerate(notes)
+        if n.kind == "tap" and (s := pads.get(beat(n.start)))
+    }
+
+
+def turns(notes):
+    """Yield consecutive solo taps whose direction reverses, including trills.
+
+    A chord, hold, touch or a gap ends the phrase. A launch by itself isn't
+    a new tap. In particular, don't split a circular sweep into isolated taps.
+    """
+    groups = groupby((n for n in notes if n.kind not in RAILS), lambda n: beat(n.start))
+    stream = []
+    for _, group in groups:
+        values = list(group)
+        if len(values) != 1 or values[0].kind not in ("tap", "star"):
+            stream.clear()
+            continue
+        n = values[0]
+        if stream and n.start - stream[-1].start > 0.131:
+            stream.clear()
+        stream.append(n)
+        if len(stream) < 3:
+            continue
+        a, b, c = stream[-3:]
+        x, y, z = (p.path[0][1] for p in (a, b, c))
+        u, v = y - x, z - y
+        if min(abs(u), abs(v)) < 0.01:
+            continue
+        if (u.conjugate() * v).real < -0.2 * abs(u) * abs(v):
+            yield a, b, c, abs(x - z) < 1e-5
+
+
+def alternation(notes):
+    """Cost of playing successive taps with the same hand."""
+    links = {}
+    for a, b, c, repeat in turns(notes):
+        for before, after in ((a, b), (b, c)):
+            t = beat(after.start)
+            weight = 32 if repeat else 8
+            if t not in links or links[t][1] < weight:
+                links[t] = (beat(before.start), weight)
+    return links
+
+
+def shift(note, delay):
+    """Map the *complete* original geometry into a shorter stroke ending on time."""
+    if not delay:
+        return note
+    if note.kind not in RAILS or not 0 < delay < note.end - note.start:
+        raise ValueError("Invalid slide delay")
+    length = sum(abs(a[1] - b[1]) for a, b in pairwise(note.path))
+    duration = note.end - note.start
+    span = duration - delay
+    # Ease into and out of longer strokes. Reduce the easing weight first
+    # when a compressed rail leaves little speed margin.
+    ease = max(0, min(0.78, (span - 0.12) * 4, (16 * span / length - 1) / 0.65))
+    # A tiny transfer from a nearby touch should leave most of the
+    # original constant speed intact, especially on a long circular arc.
+    ease *= min(1, 4 * delay / duration)
+    launch = note.start + delay
+    # At a very short outer arc the preceding A touch is radial. Blend
+    # into the tangent over the first 5% of the stroke, then coast. This
+    # spends at most one 240 Hz interval on acceleration and never raises
+    # the cruise speed past the short-stroke budget.
+    speed = length / span
+    if (
+        note.kind == "slide"
+        and span < 1 / 12
+        and 25 < speed < 37
+        and len(note.path) > 2
+        and all(abs(abs(z) - 1) < 1e-5 for _, z in note.path)
+    ):
+        ramp = min(0.05, 2 * (1 - speed / 37))
+        area = 1 - ramp / 2
+        # Invert integrated velocity to retime the original vertices.
+        path = [(launch, note.path[0][1])]
+        for t, z in note.path[1:-1]:
+            x = area * (t - note.start) / duration
+            u = sqrt(2 * ramp * x) if x < ramp / 2 else x + ramp / 2
+            path.append((launch + span * u, z))
+        path.append(note.path[-1])
+        return replace(note, path=path)
+    if not ease:
+        return replace(
+            note,
+            path=[(t + (note.end - t) * delay / duration, z) for t, z in note.path],
+        )
+
+    def progress(u):
+        v = u - 0.16 * u * (1 - u)
+        return u + ease * (v * v * (3 - 2 * v) - u)
+
+    def inverse(s):
+        lo, hi = 0.0, 1.0
+        for _ in range(32):
+            mid = (lo + hi) / 2
+            if progress(mid) < s:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2
+
+    # Preserve the exact original vertices (especially corners) and add
+    # temporal samples only along the same path between those vertices.
+    count = ceil(span * 120)
+    path = [(launch, note.path[0][1]), (note.end, note.path[-1][1])]
+    for t, z in note.path[1:-1]:
+        path.append((launch + span * inverse((t - note.start) / duration), z))
+    for i in range(1, count):
+        path.append(
+            (
+                launch + span * i / count,
+                note.at(note.start + duration * progress(i / count)),
+            )
+        )
+    return replace(note, path=sorted(path, key=lambda p: p[0]))
+
+
+def windows(notes, mode):
+    """Enumerate alternative hand launches only near competing contacts.
+
+    Coupled rails, in particular both sides of a WiFi, use the same offset.
+    Finish times, relative segment lengths and vertex order are invariant.
+    Stop before the next launch, so these small local searches never overlap.
+    """
+    if mode == "follow":
+        return {}
+    launches = {}
+    strikes = []
+    for n in notes:
+        if n.kind == "wifi" and not n.lane:
+            continue
+        if n.kind in RAILS:
+            launches.setdefault(beat(n.start), []).append(n)
+        else:
+            strikes.append(n)
+    variants = {}
+    stamps = list(launches)
+    for t, next_t in pairwise([*stamps, float("inf")]):
+        group = launches[t]
+        limit = next_t - t - 0.001
+        for n in group:
+            span = n.end - n.start
+            length = sum(abs(a[1] - b[1]) for a, b in pairwise(n.path))
+            # Don't turn a long rail into an instantaneous end touch, or
+            # accelerate an already very fast rail beyond the speed budget.
+            budget = min(37, max(16, 1.3 * length / span))
+            # A slow star can be left until the intervening trill is played.
+            # Reserve a minimum stroke duration even for a very short chord.
+            minimum = max(min(0.22, 0.52 * span), 0.065, length / budget)
+            limit = min(limit, span - minimum)
+        if limit < 0.012:
+            continue
+        nearby = [n for n in strikes if t - 0.000001 <= n.start < t + limit + 0.000001]
+        if not nearby:
+            continue
+        occupied = any(n.start < t - 1e-6 and n.end > t + 1e-6 for n in notes)
+        if (
+            not occupied
+            and len(group) == 1
+            and all(n.kind == "touch" for n in nearby)
+            and all(b.start - a.start > 0.30 for a, b in pairwise(nearby))
+        ):
+            # A free hand has time for the isolated touches. Do not hold
+            # up an entire revolution for them.
+            continue
+        if all(n.kind == "touch" and beat(n.start) == t for n in nearby):
+            # A touch on the two starting A pads and their shared edge
+            # feeds directly into the double slide. Allow just enough time
+            # for the second 60 Hz exposure, never a separate waiting pose.
+            if len(group) == 2 and all(
+                any(
+                    abs(q.path[0][1] - rail.path[0][1] * RADII["A"]) < 1e-5
+                    for q in nearby
+                )
+                for rail in group
+            ):
+                next_frame = ceil(t * 60) / 60 - t
+                # Leave room for the radial transfer after the last
+                # displayed A contact. A nearly coincident launch can
+                # otherwise hide a large sub-frame velocity spike.
+                rate = min(
+                    31,
+                    max(
+                        16,
+                        1.30
+                        * min(
+                            sum(abs(x - y) for (_, x), (_, y) in pairwise(n.path))
+                            / (n.end - n.start)
+                            for n in group
+                        ),
+                    ),
+                )
+                transfer = 0.60 * (1 - RADII["A"]) / rate
+                variants[t] = [round(min(limit, max(0.0125, next_frame + transfer)), 7)]
+                continue
+            limit = min(limit, 0.04)
+        offsets = {min(0.04, limit), limit}
+        # Bound the number of replays for a very slow star. Include the
+        # last competing tap: it can coincide with the stroke origin.
+        for strike in nearby[-3:]:
+            wait = strike.start - t
+            if wait > 0.012:
+                offsets.add(wait)
+                offsets.add(min(limit, wait + 0.068))
+        variants[t] = sorted({round(x, 7) for x in offsets})
+    return variants
+
+
+def clearing_paths(notes, timing):
+    """Only overridden rows of the chart. Geometry and eased clock stay in Python."""
+    delays = dict(timing)
+    return {
+        str(i): shift(n, delays[beat(n.start)]).export()["path"]
+        for i, n in enumerate(notes)
+        if n.kind in RAILS and beat(n.start) in delays
+    }
+
+
+def meeting(rails):
+    """A unique shared vertex on synchronized, mirrored outer arcs.
+
+    At this instant either palm can continue along the other branch. A
+    spatial crossing at two different times, a near miss or a common end
+    is insufficient. WiFi and ordinary straight/chained rails stay intact.
+    """
+    if len(rails) != 2 or any(n.kind != "slide" for n in rails):
+        return None
+    a, b = rails
+    if (
+        abs(a.start - b.start) > 1e-7
+        or abs(a.end - b.end) > 1e-7
+        or a.path[0][1].real * a.path[-1][1].real >= 0
+        or len(a.path) != len(b.path)
+    ):
+        return None
+    shared = []
+    for (t, z), (u, w) in zip(a.path, b.path):
+        if (
+            abs(t - u) > 1e-7
+            or abs(z + w.conjugate()) > 1e-6
+            or abs(abs(z) - 1) > 0.001
+        ):
+            return None
+        if abs(z - w) < 1e-7:
+            shared.append(t)
+    if len(shared) != 1 or not a.start < shared[0] < a.end:
+        return None
+    return shared[0]
+
+
+def stay_on_side(group):
+    """Keep the *pair* of contacts unchanged at every instant."""
+    rails = [n for n in group if n.kind in RAILS]
+    at = meeting(rails)
+    if at is None:
+        return group
+    result = []
+    for n in group:
+        if n.kind not in RAILS:
+            result.append(n)
+            continue
+        other = rails[1] if n is rails[0] else rails[0]
+        path = [(t, z) for t, z in n.path if t < at - 1e-7]
+        path.append((at, n.at(at)))
+        path.extend((t, z) for t, z in other.path if t > at + 1e-7)
+        result.append(replace(n, path=path))
+    return result

@@ -1,0 +1,553 @@
+// Run after maimai batch and verify. The UI must work with an audio clock,
+// chart, model and editing modes, precise seeking and the real local HTTP server.
+import assert from "node:assert/strict";
+import { launch } from "../live2d_maimai/frontend/chrome.mjs";
+import { serve } from "../live2d_maimai/frontend/server.mjs";
+
+import { armPose } from "../live2d_maimai/frontend/camera.js";
+import { railTime, timecode } from "../live2d_maimai/frontend/chart.js";
+
+// An arm making an outer sweep must keep both bone lengths and a small
+// relative bend, even if a low reach forces the bearing to turn early.
+const cam = { upper_length: 396, forearm_length: 350 };
+for (const [a, b, depth, heading] of [
+  [-184, 150, 370, -1.3],
+  [261, -200, 318, -1.18],
+  [150, 392, 370, -1.5],
+  [14, 395, 370, -1],
+]) {
+  const length = 50,
+    bend = -0.1;
+  const { x, y, handAngle, forearmDepth } = armPose(
+    a,
+    b,
+    depth,
+    cam,
+    length,
+    heading,
+    bend,
+  );
+  const u = a - length * Math.cos(handAngle),
+    v = b - length * Math.sin(handAngle);
+  const dx = u - x,
+    dy = v - y;
+  assert.ok(
+    Math.abs(Math.hypot(x, y, depth - forearmDepth) - cam.upper_length) < 1e-5,
+  );
+  assert.ok(
+    Math.abs(Math.hypot(dx, dy, forearmDepth) - cam.forearm_length) < 1e-5,
+  );
+  const end = Math.sqrt(cam.forearm_length ** 2 - dx ** 2 - dy ** 2);
+  assert.ok(
+    Math.min(
+      ...[end, -end].map((z) =>
+        Math.abs(Math.hypot(x, y, depth - z) - cam.upper_length),
+      ),
+    ) < 1e-5,
+  );
+  assert.ok(Math.abs(Math.atan2(dy, dx) + bend - handAngle) < 1e-6);
+  assert.ok(Math.hypot(dx, dy) >= 0.04 * cam.forearm_length);
+}
+assert.throws(() => armPose(1100, 0, 370, cam, 50, 0, 0), /cannot reach/);
+const path = { start: 2, end: 5 };
+assert.equal(railTime(path, 1), 2);
+assert.equal(railTime(path, 3), 3);
+assert.equal(railTime(path, 5), 5);
+assert.equal(railTime(path, 1.7), 2);
+assert.equal(timecode(59.99999999999999), "1:00.000");
+
+const browser = await launch();
+const server = await serve();
+try {
+  const url = "http://127.0.0.1:" + server.address().port;
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("response", (r) => {
+    if (r.status() >= 400) errors.push(r.url());
+  });
+  await page.goto(url + "/?view=chart&t=22.615");
+  await page.waitForFunction(() => window.demo || window.failure);
+  assert.equal(await page.inputValue("#song"), "7-wonders-d5-v2");
+  assert.equal(await page.inputValue("#costume"), "7-wonders-d5-v2");
+  assert.equal(await page.evaluate(() => window.failure), undefined);
+  assert.equal(await page.locator("#model").isVisible(), false);
+  assert.equal(await page.locator("#wrists").isHidden(), true);
+  const inspections = async (label) =>
+    page
+      .locator('#inspect optgroup[label^="' + label + '"] option')
+      .evaluateAll((nodes) =>
+        nodes.map((n) => ({ label: n.label, time: n.value })),
+      );
+  const trills = await inspections("快速交互");
+  assert.equal(trills.length, 115);
+  assert.match(trills[0].label, /343.*LRL/);
+  await page.selectOption("#inspect", trills[0].time);
+  await page.waitForFunction(() => !document.getElementById("model").hidden);
+  assert.ok(
+    Math.abs(
+      (await page.evaluate(() => document.querySelector("audio").currentTime)) -
+        Number(trills[0].time),
+    ) < 1e-5,
+  );
+  const sweeps = await inspections("多点扫键");
+  assert.equal(sweeps.length, 15);
+  const seven = sweeps.filter(
+    (hit) => Math.abs(+hit.time - 104.4642857) < 0.017,
+  );
+  assert.equal(seven.length, 4);
+  assert.match(seven[0].label, /L Chf.*R E7.*-14.29 ms/);
+  assert.match(seven.at(-1).label, /L E3.*R B4.*\+16.57 ms/);
+  const currentTime = () =>
+    page.evaluate(() => document.querySelector("#audio").currentTime);
+  // Some contact times also occur in the frame-miss group. Pick by label.
+  await page.selectOption("#inspect", { label: seven[0].label });
+  const targets = [
+    [
+      ["L", "Chf[1:0]"],
+      ["R", "E7"],
+    ],
+    [["R", "B6"]],
+    [
+      ["L", "B3"],
+      ["R", "B5"],
+    ],
+    [
+      ["L", "E3"],
+      ["R", "B4"],
+    ],
+  ];
+  for (const [i, hit] of seven.entries()) {
+    if (i) await page.keyboard.press("BracketRight");
+    assert.ok(Math.abs((await currentTime()) - Number(hit.time)) < 2e-6);
+    const errorsAtHit = await page.evaluate((targets) => {
+      const t = document.getElementById("audio").currentTime;
+      const { center, radius, cabinet } = demo.data.config;
+      const palms = demo.draw(t);
+      const p = demo.rig.model.parameters;
+      return targets.map(([hand, token]) => {
+        const note = demo.data.notes.find(
+          (n) => n.token === token && Math.abs(n.start - t) < 1 / 60,
+        );
+        const [, x, y] = note.path[0],
+          [u, v] = palms["RL".indexOf(hand)];
+        return [
+          Math.hypot(center[0] + x * radius - u, center[1] + y * radius - v),
+          Math.abs(p.values[p.ids.indexOf("ParamArm" + hand + "9")]) *
+            cabinet.reach_depth *
+            0.14,
+        ];
+      });
+    }, targets[i]);
+    for (const [xy, lift] of errorsAtHit) {
+      assert.ok(xy < 2);
+      assert.ok(lift < 0.001);
+    }
+  }
+  await page.keyboard.press("BracketRight");
+  assert.ok(Math.abs((await currentTime()) - Number(seven.at(-1).time)) < 2e-6);
+  await page.keyboard.press("BracketLeft");
+  assert.ok(Math.abs((await currentTime()) - Number(seven[2].time)) < 2e-6);
+  const launches = await inspections("星星启动");
+  assert.match(launches[0].label, /7bV15.*星头/);
+  assert.ok(Math.abs(Number(launches[0].time) - 5) < 1e-6);
+  assert.match(launches[0].label, /0:05\.000/);
+  assert.match(launches[1].label, /等待中/);
+  assert.match(launches[2].label, /启动 .*357.1 ms/);
+  assert.match(launches[3].label, /终点/);
+  const activation = await page.evaluate(() => {
+    const n = demo.data.notes.find(
+      (n) => n.kind === "slide" && Math.abs(n.head - 5) < 1e-6,
+    );
+    const [cx, cy] = demo.data.config.center;
+    const r = demo.data.config.radius;
+    const samples = [n.head, (n.head + n.start) / 2, n.start, n.start + 0.15];
+    return samples.map((t) => {
+      const [[x, y]] = demo.pose(t);
+      const p = demo.rig.model.parameters;
+      return [
+        Math.hypot(x - cx - n.path[0][1] * r, y - cy - n.path[0][2] * r),
+        p.values[p.ids.indexOf("ParamArmR9")],
+      ];
+    });
+  });
+  for (let j = 0; j < 3; j++) assert.ok(activation[j][0] < 2);
+  assert.ok(activation[0][1] < 0.001 && activation[2][1] < 0.001);
+  assert.ok(activation[1][1] > 0.45);
+  assert.ok(activation[3][0] > 60);
+  await page.selectOption("#inspect", { label: launches[1].label });
+  assert.match(
+    await page.textContent("#metrics"),
+    /等待 357\.1 ms.*滑轨 1428\.6 ms/,
+  );
+  const lateGuide = launches.find(
+    (q) => q.label.includes("1w5") && q.label.includes("错位起划"),
+  );
+  assert.ok(lateGuide);
+  await page.click("#solo");
+  await page.selectOption("#inspect", { label: lateGuide.label });
+  assert.match(await page.textContent("#metrics"), /错位 \+40\.0 ms/);
+  assert.equal(await page.locator("#model").isHidden(), true);
+  await page.keyboard.press("BracketLeft");
+  assert.ok(Math.abs((await currentTime()) - 22.5) < 2e-6);
+  assert.equal(await page.locator("#model").isHidden(), true);
+  await page.click("#mix");
+  const rests = await inspections("回框待机");
+  assert.equal(rests[0].time, "0");
+  assert.match(rests[0].label, /R 6–7.*L 2–3/);
+  const fans = await inspections("WiFi 双手展开");
+  assert.equal(fans.length, 3);
+  assert.match(fans[1].label, /1w5.*展开/);
+  await page.selectOption("#inspect", { label: fans[0].label });
+  const distance = () =>
+    page.evaluate(() => {
+      const [[x, y], [a, b]] = demo.pose(
+        document.getElementById("audio").currentTime,
+      );
+      return Math.hypot(x - a, y - b);
+    });
+  assert.ok(Math.abs((await currentTime()) - 22.54) < 2e-6);
+  assert.ok((await distance()) < 2);
+  await page.keyboard.press("BracketRight");
+  const spread = await distance();
+  assert.ok(spread > 180);
+  await page.keyboard.press("BracketRight");
+  assert.ok((await distance()) > spread + 180);
+  await page.selectOption("#inspect", trills[0].time);
+  const wristPixel = () =>
+    page.evaluate(() => {
+      const [x, y] = demo.rig.joints[0].elbow.map(Math.round);
+      return Array.from(
+        document
+          .querySelector("#chart")
+          .getContext("2d")
+          .getImageData(x, y, 1, 1).data,
+      );
+    });
+  const unmarked = await wristPixel();
+  await page.check("#wrists");
+  assert.deepEqual(await wristPixel(), [130, 248, 226, 255]);
+  await page.uncheck("#wrists");
+  assert.deepEqual(await wristPixel(), unmarked);
+  await page.selectOption("#inspect", { index: 1 });
+  await page.waitForFunction(
+    () => document.querySelector("#audio").currentTime > 104,
+  );
+  const t = await page.evaluate(
+    () => document.querySelector("audio").currentTime,
+  );
+  assert.equal(await page.locator("#model").isVisible(), true);
+  await page.keyboard.press("Shift+ArrowRight");
+  const adjusted = await page.evaluate(
+    () => document.querySelector("audio").currentTime,
+  );
+  assert.ok(Math.abs(adjusted - t - 0.001) < 0.0001);
+  const pose = () =>
+    page.evaluate(() => demo.draw(document.querySelector("audio").currentTime));
+  const before = await pose();
+  await page.click("#clean");
+  assert.equal(await page.locator("#chart").isHidden(), true);
+  assert.equal(await page.locator("#review").isHidden(), true);
+  await page.click('[data-layer="overlay"]');
+  assert.equal(await page.locator("#chart").isVisible(), true);
+  assert.match(
+    await page.textContent("#command"),
+    /7-wonders-d5-v2 --layer overlay$/,
+  );
+  await page.click('[data-matte="light"]');
+  assert.equal(await page.locator("#matte").getAttribute("class"), "light");
+  await page.setInputFiles("#file", "artifacts/media/7-wonders/bg.png");
+  await page.waitForFunction(
+    () => document.querySelector("#matte").className === "photo",
+  );
+  assert.ok(
+    await page.evaluate(() =>
+      document.querySelector("#matte").style.backgroundImage.includes("blob:"),
+    ),
+  );
+  await page.click('[data-layer="chart"]');
+  assert.equal(await page.locator("#model").isHidden(), true);
+  await page.click("#mix");
+  assert.equal(await page.locator("#matte").isHidden(), true);
+  assert.equal(await page.locator("#review").isVisible(), true);
+  assert.deepEqual(await pose(), before);
+  assert.equal(
+    await page.evaluate(() => document.querySelector("audio").currentTime),
+    adjusted,
+  );
+  await page.selectOption("#rate", "0.5");
+  await page.click("#play");
+  await page.waitForFunction(
+    (start) => document.querySelector("audio").currentTime > start + 0.1,
+    t,
+  );
+  await page.click("#play");
+  await page.click("#dots");
+  await page.click("#full");
+  await page.waitForFunction(() => !!document.fullscreenElement);
+  await page.evaluate(() => document.exitFullscreen());
+  if (await page.locator('#costume option[value="7-wonders-d5"]').count()) {
+    const at = await page.evaluate(
+      () => document.querySelector("audio").currentTime,
+    );
+    for (const id of ["7-wonders-d5", "7-wonders-d5-v2"]) {
+      await Promise.all([
+        page.waitForURL((u) => u.searchParams.get("song") === id),
+        page.selectOption("#costume", id),
+      ]);
+      await page.waitForFunction(() => window.demo || window.failure);
+      assert.equal(await page.inputValue("#song"), id);
+      assert.ok(
+        Math.abs(
+          (await page.evaluate(
+            () => document.querySelector("audio").currentTime,
+          )) - at,
+        ) < 1e-5,
+      );
+      assert.equal(await page.inputValue("#rate"), "0.5");
+      assert.equal(await page.isChecked("#dots"), false);
+      assert.equal(
+        await page.evaluate(
+          () => demo.data.config.cabinet.stabilize_elbows ?? false,
+        ),
+        true,
+      );
+      assert.deepEqual(
+        await page.evaluate(() =>
+          demo.rig.hands.map((index) => demo.rig.model.drawables.ids[index]),
+        ),
+        ["ArtMesh243", id.endsWith("-v2") ? "ArtMesh250" : "ArtMesh274"],
+      );
+      const { layers, parked, current } = await page.evaluate(() => {
+        const layers = demo.rig.armLayers.map(({ groups }) =>
+          groups[0].map((i) => demo.rig.model.drawables.ids[i]),
+        );
+        const parked = demo
+          .pose(0)
+          .map(([x, y]) => [Math.round(x), Math.round(y)]);
+        const current = demo.pose(document.getElementById("audio").currentTime);
+        return { layers, parked, current };
+      });
+      const caps = id.endsWith("-v2")
+        ? [
+            [20, 343],
+            [32, 344],
+          ]
+        : [[253], [57]];
+      for (const h of [0, 1]) {
+        for (const n of caps[h]) assert.ok(layers[h].includes("ArtMesh" + n));
+        assert.ok(current[h].every(Number.isFinite));
+      }
+      assert.deepEqual(parked, [
+        [602, 598],
+        [1318, 598],
+      ]);
+    }
+  }
+  await page.selectOption("#song", "tsunagite-d6-v2");
+  await page.waitForFunction(() => window.demo?.data.difficulty === 6);
+  const jacks = await inspections("内外键纵连");
+  assert.equal(jacks.length, 33);
+  const run = jacks.slice(-17);
+  assert.match(run[0].label, /1\/17.*R 内屏 A1/);
+  assert.match(run[1].label, /2\/17.*L 外键 1/);
+  await page.selectOption("#inspect", { label: run[0].label });
+  for (const [i, hit] of run.entries()) {
+    if (i) await page.keyboard.press("BracketRight");
+    assert.ok(Math.abs((await currentTime()) - Number(hit.time)) < 2e-6);
+    const { pad, side, index, error, otherLift } = await page.evaluate(() => {
+      const t = document.getElementById("audio").currentTime;
+      const { center, radius } = demo.data.config;
+      const n = demo.data.notes.find(
+        (n) => n.strike && Math.abs(n.start - t) < 1e-5,
+      );
+      const { pad, side, index, xy } = n.strike;
+      const [x, y] = demo.draw(t)[side];
+      const p = demo.rig.model.parameters;
+      return {
+        pad,
+        side,
+        index,
+        error: Math.hypot(
+          x - center[0] - radius * xy[0],
+          y - center[1] - radius * xy[1],
+        ),
+        otherLift: p.values[p.ids.indexOf(side ? "ParamArmR9" : "ParamArmL9")],
+      };
+    });
+    assert.equal(pad, i % 2 ? "1" : "A1");
+    assert.equal(index, i + 1);
+    assert.equal(side, i % 2);
+    assert.ok(error < 1);
+    if (i > 0 && i < 16) {
+      assert.ok(otherLift > 0.8);
+      assert.match(await page.textContent("#metrics"), /掌心误差.*另一手抬起/);
+    }
+  }
+  const feeds = await inspections("触摸接滑轨");
+  const exchange = feeds.find((r) => r.label.includes("双弧交点 · 换手"));
+  assert.ok(exchange);
+  await page.selectOption("#inspect", { label: exchange.label });
+  assert.ok((await distance()) < 2);
+  assert.match(await page.textContent("#metrics"), /沿原侧返回/);
+  const short = feeds.filter(
+    (r) => Number(r.time) > 120.71 && Number(r.time) < 120.81,
+  );
+  assert.equal(short.length, 6);
+  assert.match(short[0].label, /触摸/);
+  assert.match(short[2].label, /起划/);
+  assert.match(short[5].label, /终点/);
+  const span = Number(short[5].time) - Number(short[2].time);
+  assert.ok(span > 0.065 && span < 0.085);
+  await page.selectOption("#inspect", { label: short[2].label });
+  assert.match(await page.textContent("#metrics"), /划动.*平均速度为谱面/);
+  const avoid = await inspections("抬手避让");
+  assert.equal(avoid.length, 3);
+  assert.match(avoid[1].label, /L 2–3.*掌距 133 px/);
+  await page.selectOption("#inspect", { label: avoid[0].label });
+  for (let j = 0; j < avoid.length; j++) {
+    if (j) await page.keyboard.press("BracketRight");
+    const [x, y, z] = await page.evaluate(() => {
+      const [, [x, y]] = demo.pose(
+        document.getElementById("audio").currentTime,
+      );
+      const p = demo.rig.model.parameters;
+      return [x, y, p.values[p.ids.indexOf("ParamArmL9")]];
+    });
+    assert.ok(Math.abs((await currentTime()) - Number(avoid[j].time)) < 2e-6);
+    assert.ok(Math.abs(y - 598) < 1);
+    if (j === 1) {
+      assert.ok(x > 1420 && z > 0.98);
+      assert.ok((await distance()) > 130);
+    } else {
+      assert.ok(Math.abs(x - 1318) < 1 && z < 0.001);
+    }
+  }
+  const slides = await inspections("错位起划");
+  const roll = slides.find((r) => r.label.includes("8-4[1:2]"));
+  assert.ok(roll);
+  await page.selectOption("#inspect", roll.time);
+  const clocks = await page.evaluate(() => {
+    const n = demo.data.notes.find((q) => q.slide && q.token === "8-4[1:2]");
+    const now = document.getElementById("audio").currentTime;
+    const first = demo.pose(now),
+      joints = structuredClone(demo.rig.joints);
+    demo.pose(now + 0.15);
+    const replay = demo.pose(now);
+    return {
+      head: n.head,
+      wait: n.wait_time,
+      nominal: n.start,
+      sweep: n.sweep[0][0],
+      end: n.end,
+      tail: n.sweep.at(-1)[0],
+      now,
+      first,
+      replay,
+      joints,
+      jumped: demo.rig.joints,
+    };
+  });
+  assert.ok(clocks.wait > 0);
+  assert.ok(Math.abs(clocks.head + clocks.wait - clocks.nominal) < 1e-7);
+  assert.ok(clocks.sweep - clocks.nominal > 2);
+  assert.ok(Math.abs(clocks.now - clocks.sweep) < 1e-5);
+  assert.equal(clocks.end, clocks.tail);
+  assert.deepEqual(clocks.first, clocks.replay);
+  assert.deepEqual(clocks.joints, clocks.jumped);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.equal(await page.locator("#wrists").isVisible(), true);
+    assert.ok(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+  }
+  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  await page.click("#clean");
+  assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  const response = await fetch(url + "/data/7-wonders-d5-v2/track.mp3", {
+    headers: { Range: "bytes=300-399" },
+  });
+  assert.equal(response.status, 206);
+  assert.equal((await response.arrayBuffer()).byteLength, 100);
+  assert.equal((await fetch(url + "/.env")).status, 404);
+  await page.goto(url + "/?song=umiyuri-d5-v2&view=chart&wrists=1");
+  await page.waitForFunction(() => window.demo || window.failure);
+  const lows = await inspections("4、5 键姿势");
+  assert.ok(lows.every((r, i) => !i || +r.time > +lows[i - 1].time));
+  const low = lows.findIndex((r) => r.time === "7.25");
+  assert.ok(low >= 0);
+  assert.match(lows[low].label, /R 5 键 \/ L 4 键/);
+  await page.selectOption("#inspect", { label: lows[low].label });
+  await page.waitForFunction(
+    () => document.getElementById("audio").currentTime === 7.25,
+  );
+  assert.ok(await page.isVisible("#model"));
+  assert.ok(await page.isChecked("#wrists"));
+  assert.match(
+    await page.textContent("#metrics"),
+    /大臂偏角.*小臂投影.*R 10\.7°.*L 10\.6°/,
+  );
+  for (const [anchor, time, next, sid = "7-wonders-d5-v2"] of [
+    ["low", lows[low].time, lows[low + 1].time, "umiyuri-d5-v2"],
+    ["wifi", fans[0].time, fans[1].time],
+    ["sweep", seven[0].time, seven[1].time],
+    ["rest", rests[0].time, rests[1].time],
+    ["launch", launches[1].time, launches[2].time],
+    ["dodge", avoid[0].time, avoid[1].time, "tsunagite-d6-v2"],
+    ["jack", run[0].time, run[1].time, "tsunagite-d6-v2"],
+    [
+      "feed",
+      exchange.time,
+      feeds[feeds.indexOf(exchange) + 1].time,
+      "tsunagite-d6-v2",
+    ],
+  ]) {
+    await page.goto(
+      url + "/?song=" + sid + "&inspect=" + anchor + "&t=" + time,
+    );
+    await page.waitForFunction(() => window.demo || window.failure);
+    assert.equal(await page.inputValue("#inspect"), time);
+    await page.keyboard.press("BracketRight");
+    assert.ok(Math.abs((await currentTime()) - Number(next)) < 2e-6);
+  }
+  // The standalone chart has no model or playback report. Navigating its
+  // star clock must keep the enlarged chart, even on keyboard steps.
+  const chartId = "tsunagite-d6-v2";
+  const songs = await (await fetch(url + "/songs")).json();
+  const chartOnly = {
+    ...songs.find((s) => s.id === chartId),
+    model: "仅谱面",
+    textures: [],
+    verified: false,
+  };
+  await page.route("**/songs", (route) => route.fulfill({ json: [chartOnly] }));
+  await page.goto(
+    url + "/?song=" + chartId + "&inspect=launch&t=10.3923720675",
+  );
+  await page.waitForFunction(() => window.demo || window.failure);
+  assert.equal(await page.evaluate(() => window.failure), undefined);
+  assert.equal(await page.locator("#mix").isDisabled(), true);
+  assert.equal(await page.locator("#review").isVisible(), true);
+  assert.equal(await page.locator("#report").isHidden(), true);
+  assert.match(
+    await page.textContent("#metrics"),
+    /等待 872\.1 ms.*滑轨 168\.9 ms/,
+  );
+  await page.keyboard.press("BracketRight");
+  assert.ok(Math.abs((await currentTime()) - 10.8284220675) < 2e-6);
+  await page.keyboard.press("BracketRight");
+  assert.ok(Math.abs((await currentTime()) - 11.2644720675) < 2e-6);
+  assert.equal(await page.locator("#model").isHidden(), true);
+  assert.equal(await page.evaluate(() => !!demo.rig), false);
+  await page.selectOption("#inspect", { index: 0 });
+  assert.match(await page.textContent("#metrics"), /谱面.*组滑轨/);
+  await page.unroute("**/songs");
+  assert.deepEqual(errors, []);
+  console.log("Browser smoke test passed");
+} finally {
+  await browser.close();
+  server.close();
+}
