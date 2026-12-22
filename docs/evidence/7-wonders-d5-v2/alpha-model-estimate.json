@@ -1,0 +1,52 @@
+{
+  "song": "7-wonders-d5-v2",
+  "layer": "model",
+  "chart_sha256": "384451ed3af9a73f60bfa57d64ead683ef33a00156dbf7e63f8cc04ad9f91a60",
+  "motion_sha256": "c798786137a737aadd30ebae7d77bd26baedc9e90651c3195eb28773626af328",
+  "start": 0,
+  "duration": 153.214375,
+  "estimate": true,
+  "frames": 9193,
+  "frames_encoded": 600,
+  "windows": [
+    [
+      859,
+      120
+    ],
+    [
+      2698,
+      120
+    ],
+    [
+      4536,
+      120
+    ],
+    [
+      6375,
+      120
+    ],
+    [
+      8214,
+      120
+    ]
+  ],
+  "elapsed_s": 94.957,
+  "outputs": {
+    "webm": {
+      "bytes": 23755353,
+      "projected_bytes": 363971600
+    },
+    "color": {
+      "bytes": 17001219,
+      "projected_bytes": 260487010
+    },
+    "mask": {
+      "bytes": 5078188,
+      "projected_bytes": 77806304
+    }
+  },
+  "total_bytes": {
+    "webm": 363971600,
+    "mp4-pair": 338293314
+  }
+}

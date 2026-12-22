@@ -1,0 +1,543 @@
+{
+  "method": {
+    "fps": 60,
+    "units": "screen px and degrees. Absolute shortest signed angles, one sample per rendered hand, no cross-song differences.",
+    "bend_deg": "angle(elbow to wrist, wrist to palm)",
+    "bend_step_deg": "change of signed bend between successive frames",
+    "fast_bend_step_deg": "palm travels over 40 px/frame in this version",
+    "turning_bend_step_deg": "forearm heading turns over 8 deg/frame in this version",
+    "paired_fast_bend_step_deg": "same hand and frame, both versions travel over 40 px/frame",
+    "palm_distance_px": "distance between projected mesh vertices at identical times, includes new lower-body compensation",
+    "p95": "sorted absolute samples at index floor(0.95 * count)",
+    "baseline": "Historical V4 browser capture. V5 can be measured again with maimai verify."
+  },
+  "camera_sha256": {
+    "v4": "1f0e01a2405e444efa2a021bab3123ba8e7e7afdae035fab7812d997e6cf2550",
+    "v5": "3cb0293f5cb337f197ba1bc7c4258e9ed6164c40a82c7429c89bb1a9d3093b48"
+  },
+  "songs": {
+    "7-wonders-d5": {
+      "frames": 9193,
+      "motion_sha256": {
+        "v4": "f61f0f3c6dc1513d1086c4fc2e2767881818d33e26b03c3b834a0c02b13973b4",
+        "v5": "c6e3931b3def6bcd08dbdfb8dbbbc5e25014755207ac6bb90da16740c45db876"
+      },
+      "v4": {
+        "bend_deg": {
+          "count": 18386,
+          "mean": 21.7194719,
+          "p95": 60.1151918,
+          "maximum": 179.8234619,
+          "minimum": 2.1e-05
+        },
+        "forearm_px": {
+          "count": 18386,
+          "mean": 189.2538034,
+          "p95": 317.411354,
+          "maximum": 327.9998015,
+          "minimum": 18.2369336
+        },
+        "bend_step_deg": {
+          "count": 18384,
+          "mean": 3.32664,
+          "p95": 11.4452641,
+          "maximum": 152.6772637,
+          "minimum": 1e-07
+        },
+        "forearm_turn_deg": {
+          "count": 18384,
+          "mean": 3.9984001,
+          "p95": 15.4421174,
+          "maximum": 149.3857717,
+          "minimum": 0.0
+        },
+        "palm_turn_deg": {
+          "count": 18384,
+          "mean": 1.7356237,
+          "p95": 6.5283478,
+          "maximum": 19.9725546,
+          "minimum": 5e-07
+        },
+        "fast_bend_step_deg": {
+          "count": 3526,
+          "mean": 8.2752623,
+          "p95": 27.2608371,
+          "maximum": 152.6772637,
+          "minimum": 0.0036294
+        },
+        "paired_fast_bend_step_deg": {
+          "count": 3518,
+          "mean": 8.2836124,
+          "p95": 27.3971511,
+          "maximum": 152.6772637,
+          "minimum": 0.0036294
+        },
+        "turning_bend_step_deg": {
+          "count": 2283,
+          "mean": 13.1511161,
+          "p95": 35.7012009,
+          "maximum": 152.6772637,
+          "minimum": 0.0660669
+        }
+      },
+      "v5": {
+        "bend_deg": {
+          "count": 18386,
+          "mean": 4.3743346,
+          "p95": 5.8513517,
+          "maximum": 6.1134672,
+          "minimum": 1.167521
+        },
+        "forearm_px": {
+          "count": 18386,
+          "mean": 257.1428203,
+          "p95": 349.8155859,
+          "maximum": 349.9999972,
+          "minimum": 52.698486
+        },
+        "bend_step_deg": {
+          "count": 18384,
+          "mean": 0.0741427,
+          "p95": 0.2558696,
+          "maximum": 0.4086175,
+          "minimum": 5.2e-06
+        },
+        "forearm_turn_deg": {
+          "count": 18384,
+          "mean": 2.1304925,
+          "p95": 8.2218623,
+          "maximum": 15.8448755,
+          "minimum": 0.0
+        },
+        "palm_turn_deg": {
+          "count": 18384,
+          "mean": 2.1847945,
+          "p95": 8.4118328,
+          "maximum": 16.1248652,
+          "minimum": 1e-06
+        },
+        "turning_bend_step_deg": {
+          "count": 980,
+          "mean": 0.2003799,
+          "p95": 0.3573956,
+          "maximum": 0.3975623,
+          "minimum": 0.0051341
+        },
+        "fast_bend_step_deg": {
+          "count": 3524,
+          "mean": 0.1753909,
+          "p95": 0.3507824,
+          "maximum": 0.4086175,
+          "minimum": 0.00078
+        },
+        "paired_fast_bend_step_deg": {
+          "count": 3518,
+          "mean": 0.1754663,
+          "p95": 0.3507826,
+          "maximum": 0.4086175,
+          "minimum": 0.00078
+        }
+      },
+      "paired": {
+        "palm_distance_px": {
+          "count": 18386,
+          "mean": 0.1509865,
+          "p95": 0.3521496,
+          "maximum": 0.7395475,
+          "minimum": 0.0
+        }
+      }
+    },
+    "tsunagite-d6": {
+      "frames": 10288,
+      "motion_sha256": {
+        "v4": "4a9d155a194db559248574a9962d401f38c4491f4fc483eb690038a075c52852",
+        "v5": "00cd5ffd3305604ae0ee2632e1a7b2e64b11fdcaebc5a8240db19ee3a9707804"
+      },
+      "v4": {
+        "bend_deg": {
+          "count": 20576,
+          "mean": 19.5446531,
+          "p95": 57.0012082,
+          "maximum": 159.3748238,
+          "minimum": 0.0009013
+        },
+        "forearm_px": {
+          "count": 20576,
+          "mean": 192.5401118,
+          "p95": 315.565562,
+          "maximum": 327.9980548,
+          "minimum": 7.5315978
+        },
+        "bend_step_deg": {
+          "count": 20574,
+          "mean": 3.2021158,
+          "p95": 11.1283586,
+          "maximum": 169.5313115,
+          "minimum": 2e-07
+        },
+        "forearm_turn_deg": {
+          "count": 20574,
+          "mean": 3.8044338,
+          "p95": 15.6576589,
+          "maximum": 176.9468021,
+          "minimum": 0.0
+        },
+        "palm_turn_deg": {
+          "count": 20574,
+          "mean": 1.7366978,
+          "p95": 7.2222728,
+          "maximum": 27.4642481,
+          "minimum": 0.0
+        },
+        "turning_bend_step_deg": {
+          "count": 2413,
+          "mean": 14.4803386,
+          "p95": 45.7175433,
+          "maximum": 169.5313115,
+          "minimum": 0.121777
+        },
+        "fast_bend_step_deg": {
+          "count": 4034,
+          "mean": 9.0850074,
+          "p95": 31.971851,
+          "maximum": 169.5313115,
+          "minimum": 0.001354
+        },
+        "paired_fast_bend_step_deg": {
+          "count": 4034,
+          "mean": 9.0850074,
+          "p95": 31.971851,
+          "maximum": 169.5313115,
+          "minimum": 0.001354
+        }
+      },
+      "v5": {
+        "bend_deg": {
+          "count": 20576,
+          "mean": 4.419289,
+          "p95": 5.8449483,
+          "maximum": 6.1074839,
+          "minimum": 0.903413
+        },
+        "forearm_px": {
+          "count": 20576,
+          "mean": 256.9310941,
+          "p95": 349.89652,
+          "maximum": 350.0,
+          "minimum": 31.4298067
+        },
+        "bend_step_deg": {
+          "count": 20574,
+          "mean": 0.065182,
+          "p95": 0.2309217,
+          "maximum": 0.4445684,
+          "minimum": 6.2e-06
+        },
+        "forearm_turn_deg": {
+          "count": 20574,
+          "mean": 2.1454451,
+          "p95": 8.6133838,
+          "maximum": 17.0265645,
+          "minimum": 0.0
+        },
+        "palm_turn_deg": {
+          "count": 20574,
+          "mean": 2.1918869,
+          "p95": 8.7935716,
+          "maximum": 17.3075413,
+          "minimum": 1.9e-06
+        },
+        "fast_bend_step_deg": {
+          "count": 4037,
+          "mean": 0.1692132,
+          "p95": 0.3594689,
+          "maximum": 0.4445684,
+          "minimum": 6.2e-06
+        },
+        "paired_fast_bend_step_deg": {
+          "count": 4034,
+          "mean": 0.1692488,
+          "p95": 0.3594689,
+          "maximum": 0.4445684,
+          "minimum": 6.2e-06
+        },
+        "turning_bend_step_deg": {
+          "count": 1262,
+          "mean": 0.1933799,
+          "p95": 0.3653836,
+          "maximum": 0.4445684,
+          "minimum": 0.0018444
+        }
+      },
+      "paired": {
+        "palm_distance_px": {
+          "count": 20576,
+          "mean": 0.1356429,
+          "p95": 0.3399506,
+          "maximum": 0.7079216,
+          "minimum": 0.0
+        }
+      }
+    },
+    "umiyuri-d5": {
+      "frames": 8240,
+      "motion_sha256": {
+        "v4": "3e009946dee6a0e27fc4ad24fc3f18788258c3186449b0bc5798feb08c511cbb",
+        "v5": "3b966b828279d1a3f7e719355bd6ca212fab9705375efb3bef88595bd9ee9c5c"
+      },
+      "v4": {
+        "bend_deg": {
+          "count": 16480,
+          "mean": 20.7093715,
+          "p95": 61.8244094,
+          "maximum": 127.4878084,
+          "minimum": 0.0011979
+        },
+        "forearm_px": {
+          "count": 16480,
+          "mean": 188.286492,
+          "p95": 317.5093229,
+          "maximum": 327.9996377,
+          "minimum": 1.5720815
+        },
+        "bend_step_deg": {
+          "count": 16478,
+          "mean": 2.577352,
+          "p95": 9.0081184,
+          "maximum": 142.3086104,
+          "minimum": 3e-07
+        },
+        "forearm_turn_deg": {
+          "count": 16478,
+          "mean": 2.9675834,
+          "p95": 11.8593543,
+          "maximum": 135.0768747,
+          "minimum": 7e-07
+        },
+        "palm_turn_deg": {
+          "count": 16478,
+          "mean": 1.4088458,
+          "p95": 5.1805197,
+          "maximum": 12.9199481,
+          "minimum": 2e-07
+        },
+        "fast_bend_step_deg": {
+          "count": 2247,
+          "mean": 6.8112506,
+          "p95": 15.3552849,
+          "maximum": 142.3086104,
+          "minimum": 0.0043722
+        },
+        "paired_fast_bend_step_deg": {
+          "count": 2240,
+          "mean": 6.8132964,
+          "p95": 15.3775745,
+          "maximum": 142.3086104,
+          "minimum": 0.0043722
+        },
+        "turning_bend_step_deg": {
+          "count": 1435,
+          "mean": 11.7054783,
+          "p95": 30.4182222,
+          "maximum": 142.3086104,
+          "minimum": 0.0855767
+        }
+      },
+      "v5": {
+        "bend_deg": {
+          "count": 16480,
+          "mean": 4.5387401,
+          "p95": 5.8301196,
+          "maximum": 6.0530481,
+          "minimum": 1.14258
+        },
+        "forearm_px": {
+          "count": 16480,
+          "mean": 252.0383996,
+          "p95": 349.8399719,
+          "maximum": 350.0,
+          "minimum": 27.0802617
+        },
+        "bend_step_deg": {
+          "count": 16478,
+          "mean": 0.065017,
+          "p95": 0.2311592,
+          "maximum": 0.399193,
+          "minimum": 7.6e-06
+        },
+        "forearm_turn_deg": {
+          "count": 16478,
+          "mean": 1.9849944,
+          "p95": 7.0134616,
+          "maximum": 16.46123,
+          "minimum": 4.8e-06
+        },
+        "palm_turn_deg": {
+          "count": 16478,
+          "mean": 2.0334061,
+          "p95": 7.1855458,
+          "maximum": 16.6795551,
+          "minimum": 1.4e-06
+        },
+        "fast_bend_step_deg": {
+          "count": 2244,
+          "mean": 0.1930864,
+          "p95": 0.3463111,
+          "maximum": 0.399193,
+          "minimum": 0.0009084
+        },
+        "paired_fast_bend_step_deg": {
+          "count": 2240,
+          "mean": 0.1930903,
+          "p95": 0.3463113,
+          "maximum": 0.399193,
+          "minimum": 0.0009084
+        },
+        "turning_bend_step_deg": {
+          "count": 473,
+          "mean": 0.1823565,
+          "p95": 0.3088379,
+          "maximum": 0.3598564,
+          "minimum": 0.0593338
+        }
+      },
+      "paired": {
+        "palm_distance_px": {
+          "count": 16480,
+          "mean": 0.1464998,
+          "p95": 0.3472716,
+          "maximum": 0.7270132,
+          "minimum": 0.0
+        }
+      }
+    }
+  },
+  "pooled": {
+    "v4": {
+      "bend_deg": {
+        "count": 55442,
+        "mean": 20.612089,
+        "p95": 59.9417184,
+        "maximum": 179.8234619,
+        "minimum": 2.1e-05
+      },
+      "forearm_px": {
+        "count": 55442,
+        "mean": 190.1859088,
+        "p95": 316.748985,
+        "maximum": 327.9998015,
+        "minimum": 1.5720815
+      },
+      "bend_step_deg": {
+        "count": 55436,
+        "mean": 3.0577041,
+        "p95": 10.5479734,
+        "maximum": 169.5313115,
+        "minimum": 1e-07
+      },
+      "forearm_turn_deg": {
+        "count": 55436,
+        "mean": 3.6200095,
+        "p95": 14.282396,
+        "maximum": 176.9468021,
+        "minimum": 0.0
+      },
+      "palm_turn_deg": {
+        "count": 55436,
+        "mean": 1.6388897,
+        "p95": 6.3639183,
+        "maximum": 27.4642481,
+        "minimum": 0.0
+      },
+      "fast_bend_step_deg": {
+        "count": 9807,
+        "mean": 8.2729045,
+        "p95": 27.7527691,
+        "maximum": 169.5313115,
+        "minimum": 0.001354
+      },
+      "paired_fast_bend_step_deg": {
+        "count": 9792,
+        "mean": 8.2774154,
+        "p95": 27.7570598,
+        "maximum": 169.5313115,
+        "minimum": 0.001354
+      },
+      "turning_bend_step_deg": {
+        "count": 6131,
+        "mean": 13.3359022,
+        "p95": 39.0162911,
+        "maximum": 169.5313115,
+        "minimum": 0.0660669
+      }
+    },
+    "v5": {
+      "bend_deg": {
+        "count": 55442,
+        "mean": 4.4398875,
+        "p95": 5.8399072,
+        "maximum": 6.1134672,
+        "minimum": 0.903413
+      },
+      "forearm_px": {
+        "count": 55442,
+        "mean": 255.5469664,
+        "p95": 349.8557924,
+        "maximum": 350.0,
+        "minimum": 27.0802617
+      },
+      "bend_step_deg": {
+        "count": 55436,
+        "mean": 0.0681045,
+        "p95": 0.2402825,
+        "maximum": 0.4445684,
+        "minimum": 5.2e-06
+      },
+      "forearm_turn_deg": {
+        "count": 55436,
+        "mean": 2.0927935,
+        "p95": 7.9263442,
+        "maximum": 17.0265645,
+        "minimum": 0.0
+      },
+      "palm_turn_deg": {
+        "count": 55436,
+        "mean": 2.1424275,
+        "p95": 8.1070137,
+        "maximum": 17.3075413,
+        "minimum": 1e-06
+      },
+      "turning_bend_step_deg": {
+        "count": 2715,
+        "mean": 0.1939862,
+        "p95": 0.3589497,
+        "maximum": 0.4445684,
+        "minimum": 0.0018444
+      },
+      "fast_bend_step_deg": {
+        "count": 9805,
+        "mean": 0.1768972,
+        "p95": 0.3518777,
+        "maximum": 0.4445684,
+        "minimum": 6.2e-06
+      },
+      "paired_fast_bend_step_deg": {
+        "count": 9792,
+        "mean": 0.1769365,
+        "p95": 0.3518779,
+        "maximum": 0.4445684,
+        "minimum": 6.2e-06
+      }
+    },
+    "paired": {
+      "palm_distance_px": {
+        "count": 55442,
+        "mean": 0.1439585,
+        "p95": 0.3464955,
+        "maximum": 0.7395475,
+        "minimum": 0.0
+      }
+    }
+  }
+}

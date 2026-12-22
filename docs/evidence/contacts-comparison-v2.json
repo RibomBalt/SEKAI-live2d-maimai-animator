@@ -1,0 +1,486 @@
+{
+  "method": "Reference from a previously verified workspace. Use independent Cubism measurements of the same chart and model. The hands, note identities, instant hit times and stroke clocks must match. Pair the screen-space palm vertices at the actual hits, every hold (240 Hz) and rail (480 Hz) sample, including corners and endpoints. The separate 60 Hz comparison includes free flight. Hover error is the 60 Hz distance from the star's initial key during an uninterrupted same-hand wait of at most 1.2 s.",
+  "songs": {
+    "7-wonders-d2-v2": {
+      "hover_px": {
+        "count": 130,
+        "mean": 0.2564672361104225,
+        "p95": 0.4387658042404271,
+        "maximum": 0.5648176271267773
+      },
+      "reference_hover_px": {
+        "count": 130,
+        "mean": 0.2564672361104225,
+        "p95": 0.4387658042404271,
+        "maximum": 0.5648176271267773
+      },
+      "motion_sha256": "72a70628c241c7a55f2e10026d50039aaa1e78b633b378bbb24df31d37a2a479",
+      "reference_motion_sha256": "72a70628c241c7a55f2e10026d50039aaa1e78b633b378bbb24df31d37a2a479",
+      "matched_contacts": 262,
+      "max_error_px": 0.5757867189073101,
+      "reference_max_error_px": 0.5757867189073101,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 293,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 10487,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 18386,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "7-wonders-d3-v2": {
+      "hover_px": {
+        "count": 281,
+        "mean": 0.3528860882263244,
+        "p95": 0.4718730755019559,
+        "maximum": 0.5041140889781568
+      },
+      "reference_hover_px": {
+        "count": 281,
+        "mean": 0.3528860882263244,
+        "p95": 0.4718730755019559,
+        "maximum": 0.5041140889781568
+      },
+      "motion_sha256": "e1c8e649b52bbc3da42d8b58aca6d999b18ba380b2f1f59681ade5e6fecad4c8",
+      "reference_motion_sha256": "e1c8e649b52bbc3da42d8b58aca6d999b18ba380b2f1f59681ade5e6fecad4c8",
+      "matched_contacts": 356,
+      "max_error_px": 0.6421882932572068,
+      "reference_max_error_px": 0.6421882932572068,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 394,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 13202,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 18386,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "7-wonders-d4-v2": {
+      "hover_px": {
+        "count": 1017,
+        "mean": 0.3109395158243137,
+        "p95": 0.48157966447566447,
+        "maximum": 0.6253969935581718
+      },
+      "reference_hover_px": {
+        "count": 1017,
+        "mean": 0.3109395158243137,
+        "p95": 0.48157966447566447,
+        "maximum": 0.6253969935581718
+      },
+      "motion_sha256": "f6dfb302fe178b78759ca1ed20ac5cdaef596249304950068a9db0522cbf1d1e",
+      "reference_motion_sha256": "f6dfb302fe178b78759ca1ed20ac5cdaef596249304950068a9db0522cbf1d1e",
+      "matched_contacts": 704,
+      "max_error_px": 0.7870278206403664,
+      "reference_max_error_px": 0.7870278206403664,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 852,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 26534,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 18386,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "7-wonders-d5-v2": {
+      "hover_px": {
+        "count": 991,
+        "mean": 0.3391767388104069,
+        "p95": 0.4903732650910196,
+        "maximum": 0.6326862635484186
+      },
+      "reference_hover_px": {
+        "count": 991,
+        "mean": 0.3391767388104069,
+        "p95": 0.4903732650910196,
+        "maximum": 0.6326862635484186
+      },
+      "motion_sha256": "c798786137a737aadd30ebae7d77bd26baedc9e90651c3195eb28773626af328",
+      "reference_motion_sha256": "c798786137a737aadd30ebae7d77bd26baedc9e90651c3195eb28773626af328",
+      "matched_contacts": 1286,
+      "max_error_px": 1.0796974524304823,
+      "reference_max_error_px": 1.0796974524304823,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 1436,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 27027,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 18386,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "tsunagite-d2-v2": {
+      "hover_px": {
+        "count": 263,
+        "mean": 0.2910119580213902,
+        "p95": 0.47766831057391845,
+        "maximum": 0.5170461682625459
+      },
+      "reference_hover_px": {
+        "count": 263,
+        "mean": 0.2910119580213902,
+        "p95": 0.47766831057391845,
+        "maximum": 0.5170461682625459
+      },
+      "motion_sha256": "13dd1616c6ea2622d4d11d891676b8543fb2469683ee7fd0c3dd1897d2aa993d",
+      "reference_motion_sha256": "13dd1616c6ea2622d4d11d891676b8543fb2469683ee7fd0c3dd1897d2aa993d",
+      "matched_contacts": 344,
+      "max_error_px": 0.626956104379783,
+      "reference_max_error_px": 0.626956104379783,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 378,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 11757,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 20576,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "tsunagite-d3-v2": {
+      "hover_px": {
+        "count": 60,
+        "mean": 0.3240860223714516,
+        "p95": 0.46075260318359007,
+        "maximum": 0.4836371464620363
+      },
+      "reference_hover_px": {
+        "count": 60,
+        "mean": 0.3240860223714516,
+        "p95": 0.46075260318359007,
+        "maximum": 0.4836371464620363
+      },
+      "motion_sha256": "9270a7d5974e79be25100f99e32eefeff44f28de385705711ef122478d5b599a",
+      "reference_motion_sha256": "9270a7d5974e79be25100f99e32eefeff44f28de385705711ef122478d5b599a",
+      "matched_contacts": 539,
+      "max_error_px": 0.6752228487767754,
+      "reference_max_error_px": 0.6752228487767754,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 571,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 13257,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 20576,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "tsunagite-d4-v2": {
+      "hover_px": {
+        "count": 687,
+        "mean": 0.34590505653503417,
+        "p95": 0.5019173683992848,
+        "maximum": 0.6450813963477073
+      },
+      "reference_hover_px": {
+        "count": 687,
+        "mean": 0.34590505653503417,
+        "p95": 0.5019173683992848,
+        "maximum": 0.6450813963477073
+      },
+      "motion_sha256": "5e5c6f54398fc3f75faa4cb3eebb35713f75cdc8e8f123af891d649d75f0fe36",
+      "reference_motion_sha256": "5e5c6f54398fc3f75faa4cb3eebb35713f75cdc8e8f123af891d649d75f0fe36",
+      "matched_contacts": 747,
+      "max_error_px": 1.7521654325384837,
+      "reference_max_error_px": 1.7521654325384837,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 885,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 34408,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 20576,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "tsunagite-d5-v2": {
+      "hover_px": {
+        "count": 723,
+        "mean": 0.3142441831445007,
+        "p95": 0.4823380655924563,
+        "maximum": 0.5539099928291289
+      },
+      "reference_hover_px": {
+        "count": 723,
+        "mean": 0.3142441831445007,
+        "p95": 0.4823380655924563,
+        "maximum": 0.5539099928291289
+      },
+      "motion_sha256": "a904763f891b158d584c06b42625501089eb90beb19a09d0f98b8b3efa0781c2",
+      "reference_motion_sha256": "a904763f891b158d584c06b42625501089eb90beb19a09d0f98b8b3efa0781c2",
+      "matched_contacts": 1201,
+      "max_error_px": 1.6314952129572062,
+      "reference_max_error_px": 1.6314952129572062,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 1330,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 27465,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 20576,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "tsunagite-d6-v2": {
+      "hover_px": {
+        "count": 334,
+        "mean": 0.28621020770492167,
+        "p95": 0.46550903128346893,
+        "maximum": 0.5575394948331377
+      },
+      "reference_hover_px": {
+        "count": 334,
+        "mean": 0.28621020770492167,
+        "p95": 0.46550903128346893,
+        "maximum": 0.5575394948331377
+      },
+      "motion_sha256": "5b181ea2ace00fc098002c15faeb27673844f146b16182b7ad9c7e8cf341b09f",
+      "reference_motion_sha256": "07f4ca73e47d7786b368243e93b1d7ec102a5a7fde53b4ded0638b3c641c4218",
+      "matched_contacts": 1402,
+      "max_error_px": 1.6314952129572062,
+      "reference_max_error_px": 1.6314952129572062,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 1511,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 28691,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 20576,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "umiyuri-d2-v2": {
+      "hover_px": {
+        "count": 62,
+        "mean": 0.33682224325648524,
+        "p95": 0.48306615947169207,
+        "maximum": 0.5046646058372929
+      },
+      "reference_hover_px": {
+        "count": 62,
+        "mean": 0.33682224325648524,
+        "p95": 0.48306615947169207,
+        "maximum": 0.5046646058372929
+      },
+      "motion_sha256": "12b000101f9a25a72ea02d6cab4d36ddfc038bd1ab8510dc9de0e86dafe6dab6",
+      "reference_motion_sha256": "12b000101f9a25a72ea02d6cab4d36ddfc038bd1ab8510dc9de0e86dafe6dab6",
+      "matched_contacts": 180,
+      "max_error_px": 0.5947655290719994,
+      "reference_max_error_px": 0.5947655290719994,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 188,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 3060,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 16480,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "umiyuri-d3-v2": {
+      "hover_px": {
+        "count": 180,
+        "mean": 0.3006469184045305,
+        "p95": 0.4266722279626155,
+        "maximum": 0.45530013541748476
+      },
+      "reference_hover_px": {
+        "count": 180,
+        "mean": 0.3006469184045305,
+        "p95": 0.4266722279626155,
+        "maximum": 0.45530013541748476
+      },
+      "motion_sha256": "c010bae0e8450e07c7fd7a02068bfeacbb73eef59e887be894785b5e90d90a97",
+      "reference_motion_sha256": "c010bae0e8450e07c7fd7a02068bfeacbb73eef59e887be894785b5e90d90a97",
+      "matched_contacts": 380,
+      "max_error_px": 0.6671316065892023,
+      "reference_max_error_px": 0.6671316065892023,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 420,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 5921,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 16480,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "umiyuri-d4-v2": {
+      "hover_px": {
+        "count": 682,
+        "mean": 0.31622880358906874,
+        "p95": 0.453843637871858,
+        "maximum": 0.6384200120703084
+      },
+      "reference_hover_px": {
+        "count": 682,
+        "mean": 0.31622880358906874,
+        "p95": 0.453843637871858,
+        "maximum": 0.6384200120703084
+      },
+      "motion_sha256": "85a07e55a0904e1099ad9b8ac7b52d381a15fc59065390429678eccad2f646e1",
+      "reference_motion_sha256": "85a07e55a0904e1099ad9b8ac7b52d381a15fc59065390429678eccad2f646e1",
+      "matched_contacts": 463,
+      "max_error_px": 0.661599540206185,
+      "reference_max_error_px": 0.661599540206185,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 524,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 8651,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 16480,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    },
+    "umiyuri-d5-v2": {
+      "hover_px": {
+        "count": 279,
+        "mean": 0.28832164473103156,
+        "p95": 0.39524894861563414,
+        "maximum": 0.4809283055993634
+      },
+      "reference_hover_px": {
+        "count": 279,
+        "mean": 0.28832164473103156,
+        "p95": 0.39524894861563414,
+        "maximum": 0.4809283055993634
+      },
+      "motion_sha256": "6e27c6f42be9ae576ba2920cefc3b493a859a36629ba58b0e03a54214d3080e4",
+      "reference_motion_sha256": "6e27c6f42be9ae576ba2920cefc3b493a859a36629ba58b0e03a54214d3080e4",
+      "matched_contacts": 759,
+      "max_error_px": 0.8858867811271323,
+      "reference_max_error_px": 0.8858867811271323,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 856,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "hit_and_path_difference_px": {
+        "count": 16393,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 16480,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      }
+    }
+  }
+}

@@ -1,0 +1,629 @@
+{
+  "model": "v2_15nene_unit",
+  "method": "Historical initial V2 test vs final V2. Per-hand 60 Hz Cubism playback at equal timestamps. Depth is a modeled distance from the elbow joint to the screen in projection units. Negative values are beyond the plane. Wrist bend compares the projected forearm to the wrist-to-palm axis. Turn samples have forearm direction change over 8 deg/frame. Paired palm distances use the exact projected mesh vertex of the same hand. No inter-song differences. The elbow_only intermediate uses the same contact and transition path as the initial test. The final stage also changed free frames on fast rolls. Both paired and paired_before_roll compare with the initial test. See v2-roll-comparison.json for paired contact clocks and endpoints.",
+  "songs": {
+    "7-wonders-d5-v2": {
+      "frames": 9193,
+      "initial_motion_sha256": "49ca71559d257db31f883be612c2f839111a7741d7072d04da1ae4a1da545200",
+      "motion_sha256": "76115d995de72cae7275b066a161daaa57470e8652e9f68a8fbdd71fd314070b",
+      "model_sha256": "f69f6a1dae3d34ee6acc5dd89a8231216d6d32892575894b7522a22fb0abb677",
+      "paired": {
+        "palm_distance_px": {
+          "count": 18386,
+          "mean": 0.206106,
+          "p95": 0.0,
+          "maximum": 109.300498,
+          "minimum": 0.0
+        }
+      },
+      "initial": {
+        "forearm_px": {
+          "count": 18386,
+          "mean": 257.6379872,
+          "p95": 349.8205388,
+          "maximum": 350.0,
+          "minimum": 54.1122889
+        },
+        "screen_to_elbow_px": {
+          "count": 18386,
+          "mean": 208.9112024,
+          "p95": 348.7829292,
+          "maximum": 394.9554986,
+          "minimum": -25.8649957
+        },
+        "bend_deg": {
+          "count": 18386,
+          "mean": 4.3743316,
+          "p95": 5.8513541,
+          "maximum": 6.1134672,
+          "minimum": 1.167516
+        },
+        "palm_turn_deg": {
+          "count": 18384,
+          "mean": 2.1847928,
+          "p95": 8.4117918,
+          "maximum": 16.1248502,
+          "minimum": 1e-06
+        },
+        "elbow_step_px": {
+          "count": 18384,
+          "mean": 13.3859956,
+          "p95": 47.2640374,
+          "maximum": 209.454532,
+          "minimum": 6.1e-06
+        },
+        "turning_bend_step_deg": {
+          "count": 980,
+          "mean": 0.2003798,
+          "p95": 0.3573954,
+          "maximum": 0.3975623,
+          "minimum": 0.0051341
+        }
+      },
+      "final": {
+        "forearm_px": {
+          "count": 18386,
+          "mean": 266.5003704,
+          "p95": 370.8369218,
+          "maximum": 375.0,
+          "minimum": 70.3665927
+        },
+        "screen_to_elbow_px": {
+          "count": 18386,
+          "mean": 257.480839,
+          "p95": 378.2978731,
+          "maximum": 429.1802994,
+          "minimum": 51.2849513
+        },
+        "bend_deg": {
+          "count": 18386,
+          "mean": 4.373193,
+          "p95": 5.8513541,
+          "maximum": 6.1134672,
+          "minimum": 1.167516
+        },
+        "palm_turn_deg": {
+          "count": 18384,
+          "mean": 2.1306596,
+          "p95": 7.9603708,
+          "maximum": 16.415423,
+          "minimum": 1.05e-05
+        },
+        "elbow_step_px": {
+          "count": 18384,
+          "mean": 12.5048353,
+          "p95": 41.9437925,
+          "maximum": 163.9764523,
+          "minimum": 2.06e-05
+        },
+        "turning_bend_step_deg": {
+          "count": 849,
+          "mean": 0.2079052,
+          "p95": 0.3594408,
+          "maximum": 0.4060438,
+          "minimum": 0.0011129
+        }
+      },
+      "elbow_only_motion_sha256": "4a208e7ec9763b6014c9e6dad8f37e0bfa495f754e3c4997ae4f87e37c5a0263",
+      "elbow_only": {
+        "forearm_px": {
+          "count": 18386,
+          "mean": 266.5735361,
+          "p95": 370.860589,
+          "maximum": 375.0,
+          "minimum": 70.3486735
+        },
+        "screen_to_elbow_px": {
+          "count": 18386,
+          "mean": 257.3780611,
+          "p95": 378.2978731,
+          "maximum": 429.1802994,
+          "minimum": 51.2849513
+        },
+        "bend_deg": {
+          "count": 18386,
+          "mean": 4.3743316,
+          "p95": 5.8513541,
+          "maximum": 6.1134672,
+          "minimum": 1.167516
+        },
+        "palm_turn_deg": {
+          "count": 18384,
+          "mean": 2.1282423,
+          "p95": 7.9529202,
+          "maximum": 16.4148024,
+          "minimum": 1.05e-05
+        },
+        "elbow_step_px": {
+          "count": 18384,
+          "mean": 12.5256753,
+          "p95": 41.9640549,
+          "maximum": 197.9268607,
+          "minimum": 2.06e-05
+        },
+        "turning_bend_step_deg": {
+          "count": 835,
+          "mean": 0.2068267,
+          "p95": 0.3594408,
+          "maximum": 0.3975623,
+          "minimum": 0.0019398
+        }
+      },
+      "paired_before_roll": {
+        "palm_distance_px": {
+          "count": 18386,
+          "mean": 0.0,
+          "p95": 0.0,
+          "maximum": 0.0,
+          "minimum": 0.0
+        }
+      }
+    },
+    "tsunagite-d6-v2": {
+      "frames": 10288,
+      "initial_motion_sha256": "fc6f4ae0ea9131bc9ce32a4a78104c7d460116d30b4f8ef2f06d7910b5ce7900",
+      "motion_sha256": "5bde24af4a083539b5ff83c89ff9ab2f3d2e187cd071a6b6dc7862a4d97ddfbe",
+      "model_sha256": "f69f6a1dae3d34ee6acc5dd89a8231216d6d32892575894b7522a22fb0abb677",
+      "paired": {
+        "palm_distance_px": {
+          "count": 20576,
+          "mean": 0.0,
+          "p95": 0.0,
+          "maximum": 0.0,
+          "minimum": 0.0
+        }
+      },
+      "initial": {
+        "forearm_px": {
+          "count": 20576,
+          "mean": 257.453948,
+          "p95": 349.9040453,
+          "maximum": 350.0,
+          "minimum": 31.4978793
+        },
+        "screen_to_elbow_px": {
+          "count": 20576,
+          "mean": 213.8178047,
+          "p95": 360.7568079,
+          "maximum": 396.6464249,
+          "minimum": -24.9007176
+        },
+        "bend_deg": {
+          "count": 20576,
+          "mean": 4.4190925,
+          "p95": 5.844821,
+          "maximum": 6.1074872,
+          "minimum": 0.903413
+        },
+        "palm_turn_deg": {
+          "count": 20574,
+          "mean": 2.1919179,
+          "p95": 8.7935585,
+          "maximum": 17.3076128,
+          "minimum": 1.9e-06
+        },
+        "elbow_step_px": {
+          "count": 20574,
+          "mean": 13.0017605,
+          "p95": 49.5005847,
+          "maximum": 203.4911794,
+          "minimum": 5.6e-06
+        },
+        "turning_bend_step_deg": {
+          "count": 1262,
+          "mean": 0.1933848,
+          "p95": 0.3653839,
+          "maximum": 0.4445682,
+          "minimum": 0.0018449
+        }
+      },
+      "final": {
+        "forearm_px": {
+          "count": 20576,
+          "mean": 267.0413849,
+          "p95": 369.8431217,
+          "maximum": 374.9999909,
+          "minimum": 48.8398462
+        },
+        "screen_to_elbow_px": {
+          "count": 20576,
+          "mean": 262.5512425,
+          "p95": 391.0534215,
+          "maximum": 431.3099288,
+          "minimum": 51.8784791
+        },
+        "bend_deg": {
+          "count": 20576,
+          "mean": 4.4190925,
+          "p95": 5.844821,
+          "maximum": 6.1074872,
+          "minimum": 0.903413
+        },
+        "palm_turn_deg": {
+          "count": 20574,
+          "mean": 2.1462773,
+          "p95": 8.4443145,
+          "maximum": 16.626678,
+          "minimum": 1.9e-06
+        },
+        "elbow_step_px": {
+          "count": 20574,
+          "mean": 12.1528753,
+          "p95": 43.9187811,
+          "maximum": 184.4693864,
+          "minimum": 4e-06
+        },
+        "turning_bend_step_deg": {
+          "count": 1095,
+          "mean": 0.1986583,
+          "p95": 0.3719296,
+          "maximum": 0.4445682,
+          "minimum": 0.0018449
+        }
+      },
+      "elbow_only_motion_sha256": "5bde24af4a083539b5ff83c89ff9ab2f3d2e187cd071a6b6dc7862a4d97ddfbe",
+      "elbow_only": {
+        "forearm_px": {
+          "count": 20576,
+          "mean": 267.0413849,
+          "p95": 369.8431217,
+          "maximum": 374.9999909,
+          "minimum": 48.8398462
+        },
+        "screen_to_elbow_px": {
+          "count": 20576,
+          "mean": 262.5512425,
+          "p95": 391.0534215,
+          "maximum": 431.3099288,
+          "minimum": 51.8784791
+        },
+        "bend_deg": {
+          "count": 20576,
+          "mean": 4.4190925,
+          "p95": 5.844821,
+          "maximum": 6.1074872,
+          "minimum": 0.903413
+        },
+        "palm_turn_deg": {
+          "count": 20574,
+          "mean": 2.1462773,
+          "p95": 8.4443145,
+          "maximum": 16.626678,
+          "minimum": 1.9e-06
+        },
+        "elbow_step_px": {
+          "count": 20574,
+          "mean": 12.1528753,
+          "p95": 43.9187811,
+          "maximum": 184.4693864,
+          "minimum": 4e-06
+        },
+        "turning_bend_step_deg": {
+          "count": 1095,
+          "mean": 0.1986583,
+          "p95": 0.3719296,
+          "maximum": 0.4445682,
+          "minimum": 0.0018449
+        }
+      },
+      "paired_before_roll": {
+        "palm_distance_px": {
+          "count": 20576,
+          "mean": 0.0,
+          "p95": 0.0,
+          "maximum": 0.0,
+          "minimum": 0.0
+        }
+      }
+    },
+    "umiyuri-d5-v2": {
+      "frames": 8240,
+      "initial_motion_sha256": "fa658ca3465085bbc4087a91b9945e04db6399f751c6c1f091272d9675907b83",
+      "motion_sha256": "0594d09f27ada2c4fe0f1305e989df603d35481dcdbd1cf9425c3a156100ad34",
+      "model_sha256": "f69f6a1dae3d34ee6acc5dd89a8231216d6d32892575894b7522a22fb0abb677",
+      "paired": {
+        "palm_distance_px": {
+          "count": 16480,
+          "mean": 0.0,
+          "p95": 0.0,
+          "maximum": 0.0,
+          "minimum": 0.0
+        }
+      },
+      "initial": {
+        "forearm_px": {
+          "count": 16480,
+          "mean": 252.6420321,
+          "p95": 349.8417883,
+          "maximum": 349.9999994,
+          "minimum": 28.4715285
+        },
+        "screen_to_elbow_px": {
+          "count": 16480,
+          "mean": 222.6493542,
+          "p95": 369.0960663,
+          "maximum": 400.6400379,
+          "minimum": -25.6315587
+        },
+        "bend_deg": {
+          "count": 16480,
+          "mean": 4.5387366,
+          "p95": 5.8301182,
+          "maximum": 6.0530438,
+          "minimum": 1.142578
+        },
+        "palm_turn_deg": {
+          "count": 16478,
+          "mean": 2.0334052,
+          "p95": 7.1854792,
+          "maximum": 16.6795207,
+          "minimum": 1.4e-06
+        },
+        "elbow_step_px": {
+          "count": 16478,
+          "mean": 9.5985839,
+          "p95": 30.3789427,
+          "maximum": 104.4142473,
+          "minimum": 6.5e-06
+        },
+        "turning_bend_step_deg": {
+          "count": 473,
+          "mean": 0.1823565,
+          "p95": 0.3088381,
+          "maximum": 0.3598561,
+          "minimum": 0.0593352
+        }
+      },
+      "final": {
+        "forearm_px": {
+          "count": 16480,
+          "mean": 263.3280539,
+          "p95": 370.8647415,
+          "maximum": 374.9999838,
+          "minimum": 48.4568269
+        },
+        "screen_to_elbow_px": {
+          "count": 16480,
+          "mean": 271.0316463,
+          "p95": 400.3894005,
+          "maximum": 436.9855359,
+          "minimum": 51.5437075
+        },
+        "bend_deg": {
+          "count": 16480,
+          "mean": 4.5387366,
+          "p95": 5.8301182,
+          "maximum": 6.0530438,
+          "minimum": 1.142578
+        },
+        "palm_turn_deg": {
+          "count": 16478,
+          "mean": 1.9669469,
+          "p95": 6.8665769,
+          "maximum": 16.2972414,
+          "minimum": 1.1e-05
+        },
+        "elbow_step_px": {
+          "count": 16478,
+          "mean": 9.3206194,
+          "p95": 28.0824782,
+          "maximum": 91.9587857,
+          "minimum": 3.64e-05
+        },
+        "turning_bend_step_deg": {
+          "count": 397,
+          "mean": 0.1884405,
+          "p95": 0.3117273,
+          "maximum": 0.3598561,
+          "minimum": 0.0976715
+        }
+      },
+      "elbow_only_motion_sha256": "0594d09f27ada2c4fe0f1305e989df603d35481dcdbd1cf9425c3a156100ad34",
+      "elbow_only": {
+        "forearm_px": {
+          "count": 16480,
+          "mean": 263.3280539,
+          "p95": 370.8647415,
+          "maximum": 374.9999838,
+          "minimum": 48.4568269
+        },
+        "screen_to_elbow_px": {
+          "count": 16480,
+          "mean": 271.0316463,
+          "p95": 400.3894005,
+          "maximum": 436.9855359,
+          "minimum": 51.5437075
+        },
+        "bend_deg": {
+          "count": 16480,
+          "mean": 4.5387366,
+          "p95": 5.8301182,
+          "maximum": 6.0530438,
+          "minimum": 1.142578
+        },
+        "palm_turn_deg": {
+          "count": 16478,
+          "mean": 1.9669469,
+          "p95": 6.8665769,
+          "maximum": 16.2972414,
+          "minimum": 1.1e-05
+        },
+        "elbow_step_px": {
+          "count": 16478,
+          "mean": 9.3206194,
+          "p95": 28.0824782,
+          "maximum": 91.9587857,
+          "minimum": 3.64e-05
+        },
+        "turning_bend_step_deg": {
+          "count": 397,
+          "mean": 0.1884405,
+          "p95": 0.3117273,
+          "maximum": 0.3598561,
+          "minimum": 0.0976715
+        }
+      },
+      "paired_before_roll": {
+        "palm_distance_px": {
+          "count": 16480,
+          "mean": 0.0,
+          "p95": 0.0,
+          "maximum": 0.0,
+          "minimum": 0.0
+        }
+      }
+    }
+  },
+  "pooled": {
+    "paired": {
+      "palm_distance_px": {
+        "count": 55442,
+        "mean": 0.0683501,
+        "p95": 0.0,
+        "maximum": 109.300498,
+        "minimum": 0.0
+      }
+    },
+    "initial": {
+      "forearm_px": {
+        "count": 55442,
+        "mean": 256.0846498,
+        "p95": 349.8612866,
+        "maximum": 350.0,
+        "minimum": 28.4715285
+      },
+      "screen_to_elbow_px": {
+        "count": 55442,
+        "mean": 214.8158052,
+        "p95": 360.2514625,
+        "maximum": 400.6400379,
+        "minimum": -25.8649957
+      },
+      "bend_deg": {
+        "count": 55442,
+        "mean": 4.4398125,
+        "p95": 5.8399038,
+        "maximum": 6.1134672,
+        "minimum": 0.903413
+      },
+      "palm_turn_deg": {
+        "count": 55436,
+        "mean": 2.1424381,
+        "p95": 8.1080557,
+        "maximum": 17.3076128,
+        "minimum": 1e-06
+      },
+      "elbow_step_px": {
+        "count": 55436,
+        "mean": 12.11761,
+        "p95": 42.9367935,
+        "maximum": 209.454532,
+        "minimum": 5.6e-06
+      },
+      "turning_bend_step_deg": {
+        "count": 2715,
+        "mean": 0.1939884,
+        "p95": 0.3589497,
+        "maximum": 0.4445682,
+        "minimum": 0.0018449
+      }
+    },
+    "final": {
+      "forearm_px": {
+        "count": 55442,
+        "mean": 265.7581919,
+        "p95": 370.547616,
+        "maximum": 375.0,
+        "minimum": 48.4568269
+      },
+      "screen_to_elbow_px": {
+        "count": 55442,
+        "mean": 263.3905451,
+        "p95": 390.9969825,
+        "maximum": 436.9855359,
+        "minimum": 51.2849513
+      },
+      "bend_deg": {
+        "count": 55442,
+        "mean": 4.439435,
+        "p95": 5.8399038,
+        "maximum": 6.1134672,
+        "minimum": 0.903413
+      },
+      "palm_turn_deg": {
+        "count": 55436,
+        "mean": 2.0877933,
+        "p95": 7.6858487,
+        "maximum": 16.626678,
+        "minimum": 1.9e-06
+      },
+      "elbow_step_px": {
+        "count": 55436,
+        "mean": 11.4277242,
+        "p95": 38.3282024,
+        "maximum": 184.4693864,
+        "minimum": 4e-06
+      },
+      "turning_bend_step_deg": {
+        "count": 2341,
+        "mean": 0.2002791,
+        "p95": 0.3641849,
+        "maximum": 0.4445682,
+        "minimum": 0.0011129
+      }
+    },
+    "elbow_only": {
+      "forearm_px": {
+        "count": 55442,
+        "mean": 265.7824555,
+        "p95": 370.5693786,
+        "maximum": 375.0,
+        "minimum": 48.4568269
+      },
+      "screen_to_elbow_px": {
+        "count": 55442,
+        "mean": 263.3564613,
+        "p95": 390.9969825,
+        "maximum": 436.9855359,
+        "minimum": 51.2849513
+      },
+      "bend_deg": {
+        "count": 55442,
+        "mean": 4.4398125,
+        "p95": 5.8399038,
+        "maximum": 6.1134672,
+        "minimum": 0.903413
+      },
+      "palm_turn_deg": {
+        "count": 55436,
+        "mean": 2.0869916,
+        "p95": 7.6812012,
+        "maximum": 16.626678,
+        "minimum": 1.9e-06
+      },
+      "elbow_step_px": {
+        "count": 55436,
+        "mean": 11.4346352,
+        "p95": 38.3607022,
+        "maximum": 197.9268607,
+        "minimum": 4e-06
+      },
+      "turning_bend_step_deg": {
+        "count": 2327,
+        "mean": 0.1998462,
+        "p95": 0.3641849,
+        "maximum": 0.4445682,
+        "minimum": 0.0018449
+      }
+    },
+    "paired_before_roll": {
+      "palm_distance_px": {
+        "count": 55442,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0,
+        "minimum": 0.0
+      }
+    }
+  }
+}

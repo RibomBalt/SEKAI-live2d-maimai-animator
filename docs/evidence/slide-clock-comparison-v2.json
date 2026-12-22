@@ -1,0 +1,336 @@
+{
+  "method": "All V2 motions regenerated with slide_mode=follow and star_clock=chart. Compare the full motion bytes against the default adaptive version. Re-evaluate changed motions in Cubism using the same limits, reporting any failed criteria. Identical motions reuse the default playback measurements. A triple is a sequence of three solo hits with direction reversal, including overlapping triples. Trills are the A-B-A subset.",
+  "identical": {
+    "7-wonders-d2-v2": "72a70628c241c7a55f2e10026d50039aaa1e78b633b378bbb24df31d37a2a479",
+    "7-wonders-d3-v2": "e1c8e649b52bbc3da42d8b58aca6d999b18ba380b2f1f59681ade5e6fecad4c8",
+    "7-wonders-d4-v2": "f6dfb302fe178b78759ca1ed20ac5cdaef596249304950068a9db0522cbf1d1e",
+    "tsunagite-d2-v2": "13dd1616c6ea2622d4d11d891676b8543fb2469683ee7fd0c3dd1897d2aa993d",
+    "tsunagite-d3-v2": "9270a7d5974e79be25100f99e32eefeff44f28de385705711ef122478d5b599a",
+    "umiyuri-d2-v2": "12b000101f9a25a72ea02d6cab4d36ddfc038bd1ab8510dc9de0e86dafe6dab6",
+    "umiyuri-d3-v2": "c010bae0e8450e07c7fd7a02068bfeacbb73eef59e887be894785b5e90d90a97",
+    "umiyuri-d4-v2": "85a07e55a0904e1099ad9b8ac7b52d381a15fc59065390429678eccad2f646e1",
+    "umiyuri-d5-v2": "6e27c6f42be9ae576ba2920cefc3b493a859a36629ba58b0e03a54214d3080e4"
+  },
+  "changed": {
+    "7-wonders-d5-v2": {
+      "adaptive": {
+        "motion_sha256": "c798786137a737aadd30ebae7d77bd26baedc9e90651c3195eb28773626af328",
+        "chart_sha256": "384451ed3af9a73f60bfa57d64ead683ef33a00156dbf7e63f8cc04ad9f91a60",
+        "passed": true,
+        "contacts": 1286,
+        "position_px": {
+          "count": 27027,
+          "mean": 0.33035979312865515,
+          "p95": 0.4899261489641624,
+          "maximum": 1.0796974524304823
+        },
+        "timing_ms": {
+          "count": 1286,
+          "mean": 0.25347176952132694,
+          "p95": 0.0,
+          "maximum": 16.566700000275603
+        },
+        "step": 240.47257045476061,
+        "stepTime": 147.51666666666668,
+        "step_limit_px": 260.22473400826107,
+        "alternated": 115,
+        "direction_changes": {
+          "total": 209,
+          "alternating": 194,
+          "one_switch": 15,
+          "same_hand": 0
+        },
+        "acceleration_px_per_frame2": {
+          "count": 18382,
+          "mean": 7.25954902463059,
+          "p95": 29.36468820877126,
+          "maximum": 179.2963988059473
+        },
+        "misses": 0,
+        "follow_misses": 12,
+        "retimed": 12,
+        "frame60_misses": 3,
+        "trills": 115
+      },
+      "follow": {
+        "motion_sha256": "7f105abe92a6254b61212334f06d3bae26195bb8bed37f4dc0f6fb3b030220cb",
+        "chart_sha256": "0e15ed9b79d47e3c6c2743ce1c6dd316b9324ebbdd3551c51477dfffd45c3269",
+        "passed": false,
+        "contacts": 1286,
+        "position_px": {
+          "count": 26981,
+          "mean": 0.33062618618819767,
+          "p95": 0.49024653346693675,
+          "maximum": 0.9558512737009798
+        },
+        "timing_ms": {
+          "count": 1286,
+          "mean": 0.2653139080220603,
+          "p95": 0.0,
+          "maximum": 16.566700000275603
+        },
+        "step": 339.80437000984705,
+        "stepTime": 58.75,
+        "step_limit_px": 260.22473400826107,
+        "alternated": 115,
+        "direction_changes": {
+          "total": 209,
+          "alternating": 194,
+          "one_switch": 15,
+          "same_hand": 0
+        },
+        "acceleration_px_per_frame2": {
+          "count": 18382,
+          "mean": 7.228829384133857,
+          "p95": 29.26122422092139,
+          "maximum": 394.4205398318068
+        },
+        "misses": 0,
+        "follow_misses": 0,
+        "retimed": 0,
+        "frame60_misses": 3,
+        "trills": 115
+      }
+    },
+    "tsunagite-d4-v2": {
+      "adaptive": {
+        "motion_sha256": "5e5c6f54398fc3f75faa4cb3eebb35713f75cdc8e8f123af891d649d75f0fe36",
+        "chart_sha256": "bcb0f168309dba0647499a63c1ef85098c3b1a9da3b566a703e8a421c76e0ecf",
+        "passed": true,
+        "contacts": 747,
+        "position_px": {
+          "count": 34408,
+          "mean": 0.3422506506266481,
+          "p95": 0.49775155869343246,
+          "maximum": 1.7521654325384837
+        },
+        "timing_ms": {
+          "count": 747,
+          "mean": 0.16478571866245437,
+          "p95": 0.0,
+          "maximum": 13.342231840766772
+        },
+        "step": 258.72306702171676,
+        "stepTime": 140,
+        "step_limit_px": 260.22473400826107,
+        "alternated": 27,
+        "direction_changes": {
+          "total": 29,
+          "alternating": 29,
+          "one_switch": 0,
+          "same_hand": 0
+        },
+        "acceleration_px_per_frame2": {
+          "count": 20572,
+          "mean": 3.5136325088717255,
+          "p95": 14.688059237833045,
+          "maximum": 290.4688904037351
+        },
+        "misses": 0,
+        "follow_misses": 7,
+        "retimed": 7,
+        "frame60_misses": 0,
+        "trills": 27
+      },
+      "follow": {
+        "motion_sha256": "30cef9a2916a97e2cbfd7e9d4bdb515fd6c2b2aab9d61921aca3c5ab11589f6b",
+        "chart_sha256": "b1e77557f19ced69da848a8a9dbd4433ebf9af8644954b1b72dba4b08654dea2",
+        "passed": true,
+        "contacts": 747,
+        "position_px": {
+          "count": 34089,
+          "mean": 0.3426695110080658,
+          "p95": 0.498495255189321,
+          "maximum": 1.7521654325384837
+        },
+        "timing_ms": {
+          "count": 747,
+          "mean": 0.28825525214647485,
+          "p95": 0.0,
+          "maximum": 16.566742650610422
+        },
+        "step": 194.2200559576816,
+        "stepTime": 156.51666666666668,
+        "step_limit_px": 260.22473400826107,
+        "alternated": 27,
+        "direction_changes": {
+          "total": 29,
+          "alternating": 29,
+          "one_switch": 0,
+          "same_hand": 0
+        },
+        "acceleration_px_per_frame2": {
+          "count": 20572,
+          "mean": 3.4722497333228453,
+          "p95": 14.704689236759412,
+          "maximum": 238.31351739729297
+        },
+        "misses": 0,
+        "follow_misses": 0,
+        "retimed": 0,
+        "frame60_misses": 6,
+        "trills": 27
+      }
+    },
+    "tsunagite-d5-v2": {
+      "adaptive": {
+        "motion_sha256": "a904763f891b158d584c06b42625501089eb90beb19a09d0f98b8b3efa0781c2",
+        "chart_sha256": "ffff12cd5cde49bc0c81e61fa83f20e5e8d26d895a75459eed780f87dc71a07b",
+        "passed": true,
+        "contacts": 1201,
+        "position_px": {
+          "count": 27465,
+          "mean": 0.3372643496950794,
+          "p95": 0.49388915644147385,
+          "maximum": 1.6314952129572062
+        },
+        "timing_ms": {
+          "count": 1201,
+          "mean": 0.18715299937821414,
+          "p95": 0.0,
+          "maximum": 16.566739949880116
+        },
+        "step": 189.27075876394971,
+        "stepTime": 142.75,
+        "step_limit_px": 260.22473400826107,
+        "alternated": 63,
+        "direction_changes": {
+          "total": 154,
+          "alternating": 126,
+          "one_switch": 28,
+          "same_hand": 0
+        },
+        "acceleration_px_per_frame2": {
+          "count": 20572,
+          "mean": 5.495604353886458,
+          "p95": 24.78675753681749,
+          "maximum": 211.31394635929522
+        },
+        "misses": 0,
+        "follow_misses": 15,
+        "retimed": 15,
+        "frame60_misses": 4,
+        "trills": 63
+      },
+      "follow": {
+        "motion_sha256": "3d57ed34c8f8b31b4dd2c1080d4699b246151d6be193a6d7517950bd6574fd0e",
+        "chart_sha256": "2d5cb6df1ea459f9b173d8e792ee86312002cd55b203fc8d905cd6699fe393fe",
+        "passed": true,
+        "contacts": 1201,
+        "position_px": {
+          "count": 27018,
+          "mean": 0.3374806564838497,
+          "p95": 0.495081588552765,
+          "maximum": 0.8797122935584605
+        },
+        "timing_ms": {
+          "count": 1201,
+          "mean": 0.27343716137126367,
+          "p95": 0.0,
+          "maximum": 16.566739949880116
+        },
+        "step": 210.55805614345707,
+        "stepTime": 122.06666666666666,
+        "step_limit_px": 260.22473400826107,
+        "alternated": 63,
+        "direction_changes": {
+          "total": 154,
+          "alternating": 126,
+          "one_switch": 28,
+          "same_hand": 0
+        },
+        "acceleration_px_per_frame2": {
+          "count": 20572,
+          "mean": 5.5058002082254625,
+          "p95": 24.90053875315225,
+          "maximum": 211.31394635929522
+        },
+        "misses": 0,
+        "follow_misses": 0,
+        "retimed": 0,
+        "frame60_misses": 11,
+        "trills": 63
+      }
+    },
+    "tsunagite-d6-v2": {
+      "adaptive": {
+        "motion_sha256": "5b181ea2ace00fc098002c15faeb27673844f146b16182b7ad9c7e8cf341b09f",
+        "chart_sha256": "e7d59ca14d51ebf23c2afda111b5538926531c91d8406f0cfce51b8688e8071d",
+        "passed": true,
+        "contacts": 1402,
+        "position_px": {
+          "count": 28691,
+          "mean": 0.33844438750458194,
+          "p95": 0.4968662121788363,
+          "maximum": 1.6314952129572062
+        },
+        "timing_ms": {
+          "count": 1402,
+          "mean": 0.26633674201360247,
+          "p95": 0.0,
+          "maximum": 16.566739950164333
+        },
+        "step": 219.95218962257456,
+        "stepTime": 142.05,
+        "step_limit_px": 260.22473400826107,
+        "alternated": 72,
+        "direction_changes": {
+          "total": 159,
+          "alternating": 132,
+          "one_switch": 27,
+          "same_hand": 0
+        },
+        "acceleration_px_per_frame2": {
+          "count": 20572,
+          "mean": 7.4292158795684635,
+          "p95": 32.589374714742625,
+          "maximum": 211.08436944360344
+        },
+        "misses": 0,
+        "follow_misses": 21,
+        "retimed": 21,
+        "frame60_misses": 11,
+        "trills": 72
+      },
+      "follow": {
+        "motion_sha256": "4e3b786478ad09f6278a1c86f3dd9c14bf2ca79a5c8134286bd6abdbfdb224f3",
+        "chart_sha256": "524e4a8274a5f03a457c7704b4f4debed90922fc74997760d309d33ec9fbd89a",
+        "passed": true,
+        "contacts": 1402,
+        "position_px": {
+          "count": 30011,
+          "mean": 0.3383316462045888,
+          "p95": 0.4962189598757138,
+          "maximum": 0.8394396504419019
+        },
+        "timing_ms": {
+          "count": 1402,
+          "mean": 0.34025063542209355,
+          "p95": 0.0,
+          "maximum": 16.566739950164333
+        },
+        "step": 219.95218962257456,
+        "stepTime": 142.05,
+        "step_limit_px": 260.22473400826107,
+        "alternated": 53,
+        "direction_changes": {
+          "total": 159,
+          "alternating": 106,
+          "one_switch": 29,
+          "same_hand": 24
+        },
+        "acceleration_px_per_frame2": {
+          "count": 20572,
+          "mean": 7.417648505376376,
+          "p95": 33.22740285572622,
+          "maximum": 211.08436944360344
+        },
+        "misses": 0,
+        "follow_misses": 0,
+        "retimed": 0,
+        "frame60_misses": 18,
+        "trills": 72
+      }
+    }
+  }
+}

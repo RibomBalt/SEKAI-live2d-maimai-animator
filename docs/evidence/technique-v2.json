@@ -1,0 +1,672 @@
+{
+  "method": "Replay the previous and current motion of each chart on the same model and camera. Include all same-side low button strikes, hold onsets and rail ends. Compare the striking palm and elbow from 50 ms before each short slide to 50 ms after the end. Each frequency uses its own frame interval. Peak change compares consecutive palm displacement magnitudes in px. Peak acceleration includes direction and measures the maximum second difference of screen coordinates in px/frame².",
+  "songs": {
+    "tsunagite-d6-v2": {
+      "motion_sha256": "5b181ea2ace00fc098002c15faeb27673844f146b16182b7ad9c7e8cf341b09f",
+      "chart_sha256": "e7d59ca14d51ebf23c2afda111b5538926531c91d8406f0cfce51b8688e8071d",
+      "reference_motion_sha256": "676227a07df275f9645895ff254833d038afb358cc3784aec51ed92377f1258c",
+      "reference_chart_sha256": "c3fbc347769c47fde01bc49a4ee5d155f3855b4de515e4e65a8c481f4ac61c4a",
+      "moc_sha256": "f69f6a1dae3d34ee6acc5dd89a8231216d6d32892575894b7522a22fb0abb677",
+      "before": {
+        "reach": {
+          "4": {
+            "count": 147,
+            "median_upper_deg": 29.03540166134114,
+            "median_forearm_px": 146.72186835592197
+          },
+          "5": {
+            "count": 144,
+            "median_upper_deg": 28.64119146775105,
+            "median_forearm_px": 145.1766482380907
+          },
+          "both": {
+            "count": 291,
+            "median_upper_deg": 28.841345757824868,
+            "median_forearm_px": 146.63509815404367
+          }
+        },
+        "long_ms": [
+          343.5868513513469,
+          343.5868513513469
+        ],
+        "short": [
+          {
+            "token": "1>4[16:1]",
+            "hand": "L",
+            "start": 120.71739628589607,
+            "stroke_ms": 65.44515945945761,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.26241373473218,
+                "peak_change_px": 149.50833670302978,
+                "peak_palm_acceleration_px_per_frame2": 149.65438340772494,
+                "peak_elbow_acceleration_px_per_frame2": 144.8940906150673
+              },
+              "120": {
+                "peak_movement_px": 101.79855732988952,
+                "peak_change_px": 66.61349862868443,
+                "peak_palm_acceleration_px_per_frame2": 66.61398283267911,
+                "peak_elbow_acceleration_px_per_frame2": 65.37599151793394
+              },
+              "240": {
+                "peak_movement_px": 51.28980020737651,
+                "peak_change_px": 41.545427287201505,
+                "peak_palm_acceleration_px_per_frame2": 54.793798151582976,
+                "peak_elbow_acceleration_px_per_frame2": 44.81068417793086
+              }
+            }
+          },
+          {
+            "token": "8<5[16:1]",
+            "hand": "R",
+            "start": 120.71739628589607,
+            "stroke_ms": 65.44515945945761,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.10129676666654,
+                "peak_change_px": 148.8881771256393,
+                "peak_palm_acceleration_px_per_frame2": 149.06950972729518,
+                "peak_elbow_acceleration_px_per_frame2": 147.60258465829742
+              },
+              "120": {
+                "peak_movement_px": 101.77464697779469,
+                "peak_change_px": 74.84099436920512,
+                "peak_palm_acceleration_px_per_frame2": 90.49256590588423,
+                "peak_elbow_acceleration_px_per_frame2": 83.21947564813043
+              },
+              "240": {
+                "peak_movement_px": 51.20131639303368,
+                "peak_change_px": 36.76475949158759,
+                "peak_palm_acceleration_px_per_frame2": 55.90193767891011,
+                "peak_elbow_acceleration_px_per_frame2": 46.887321513515275
+              }
+            }
+          },
+          {
+            "token": "7<4[16:1]",
+            "hand": "R",
+            "start": 121.39307196157175,
+            "stroke_ms": 65.44515945945761,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.14634131230207,
+                "peak_change_px": 121.75204517391276,
+                "peak_palm_acceleration_px_per_frame2": 174.4938132522524,
+                "peak_elbow_acceleration_px_per_frame2": 179.2054480527302
+              },
+              "120": {
+                "peak_movement_px": 101.7577210253251,
+                "peak_change_px": 87.20104196752088,
+                "peak_palm_acceleration_px_per_frame2": 94.09311872848113,
+                "peak_elbow_acceleration_px_per_frame2": 59.67611748408858
+              },
+              "240": {
+                "peak_movement_px": 51.181140845594555,
+                "peak_change_px": 33.97002870975962,
+                "peak_palm_acceleration_px_per_frame2": 50.75879882723786,
+                "peak_elbow_acceleration_px_per_frame2": 42.58770588882132
+              }
+            }
+          },
+          {
+            "token": "8>3[16:1]",
+            "hand": "L",
+            "start": 121.39307196157175,
+            "stroke_ms": 65.44515945945761,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.2371176844313,
+                "peak_change_px": 136.94377026589902,
+                "peak_palm_acceleration_px_per_frame2": 148.30372325299408,
+                "peak_elbow_acceleration_px_per_frame2": 123.99716015270927
+              },
+              "120": {
+                "peak_movement_px": 101.9739365183544,
+                "peak_change_px": 87.83632272343145,
+                "peak_palm_acceleration_px_per_frame2": 94.15502554264258,
+                "peak_elbow_acceleration_px_per_frame2": 53.9208584484829
+              },
+              "240": {
+                "peak_movement_px": 51.28421823256241,
+                "peak_change_px": 43.1062553683668,
+                "peak_palm_acceleration_px_per_frame2": 43.680550310069485,
+                "peak_elbow_acceleration_px_per_frame2": 43.856143722081605
+              }
+            }
+          },
+          {
+            "token": "1<6[16:1]",
+            "hand": "R",
+            "start": 122.06874763724743,
+            "stroke_ms": 65.44515945945761,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.10546163054826,
+                "peak_change_px": 140.72237341947542,
+                "peak_palm_acceleration_px_per_frame2": 141.36333786491375,
+                "peak_elbow_acceleration_px_per_frame2": 90.85807642206986
+              },
+              "120": {
+                "peak_movement_px": 101.90173450964878,
+                "peak_change_px": 74.53819565620469,
+                "peak_palm_acceleration_px_per_frame2": 80.51132520345438,
+                "peak_elbow_acceleration_px_per_frame2": 79.4346709537084
+              },
+              "240": {
+                "peak_movement_px": 51.2054124305835,
+                "peak_change_px": 33.238462317092726,
+                "peak_palm_acceleration_px_per_frame2": 67.94400026787561,
+                "peak_elbow_acceleration_px_per_frame2": 68.22786568338537
+              }
+            }
+          },
+          {
+            "token": "2>5[16:1]",
+            "hand": "L",
+            "start": 122.06874763724743,
+            "stroke_ms": 65.44515945945761,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.3456564085871,
+                "peak_change_px": 143.47117002337924,
+                "peak_palm_acceleration_px_per_frame2": 146.00147075739207,
+                "peak_elbow_acceleration_px_per_frame2": 153.92614946807547
+              },
+              "120": {
+                "peak_movement_px": 102.00040278287828,
+                "peak_change_px": 60.48199907577967,
+                "peak_palm_acceleration_px_per_frame2": 75.0844608340725,
+                "peak_elbow_acceleration_px_per_frame2": 85.69791122881794
+              },
+              "240": {
+                "peak_movement_px": 51.155685399499696,
+                "peak_change_px": 34.41716632229617,
+                "peak_palm_acceleration_px_per_frame2": 56.91127258172583,
+                "peak_elbow_acceleration_px_per_frame2": 59.00386324783836
+              }
+            }
+          },
+          {
+            "token": "1>4[16:1]",
+            "hand": "L",
+            "start": 122.7444233129231,
+            "stroke_ms": 65.44515945945761,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.18383109466367,
+                "peak_change_px": 146.30352112646733,
+                "peak_palm_acceleration_px_per_frame2": 159.01666925206254,
+                "peak_elbow_acceleration_px_per_frame2": 118.58957528812284
+              },
+              "120": {
+                "peak_movement_px": 101.83889214382285,
+                "peak_change_px": 73.33932568901021,
+                "peak_palm_acceleration_px_per_frame2": 73.44818014383893,
+                "peak_elbow_acceleration_px_per_frame2": 76.71638436686483
+              },
+              "240": {
+                "peak_movement_px": 51.16959863055114,
+                "peak_change_px": 34.68765596868324,
+                "peak_palm_acceleration_px_per_frame2": 65.4481893167754,
+                "peak_elbow_acceleration_px_per_frame2": 66.70595221425064
+              }
+            }
+          },
+          {
+            "token": "8<5[16:1]",
+            "hand": "R",
+            "start": 122.7444233129231,
+            "stroke_ms": 65.44515945945761,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.20364838379402,
+                "peak_change_px": 128.6275897611093,
+                "peak_palm_acceleration_px_per_frame2": 175.44066885180544,
+                "peak_elbow_acceleration_px_per_frame2": 117.57847355147308
+              },
+              "120": {
+                "peak_movement_px": 101.86342867401231,
+                "peak_change_px": 73.35318004739362,
+                "peak_palm_acceleration_px_per_frame2": 75.56993235581456,
+                "peak_elbow_acceleration_px_per_frame2": 76.70486281315601
+              },
+              "240": {
+                "peak_movement_px": 51.1887157557481,
+                "peak_change_px": 25.71398532008301,
+                "peak_palm_acceleration_px_per_frame2": 65.43463139982066,
+                "peak_elbow_acceleration_px_per_frame2": 66.65326197453041
+              }
+            }
+          },
+          {
+            "token": "4>1[16:1]",
+            "hand": "L",
+            "start": 123.42009898859878,
+            "stroke_ms": 65.44515945945761,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.31354961698827,
+                "peak_change_px": 133.05526893753972,
+                "peak_palm_acceleration_px_per_frame2": 134.3526245390272,
+                "peak_elbow_acceleration_px_per_frame2": 118.50012409542748
+              },
+              "120": {
+                "peak_movement_px": 101.88442656300585,
+                "peak_change_px": 57.63339071738523,
+                "peak_palm_acceleration_px_per_frame2": 82.9932570505835,
+                "peak_elbow_acceleration_px_per_frame2": 101.25974526193984
+              },
+              "240": {
+                "peak_movement_px": 51.2187464771494,
+                "peak_change_px": 41.55795308451325,
+                "peak_palm_acceleration_px_per_frame2": 42.87666992952961,
+                "peak_elbow_acceleration_px_per_frame2": 44.603801901274075
+              }
+            }
+          },
+          {
+            "token": "5<8[16:1]",
+            "hand": "R",
+            "start": 123.42009898859878,
+            "stroke_ms": 65.44515945945761,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.1423740087802,
+                "peak_change_px": 133.33878642931825,
+                "peak_palm_acceleration_px_per_frame2": 134.56165082112253,
+                "peak_elbow_acceleration_px_per_frame2": 117.0717150272511
+              },
+              "120": {
+                "peak_movement_px": 101.84381491370333,
+                "peak_change_px": 94.46482721781007,
+                "peak_palm_acceleration_px_per_frame2": 99.68920300991802,
+                "peak_elbow_acceleration_px_per_frame2": 110.59694290176456
+              },
+              "240": {
+                "peak_movement_px": 51.15083288722714,
+                "peak_change_px": 41.619554551756494,
+                "peak_palm_acceleration_px_per_frame2": 43.791736112073636,
+                "peak_elbow_acceleration_px_per_frame2": 48.714926135401875
+              }
+            }
+          }
+        ]
+      },
+      "after": {
+        "reach": {
+          "4": {
+            "count": 147,
+            "median_upper_deg": 10.891331039029158,
+            "median_forearm_px": 64.27890059267479
+          },
+          "5": {
+            "count": 147,
+            "median_upper_deg": 10.909825440714837,
+            "median_forearm_px": 65.35075980698275
+          },
+          "both": {
+            "count": 294,
+            "median_upper_deg": 10.900428308812042,
+            "median_forearm_px": 64.739970424673
+          }
+        },
+        "long_ms": [
+          1333.9995513513472,
+          1333.9995513513472
+        ],
+        "short": [
+          {
+            "token": "1>4[16:1]",
+            "hand": "L",
+            "start": 120.71739628589607,
+            "stroke_ms": 65.69985945945689,
+            "step": {
+              "60": {
+                "peak_movement_px": 205.39876049357127,
+                "peak_change_px": 103.64416540358769,
+                "peak_palm_acceleration_px_per_frame2": 133.79383670893722,
+                "peak_elbow_acceleration_px_per_frame2": 126.80495849040192
+              },
+              "120": {
+                "peak_movement_px": 103.93024449548386,
+                "peak_change_px": 68.87161131300164,
+                "peak_palm_acceleration_px_per_frame2": 73.72664082525836,
+                "peak_elbow_acceleration_px_per_frame2": 54.26367751336685
+              },
+              "240": {
+                "peak_movement_px": 52.263103548829875,
+                "peak_change_px": 30.771405889686076,
+                "peak_palm_acceleration_px_per_frame2": 49.56111843542415,
+                "peak_elbow_acceleration_px_per_frame2": 42.56653250279843
+              }
+            }
+          },
+          {
+            "token": "8<5[16:1]",
+            "hand": "R",
+            "start": 120.71739628589607,
+            "stroke_ms": 65.69985945945689,
+            "step": {
+              "60": {
+                "peak_movement_px": 205.3508135208071,
+                "peak_change_px": 103.27509126807004,
+                "peak_palm_acceleration_px_per_frame2": 136.13689190691414,
+                "peak_elbow_acceleration_px_per_frame2": 121.79058515568656
+              },
+              "120": {
+                "peak_movement_px": 103.94013588198567,
+                "peak_change_px": 74.52005232730663,
+                "peak_palm_acceleration_px_per_frame2": 93.86560238151495,
+                "peak_elbow_acceleration_px_per_frame2": 86.63314018317935
+              },
+              "240": {
+                "peak_movement_px": 52.32079298460485,
+                "peak_change_px": 36.8408164840683,
+                "peak_palm_acceleration_px_per_frame2": 48.23003625235132,
+                "peak_elbow_acceleration_px_per_frame2": 41.92193529292724
+              }
+            }
+          },
+          {
+            "token": "7<4[16:1]",
+            "hand": "R",
+            "start": 121.39307196157175,
+            "stroke_ms": 71.9594594594497,
+            "step": {
+              "60": {
+                "peak_movement_px": 187.9810541037792,
+                "peak_change_px": 89.63445538472399,
+                "peak_palm_acceleration_px_per_frame2": 142.4086759711459,
+                "peak_elbow_acceleration_px_per_frame2": 153.90085331506035
+              },
+              "120": {
+                "peak_movement_px": 95.09861460743072,
+                "peak_change_px": 46.16545944483803,
+                "peak_palm_acceleration_px_per_frame2": 98.03335833118973,
+                "peak_elbow_acceleration_px_per_frame2": 91.69712992203567
+              },
+              "240": {
+                "peak_movement_px": 47.815807009856336,
+                "peak_change_px": 28.816166454670494,
+                "peak_palm_acceleration_px_per_frame2": 38.21018410095559,
+                "peak_elbow_acceleration_px_per_frame2": 42.30547641336438
+              }
+            }
+          },
+          {
+            "token": "8>3[16:1]",
+            "hand": "L",
+            "start": 121.39307196157175,
+            "stroke_ms": 71.9594594594497,
+            "step": {
+              "60": {
+                "peak_movement_px": 188.13236999199987,
+                "peak_change_px": 98.83363264756942,
+                "peak_palm_acceleration_px_per_frame2": 118.4553607305868,
+                "peak_elbow_acceleration_px_per_frame2": 102.57866423920501
+              },
+              "120": {
+                "peak_movement_px": 95.09434392590934,
+                "peak_change_px": 83.33245189376908,
+                "peak_palm_acceleration_px_per_frame2": 97.24630084512248,
+                "peak_elbow_acceleration_px_per_frame2": 97.08808507649924
+              },
+              "240": {
+                "peak_movement_px": 47.8494431143885,
+                "peak_change_px": 35.93744837066138,
+                "peak_palm_acceleration_px_per_frame2": 36.548141511783406,
+                "peak_elbow_acceleration_px_per_frame2": 36.60399954549607
+              }
+            }
+          },
+          {
+            "token": "1<6[16:1]",
+            "hand": "R",
+            "start": 122.06874763724743,
+            "stroke_ms": 67.05115945945295,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.32014623460688,
+                "peak_change_px": 93.08007523661766,
+                "peak_palm_acceleration_px_per_frame2": 123.39596365395236,
+                "peak_elbow_acceleration_px_per_frame2": 126.21103277989938
+              },
+              "120": {
+                "peak_movement_px": 102.03213085435428,
+                "peak_change_px": 68.3642431977465,
+                "peak_palm_acceleration_px_per_frame2": 73.15930554840298,
+                "peak_elbow_acceleration_px_per_frame2": 72.00888454842838
+              },
+              "240": {
+                "peak_movement_px": 51.2358881384275,
+                "peak_change_px": 28.92242846269381,
+                "peak_palm_acceleration_px_per_frame2": 48.32698161388822,
+                "peak_elbow_acceleration_px_per_frame2": 48.47690848106091
+              }
+            }
+          },
+          {
+            "token": "2>5[16:1]",
+            "hand": "L",
+            "start": 122.06874763724743,
+            "stroke_ms": 67.05115945945295,
+            "step": {
+              "60": {
+                "peak_movement_px": 201.3872138686361,
+                "peak_change_px": 92.8034069106809,
+                "peak_palm_acceleration_px_per_frame2": 132.30698389643305,
+                "peak_elbow_acceleration_px_per_frame2": 141.92713219487814
+              },
+              "120": {
+                "peak_movement_px": 101.94686759748356,
+                "peak_change_px": 60.51068425354657,
+                "peak_palm_acceleration_px_per_frame2": 75.28926793338121,
+                "peak_elbow_acceleration_px_per_frame2": 90.56129695055509
+              },
+              "240": {
+                "peak_movement_px": 51.21581475781382,
+                "peak_change_px": 26.743487519102224,
+                "peak_palm_acceleration_px_per_frame2": 46.872910383774474,
+                "peak_elbow_acceleration_px_per_frame2": 45.689650214221224
+              }
+            }
+          },
+          {
+            "token": "1>4[16:1]",
+            "hand": "L",
+            "start": 122.7444233129231,
+            "stroke_ms": 71.9594594594497,
+            "step": {
+              "60": {
+                "peak_movement_px": 187.9310510602915,
+                "peak_change_px": 105.88045347935474,
+                "peak_palm_acceleration_px_per_frame2": 123.98142659971454,
+                "peak_elbow_acceleration_px_per_frame2": 96.27986272708034
+              },
+              "120": {
+                "peak_movement_px": 94.9253173283408,
+                "peak_change_px": 73.60430865290785,
+                "peak_palm_acceleration_px_per_frame2": 87.30792770488995,
+                "peak_elbow_acceleration_px_per_frame2": 74.48392179948894
+              },
+              "240": {
+                "peak_movement_px": 47.72784783604397,
+                "peak_change_px": 31.068003398433248,
+                "peak_palm_acceleration_px_per_frame2": 33.40834535347462,
+                "peak_elbow_acceleration_px_per_frame2": 29.4931505725082
+              }
+            }
+          },
+          {
+            "token": "8<5[16:1]",
+            "hand": "R",
+            "start": 122.7444233129231,
+            "stroke_ms": 71.9594594594497,
+            "step": {
+              "60": {
+                "peak_movement_px": 187.940709654839,
+                "peak_change_px": 95.33136897659293,
+                "peak_palm_acceleration_px_per_frame2": 145.31335925670425,
+                "peak_elbow_acceleration_px_per_frame2": 95.75114464999567
+              },
+              "120": {
+                "peak_movement_px": 95.00545130671384,
+                "peak_change_px": 42.656459409797364,
+                "peak_palm_acceleration_px_per_frame2": 88.25444799997183,
+                "peak_elbow_acceleration_px_per_frame2": 74.16631171174232
+              },
+              "240": {
+                "peak_movement_px": 47.69986407328446,
+                "peak_change_px": 25.69813757943104,
+                "peak_palm_acceleration_px_per_frame2": 44.29320514163959,
+                "peak_elbow_acceleration_px_per_frame2": 42.19870919152183
+              }
+            }
+          },
+          {
+            "token": "4>1[16:1]",
+            "hand": "L",
+            "start": 123.42009898859878,
+            "stroke_ms": 68.40255945945728,
+            "step": {
+              "60": {
+                "peak_movement_px": 197.47985962200104,
+                "peak_change_px": 84.17235140341934,
+                "peak_palm_acceleration_px_per_frame2": 128.51501240169574,
+                "peak_elbow_acceleration_px_per_frame2": 101.81485177842376
+              },
+              "120": {
+                "peak_movement_px": 99.88599253006228,
+                "peak_change_px": 49.98572860104587,
+                "peak_palm_acceleration_px_per_frame2": 74.10273421863559,
+                "peak_elbow_acceleration_px_per_frame2": 64.71971876180783
+              },
+              "240": {
+                "peak_movement_px": 50.315890290461,
+                "peak_change_px": 27.446532712412438,
+                "peak_palm_acceleration_px_per_frame2": 45.23132368651488,
+                "peak_elbow_acceleration_px_per_frame2": 45.702293690394505
+              }
+            }
+          },
+          {
+            "token": "5<8[16:1]",
+            "hand": "R",
+            "start": 123.42009898859878,
+            "stroke_ms": 68.40255945945728,
+            "step": {
+              "60": {
+                "peak_movement_px": 197.49592114004085,
+                "peak_change_px": 85.8476937077354,
+                "peak_palm_acceleration_px_per_frame2": 114.67276477873949,
+                "peak_elbow_acceleration_px_per_frame2": 110.75310565825494
+              },
+              "120": {
+                "peak_movement_px": 99.91236070748897,
+                "peak_change_px": 67.23666740908345,
+                "peak_palm_acceleration_px_per_frame2": 72.13560495342246,
+                "peak_elbow_acceleration_px_per_frame2": 68.41393850843122
+              },
+              "240": {
+                "peak_movement_px": 50.181913118114785,
+                "peak_change_px": 27.626894749234822,
+                "peak_palm_acceleration_px_per_frame2": 46.662446614021256,
+                "peak_elbow_acceleration_px_per_frame2": 50.57922529947584
+              }
+            }
+          }
+        ]
+      }
+    },
+    "umiyuri-d5-v2": {
+      "motion_sha256": "6e27c6f42be9ae576ba2920cefc3b493a859a36629ba58b0e03a54214d3080e4",
+      "chart_sha256": "9ff0c0eca762df64d8b8352f0adf3423df4e8edc2adecae1711f18d1bbadb9df",
+      "reference_motion_sha256": "ed1acb1cba0d5a2941c1ec89840e3df1dc651bfbfc4f383b3076780e69005202",
+      "reference_chart_sha256": "b6700a2e6e2091fea87243cd9270b07e45ed4af41348b01edf90e64195b8034f",
+      "moc_sha256": "f69f6a1dae3d34ee6acc5dd89a8231216d6d32892575894b7522a22fb0abb677",
+      "before": {
+        "reach": {
+          "4": {
+            "count": 81,
+            "median_upper_deg": 35.00166522739378,
+            "median_forearm_px": 180.70400838755313
+          },
+          "5": {
+            "count": 82,
+            "median_upper_deg": 35.04139275609235,
+            "median_forearm_px": 178.54261271023051
+          },
+          "both": {
+            "count": 163,
+            "median_upper_deg": 35.036603273892915,
+            "median_forearm_px": 179.5887405403519
+          }
+        }
+      },
+      "after": {
+        "reach": {
+          "4": {
+            "count": 81,
+            "median_upper_deg": 10.7535335077553,
+            "median_forearm_px": 75.2301031566075
+          },
+          "5": {
+            "count": 82,
+            "median_upper_deg": 10.768780098646157,
+            "median_forearm_px": 72.0882909764667
+          },
+          "both": {
+            "count": 163,
+            "median_upper_deg": 10.757076897717834,
+            "median_forearm_px": 74.02683974898335
+          }
+        }
+      }
+    },
+    "7-wonders-d5-v2": {
+      "motion_sha256": "c798786137a737aadd30ebae7d77bd26baedc9e90651c3195eb28773626af328",
+      "chart_sha256": "384451ed3af9a73f60bfa57d64ead683ef33a00156dbf7e63f8cc04ad9f91a60",
+      "reference_motion_sha256": "c2430198925b8fab3bc6751c63ac541f177e36f5f10eb0bfcc7c72dfc1fa4e8e",
+      "reference_chart_sha256": "6600ace63fa8ede73d7125be94447ed1d5345e562e6632079edf4300280791b6",
+      "moc_sha256": "f69f6a1dae3d34ee6acc5dd89a8231216d6d32892575894b7522a22fb0abb677",
+      "before": {
+        "reach": {
+          "4": {
+            "count": 95,
+            "median_upper_deg": 30.25139465301599,
+            "median_forearm_px": 150.11719506227035
+          },
+          "5": {
+            "count": 109,
+            "median_upper_deg": 30.762290579698867,
+            "median_forearm_px": 150.09932626318806
+          },
+          "both": {
+            "count": 204,
+            "median_upper_deg": 30.59914882288401,
+            "median_forearm_px": 150.1123782721204
+          }
+        }
+      },
+      "after": {
+        "reach": {
+          "4": {
+            "count": 95,
+            "median_upper_deg": 11.207724970061882,
+            "median_forearm_px": 60.07787581832313
+          },
+          "5": {
+            "count": 109,
+            "median_upper_deg": 11.196508829469556,
+            "median_forearm_px": 61.63888007124413
+          },
+          "both": {
+            "count": 204,
+            "median_upper_deg": 11.207358999887404,
+            "median_forearm_px": 61.110134700300335
+          }
+        }
+      }
+    }
+  }
+}

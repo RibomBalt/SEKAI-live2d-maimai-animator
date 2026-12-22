@@ -2,7 +2,7 @@
 
 从带 `maidata.txt` 和 `track.mp3` 的谱面输入包生成标准 Cubism 3 动作。从机台视角观察玩家。可单独播放谱面，也可叠加角色、显示掌心及腕角，按帧检查内外键纵连、扫键、交互、星星启动与错位。支持 1080p60 带音轨成片、VP9 Alpha WebM 和带独立灰度蒙版的双 MP4 导出。
 
-[V2 逐谱验收](artifacts/RESULTS.md) · [旧版模型验收](artifacts/RESULTS-15nene_unit.md) · [模型可达性数据](artifacts/evidence/reachability.json) · [验收要求](GOAL.md)
+[V2 逐谱验收](artifacts/RESULTS.md) · [旧版模型验收](artifacts/RESULTS-15nene_unit.md) · [模型可达性数据](docs/evidence/reachability.json) · [验收要求](GOAL.md)
 
 生成、预览和验收优先使用 **`v2_15nene_unit`**。三首歌的全部 13 张谱面已各生成 V2 和 `15nene_unit` 两套动作。V2 按内外键交替、帧间扫键、WiFi 双手展开、错位划星和双弧交点换手的规则命中 8,623 / 8,623 个接触。最大位置误差 1.752 px，最大时间偏差 16.567 ms。其中 31 个接触超过 8 ms 的目标。只接受外键中心会排除 17 次内屏击打。固定 60 Hz 画面会漏采 18 个接触，55 条错位轨迹不满足原谱时钟逐时跟随。详见[验收口径](#验收口径)。
 
@@ -10,10 +10,10 @@
 
 | 原速样片 | 原曲位置 | 观察重点 |
 | --- | --- | --- |
-| 0–4.35 s | 系ぎて 120.72–123.51 s | [触摸接双星](artifacts/evidence/tsunagite-d6-v2/touch-feed.jpg)，先向内收掌，再沿圆弧展开。1.72 秒看[右臂跨身的连续六帧](artifacts/evidence/tsunagite-d6-v2/crossing.jpg) |
-| 4.35–5.02 s | 系ぎて 124.096–124.771 s | [高速纵连](artifacts/evidence/tsunagite-d6-v2/jacks.jpg)，右手内屏 A1 与左手外键 1 交替，中间每一击另一手都离开机台 |
-| 6–9 s | 系ぎて 49.77–51.12 s | [长双弧](artifacts/evidence/tsunagite-d6-v2/handoff.jpg)，触摸后立即衔接，在顶端交换后半段 |
-| 9–12 s | ウミユリ海底譚 7.25 s | [4、5 键同押](artifacts/evidence/umiyuri-d5-v2/low-keys.jpg)，掌心不变，大臂收回身体两侧 |
+| 0–4.35 s | 系ぎて 120.72–123.51 s | [触摸接双星](docs/evidence/tsunagite-d6-v2/touch-feed.jpg)，先向内收掌，再沿圆弧展开。1.72 秒看[右臂跨身的连续六帧](docs/evidence/tsunagite-d6-v2/crossing.jpg) |
+| 4.35–5.02 s | 系ぎて 124.096–124.771 s | [高速纵连](docs/evidence/tsunagite-d6-v2/jacks.jpg)，右手内屏 A1 与左手外键 1 交替，中间每一击另一手都离开机台 |
+| 6–9 s | 系ぎて 49.77–51.12 s | [长双弧](docs/evidence/tsunagite-d6-v2/handoff.jpg)，触摸后立即衔接，在顶端交换后半段 |
+| 9–12 s | ウミユリ海底譚 7.25 s | [4、5 键同押](docs/evidence/umiyuri-d5-v2/low-keys.jpg)，掌心不变，大臂收回身体两侧 |
 | 12–15 s | 7 Wonders 110.25–113.25 s | 看连续击打低键时的肩、肘和腕 |
 
 [两版实测对照](artifacts/RESULTS.md#手法调整前后)列出各曲低键投影和三档播放速度下的掌心、肘部加速度。V2 的三首最高难度同侧打 4、5 键时，大臂偏离竖直向下的中位角为 10.8–11.2°。
@@ -22,22 +22,22 @@
 
 | 谱面 | 星头击打 | 等待 | 星星启动 | 划动时长 |
 | --- | ---: | ---: | ---: | ---: |
-| [7 Wonders · `7bV15[1:1]`](artifacts/evidence/7-wonders-d5-v2/launch.jpg) | 5.0000 s | 357.1 ms | 5.3571 s | 1,428.6 ms |
-| [系ぎて · `8<5[0.8721##0.1689]`](artifacts/evidence/tsunagite-d6-v2/launch.jpg) | 10.3924 s | 872.1 ms | 11.2645 s | 168.9 ms |
+| [7 Wonders · `7bV15[1:1]`](docs/evidence/7-wonders-d5-v2/launch.jpg) | 5.0000 s | 357.1 ms | 5.3571 s | 1,428.6 ms |
+| [系ぎて · `8<5[0.8721##0.1689]`](docs/evidence/tsunagite-d6-v2/launch.jpg) | 10.3924 s | 872.1 ms | 11.2645 s | 168.9 ms |
 
 [V2 起划明细](artifacts/SLIDES.csv) · [原版起划明细](artifacts/SLIDES-15nene_unit.csv) · [13 处指定等待秒数的谱面记号](artifacts/RESULTS.md#谱面指定的等待秒数)
 
-**肩袖与待机**　[11 秒 V2 样片](artifacts/videos/shoulder-v2-unit.mp4)的前 4 秒是回框待机和首次击打，后 7 秒是《7 Wonders》快速转臂。片中 5.25 秒和 9.75 秒分别对应原曲 111.50 秒和 116.00 秒。可看[肩袖局部对照](artifacts/evidence/7-wonders-d5-v2/shoulder-pilot.jpg)和[整圈滑条时的抬手避让](artifacts/evidence/tsunagite-d6-v2/rest.jpg)。
+**肩袖与待机**　[11 秒 V2 样片](artifacts/videos/shoulder-v2-unit.mp4)的前 4 秒是回框待机和首次击打，后 7 秒是《7 Wonders》快速转臂。片中 5.25 秒和 9.75 秒分别对应原曲 111.50 秒和 116.00 秒。可看[肩袖局部对照](docs/evidence/7-wonders-d5-v2/shoulder-pilot.jpg)和[整圈滑条时的抬手避让](docs/evidence/tsunagite-d6-v2/rest.jpg)。
 
 **其他片段**　[26 秒 V2 样片](artifacts/videos/demo-v2-unit.mp4)从《系ぎて》连续绕圈开始。从第 5 秒看《7 Wonders》的相邻键交互，第 11 秒看击打星头后先处理其他音符再划到终点。[8 秒扫圈对照](artifacts/videos/roll-v2.mp4)保留了早期调整转肘和扫圈时的两版回放，拍摄时间早于本次肩袖、待机和启动时间更新。整曲和样片均放在 `artifacts/videos/`，视频不随 Git 分发。
 
 | 最高难度 | 标准动作 | 整曲手元 | 画面抽查 |
 | --- | --- | --- | --- |
-| 7 Wonders · Master | [motion3](artifacts/7-wonders-d5-v2.motion3.json) | [MP4](artifacts/videos/7-wonders-d5-v2.mp4) | [交互](artifacts/evidence/7-wonders-d5-v2/trill.jpg) · [WiFi 展开](artifacts/evidence/7-wonders-d5-v2/fan.jpg) · [七点扫键](artifacts/evidence/7-wonders-d5-v2/contacts.jpg) |
-| 系ぎて · Re:MASTER | [motion3](artifacts/tsunagite-d6-v2.motion3.json) | [MP4](artifacts/videos/tsunagite-d6-v2.mp4) | [腕角](artifacts/evidence/tsunagite-d6-v2/wrist.jpg) · [下蹲与侧移](artifacts/evidence/tsunagite-d6-v2/posture.jpg) · [错位](artifacts/evidence/tsunagite-d6-v2/late-slide.jpg) |
-| ウミユリ海底譚 · Master | [motion3](artifacts/umiyuri-d5-v2.motion3.json) | [MP4](artifacts/videos/umiyuri-d5-v2.mp4) | [滑轨](artifacts/evidence/umiyuri-d5-v2/slide.jpg) |
+| 7 Wonders · Master | [motion3](docs/evidence/motion3/7-wonders-d5-v2.motion3.json) | [MP4](artifacts/videos/7-wonders-d5-v2.mp4) | [交互](docs/evidence/7-wonders-d5-v2/trill.jpg) · [WiFi 展开](docs/evidence/7-wonders-d5-v2/fan.jpg) · [七点扫键](docs/evidence/7-wonders-d5-v2/contacts.jpg) |
+| 系ぎて · Re:MASTER | [motion3](docs/evidence/motion3/tsunagite-d6-v2.motion3.json) | [MP4](artifacts/videos/tsunagite-d6-v2.mp4) | [腕角](docs/evidence/tsunagite-d6-v2/wrist.jpg) · [下蹲与侧移](docs/evidence/tsunagite-d6-v2/posture.jpg) · [错位](docs/evidence/tsunagite-d6-v2/late-slide.jpg) |
+| ウミユリ海底譚 · Master | [motion3](docs/evidence/motion3/umiyuri-d5-v2.motion3.json) | [MP4](artifacts/videos/umiyuri-d5-v2.mp4) | [滑轨](docs/evidence/umiyuri-d5-v2/slide.jpg) |
 
-![机台视角与腕角](artifacts/evidence/tsunagite-d6-v2/wrist.jpg)
+![机台视角与腕角](docs/evidence/tsunagite-d6-v2/wrist.jpg)
 
 ## 运行
 
@@ -58,8 +58,8 @@ pnpm preview
 - [叠加预览](http://127.0.0.1:4173/?song=7-wonders-d5-v2&t=22.59) 和 [独立谱面](http://127.0.0.1:4173/?song=7-wonders-d5-v2&view=chart&t=22.59) 共用音频和时间线。独立模式把同一判定环放大到屏幕中央。叠加模式直接显示 1080p 坐标，R 是角色右手，L 是角色左手。
 - 动作、共享时间线和 moc3 的 SHA-256 与报告匹配时，页底展示指标。从“定位手序”选择星星启动、错位起划、内外键纵连、触摸接滑轨、4、5 键姿势、快速交互、多点扫键、帧间接触、WiFi 双手展开、回框待机或抬手避让。选择后按 `[` 和 `]` 逐项后退或前进。运动中的双手可能交叉，标记颜色跟随手本身。
 - [从 17 连第一击开始](http://127.0.0.1:4173/?song=tsunagite-d6-v2&inspect=jack&t=124.09577466427446&rate=0.25)，按 `]` 逐击看手别、内外键、掌心误差和另一手的离面距离。[触摸接双星](http://127.0.0.1:4173/?song=tsunagite-d6-v2&inspect=feed&t=120.71739628589607&rate=0.25)可按相同方式查看触摸、起划和终点，并显示实际划动时间。[双弧交点](http://127.0.0.1:4173/?song=tsunagite-d6-v2&inspect=feed&t=50.45893983460519&rate=0.25)可查看交换瞬间。单独播放谱面时，1 键纵连仍显示原始的同号 TAP。
-- [从 5 秒的星头开始](http://127.0.0.1:4173/?song=7-wonders-d5-v2&inspect=launch&t=5)按 `]`，依次查看等待中、谱面启动和终点。选中后，页底会显示等待时间和滑轨时长。若手晚于星星启动，还会标出错位延迟和实际起划时刻，见 [WiFi 起划](artifacts/evidence/7-wonders-d5-v2/launch-guide.jpg)。只运行 `maimai chart` 时也能定位星星，查看[独立谱面示例](artifacts/evidence/tsunagite-d6-v2/launch-guide.jpg)。也可以[只看星星和轨迹](http://127.0.0.1:4173/?song=tsunagite-d6-v2&inspect=launch&view=chart&t=10.3923720675)。[定位抬手避让](http://127.0.0.1:4173/?song=tsunagite-d6-v2&inspect=dodge&t=6.283333333333)后可前后查看停靠姿势。
-- [从 4、5 键同押开始](http://127.0.0.1:4173/?song=umiyuri-d5-v2&inspect=low&t=7.25&wrists=1&rate=0.25)，在“4、5 键姿势”中按 `[` 和 `]` 前后查看。辅助线连接肩、肘、腕与掌心。下方按画面从左到右列出两侧大臂偏离竖直向下的角度和小臂投影长度，跨身击打单独标注。[双押界面截图](artifacts/evidence/umiyuri-d5-v2/low-guide.jpg)和[跨身转肘定位](http://127.0.0.1:4173/?song=tsunagite-d6-v2&t=121.4666667&wrists=1&rate=0.25)可供对照。
+- [从 5 秒的星头开始](http://127.0.0.1:4173/?song=7-wonders-d5-v2&inspect=launch&t=5)按 `]`，依次查看等待中、谱面启动和终点。选中后，页底会显示等待时间和滑轨时长。若手晚于星星启动，还会标出错位延迟和实际起划时刻，见 [WiFi 起划](docs/evidence/7-wonders-d5-v2/launch-guide.jpg)。只运行 `maimai chart` 时也能定位星星，查看[独立谱面示例](docs/evidence/tsunagite-d6-v2/launch-guide.jpg)。也可以[只看星星和轨迹](http://127.0.0.1:4173/?song=tsunagite-d6-v2&inspect=launch&view=chart&t=10.3923720675)。[定位抬手避让](http://127.0.0.1:4173/?song=tsunagite-d6-v2&inspect=dodge&t=6.283333333333)后可前后查看停靠姿势。
+- [从 4、5 键同押开始](http://127.0.0.1:4173/?song=umiyuri-d5-v2&inspect=low&t=7.25&wrists=1&rate=0.25)，在“4、5 键姿势”中按 `[` 和 `]` 前后查看。辅助线连接肩、肘、腕与掌心。下方按画面从左到右列出两侧大臂偏离竖直向下的角度和小臂投影长度，跨身击打单独标注。[双押界面截图](docs/evidence/umiyuri-d5-v2/low-guide.jpg)和[跨身转肘定位](http://127.0.0.1:4173/?song=tsunagite-d6-v2&t=121.4666667&wrists=1&rate=0.25)可供对照。
 - 在《7 Wonders》Master 的“多点扫键”中，104.450 秒起的最后四步覆盖七个触点。时间旁列出实测用手和相对谱面时刻的偏差，负数表示提前。WiFi 可分起划、展开、收尾查看，按实际划动时间定位。
 - [绕圈转腕](http://127.0.0.1:4173/?song=tsunagite-d6-v2&wrists=1&t=120.76666667)可查看连续快速动作中两手的肘、腕、掌心和相对夹角。[剪辑预览](http://127.0.0.1:4173/?song=7-wonders-d5-v2&view=clean&layer=model&t=22.59)可切换图层并载入本地背景。辅助线默认关闭，不写入成片和透明素材。[扫圈慢放](http://127.0.0.1:4173/?song=7-wonders-d5-v2&wrists=1&rate=0.25&t=110.9)直达《7 Wonders》调整后的片段。
 
@@ -135,9 +135,9 @@ pnpm exec prettier --check 'live2d_maimai/frontend/**/*.{mjs,js,css,html}' tests
 
 需要跨版本核对手序时，可传入上次已验收的工程目录，例如 `uv run python scripts/check-posture.py --reference tmp/previous`。这个目录需要保留生成时的 `artifacts/`、`tmp/catalog.json` 及回放原始值。脚本从两次回放的判定明细配对同一音符，核对用手和起止时刻，再比较每个保持和滑轨采样点。旧版模型加 `--legacy`。历史快照不随仓库分发。
 
-两组对照选用的起点不同。[手法调整前后](artifacts/RESULTS.md#手法调整前后)以加入内外键纵连、触摸接双星和低键收肘之前的动作为基线。[V2 接触对照](artifacts/evidence/contacts-comparison-v2.json)和[原版接触对照](artifacts/evidence/contacts-comparison.json)单独核对最后一次跨身收肘微调。这次只改了《系ぎて》最高难度在 121.467 秒时的右小臂朝向。
+两组对照选用的起点不同。[手法调整前后](artifacts/RESULTS.md#手法调整前后)以加入内外键纵连、触摸接双星和低键收肘之前的动作为基线。[V2 接触对照](docs/evidence/contacts-comparison-v2.json)和[原版接触对照](docs/evidence/contacts-comparison.json)单独核对最后一次跨身收肘微调。这次只改了《系ぎて》最高难度在 121.467 秒时的右小臂朝向。
 
-`scripts/check-slides.py` 在临时目录用原谱时钟重新生成 V2 的全部难度，需先生成并验证 V2 全部 13 张谱面。脚本对动作内容有变化的谱面重新做浏览器验收，把对照中未通过的项目也保留在[起划对照数据](artifacts/evidence/slide-clock-comparison-v2.json)中，默认动作和清单不变。
+`scripts/check-slides.py` 在临时目录用原谱时钟重新生成 V2 的全部难度，需先生成并验证 V2 全部 13 张谱面。脚本对动作内容有变化的谱面重新做浏览器验收，把对照中未通过的项目也保留在[起划对照数据](docs/evidence/slide-clock-comparison-v2.json)中，默认动作和清单不变。
 
 使用 `uv run maimai --config config/config.local.yml generate ...` 可加载其他 Pydantic V2 配置。所有生成命令都会打印曲目 ID。输入可为 ZIP 或目录，支持单一嵌套曲目目录，封面 `bg.png` 可缺省。编码为 UTF-8，可带 BOM。只读指定的三个文件。音符落在实际音频外、模型不可达或谱面语法不支持时，生成器报错，避免静默删音符。
 
@@ -155,13 +155,13 @@ pnpm exec prettier --check 'live2d_maimai/frontend/**/*.{mjs,js,css,html}' tests
 
 建议先试 **双 MP4**。两份同长、同帧、同原点的 H.264 文件在同一次渲染中生成。把 `-color.mp4` 放到新背景上，用 `-mask.mp4` 作为它的亮度蒙版，白色可见、黑色透明、灰色半透明，关闭反相。两条轨道一起剪切、变速或缩放。彩色轨保留未预乘的前景颜色，不能用带背景和信息栏的成片替代。支持 VP9 透明通道的剪辑软件也可以只导入一个 WebM。若出现不透明黑底，先用下方命令确认解码器是否读出 Alpha。
 
-以《7 Wonders》最高难度的新版角色层为例，[600 帧试算](artifacts/evidence/7-wonders-d5-v2/alpha-model-estimate.json)预计整曲双 MP4 合计约 323 MiB，WebM 约 347 MiB。[2 秒样片解码](artifacts/evidence/7-wonders-d5-v2/alpha-model-clip-check.json)中，两者的半透明像素平均绝对误差分别为 2.90 和 3.74（共 255 级）。整曲容量是估算值。仅保留短样片，完整透明素材按需导出。
+以《7 Wonders》最高难度的新版角色层为例，[600 帧试算](docs/evidence/7-wonders-d5-v2/alpha-model-estimate.json)预计整曲双 MP4 合计约 323 MiB，WebM 约 347 MiB。[2 秒样片解码](docs/evidence/7-wonders-d5-v2/alpha-model-clip-check.json)中，两者的半透明像素平均绝对误差分别为 2.90 和 3.74（共 255 级）。整曲容量是估算值。仅保留短样片，完整透明素材按需导出。
 
 三个图层都保持 1920×1080、60 FPS 和相同的时间原点，均无音轨、封面、统计栏和掌心标记。`model` 仅角色，`chart` 仅判定环和音符，`overlay` 同时保留角色和谱面。后期需要独立调节音符亮度时，可将 chart 放在 model 上方。完整导出从 0 秒开始，与 `artifacts/media/<曲目>/track.mp3` 对齐。示例片段取自原声第 22 至 24 秒。
 
-![原始 RGBA、VP9 Alpha 与双 MP4 复合对照](artifacts/evidence/7-wonders-d5-v2/alpha-model-clip-check.jpg)
+![原始 RGBA、VP9 Alpha 与双 MP4 复合对照](docs/evidence/7-wonders-d5-v2/alpha-model-clip-check.jpg)
 
-[角色与谱面合层对照](artifacts/evidence/7-wonders-d5-v2/alpha-overlay-clip-check.jpg) · [独立谱面对照](artifacts/evidence/7-wonders-d5-v2/alpha-chart-clip-check.jpg)
+[角色与谱面合层对照](docs/evidence/7-wonders-d5-v2/alpha-overlay-clip-check.jpg) · [独立谱面对照](docs/evidence/7-wonders-d5-v2/alpha-chart-clip-check.jpg)
 
 ```sh
 # 先估算两种方案的容量，只保留报告
@@ -216,7 +216,7 @@ ffmpeg -i artifacts/videos/7-wonders-d5-v2-model-clip-color.mp4 \
 
 `scripts/check-video.mjs` 用解码帧号抽查首尾、每段前后、星头等待与启动前后、最快移动、代表性扫圈或交互，另查五组纵连的全部 33 击、双弧交点及 4、5 键。对触摸接短弧（谱面划动时间小于 100 ms）的段落，从触摸前 50 ms 到终点后 50 ms 逐帧核对。在中心 1152×1080 区域缩小一半，单独渲染相同时刻的角色和谱面，只比较 Alpha 至少为 253 的前景。按 0 至 255 计算 RGB 平均绝对误差，全前景须小于 13。另按原图 112 px 半径测量掌心区域和两侧肘部，左右肘分开测量，各局部误差须小于 18。若相邻展示帧的掌心移动达到 36 px，另要求同帧的手部误差比相邻帧低。`pictures.json` 保存每次比较和文件摘要。
 
-[七点扫键时刻图](artifacts/evidence/7-wonders-d5-v2/contacts.jpg)和[五点扫键时刻图](artifacts/evidence/tsunagite-d6-v2/contacts.jpg)按真实命中时间重新渲染，可用上面的 `node scripts/sweeps.mjs` 在 verify 后重建。
+[七点扫键时刻图](docs/evidence/7-wonders-d5-v2/contacts.jpg)和[五点扫键时刻图](docs/evidence/tsunagite-d6-v2/contacts.jpg)按真实命中时间重新渲染，可用上面的 `node scripts/sweeps.mjs` 在 verify 后重建。
 
 ## 时间与几何
 
@@ -240,7 +240,7 @@ ffmpeg -i artifacts/videos/7-wonders-d5-v2-model-clip-color.mp4 \
 
 1. I 手型张掌，关闭 A 手型，`ParamArmR6` 和 `ParamArmL6` 设为 1，第三轴固定为 32。V2 右掌 `ArtMesh243`、左掌 `ArtMesh250`。旧版左掌为 `ArtMesh274`。双手均取 85 个顶点中的第 80 号顶点（从 0 计数）。生成、掌心标记和验收都使用这一点。换装时按候选网格、顶点总数和可见性匹配。
 2. 通过 Chrome 和 Cubism Core 加载 moc3，实测每臂 47×51 个关节组合。第一轴取 −55 至 60，第二轴取 0 至 50，按实际参数范围裁剪。V2 第一轴的有效下限为 −50。网格反解从最近的实测姿态出发，用分片双线性插值和受限牛顿迭代拟合。模型、绑定、Core 或探针代码变化会使缓存失效。
-3. `probe` 单独检查每只手 8 个按键、33 个触摸点和整圆 360 个方位。14 套换装共用 [可达性报告](artifacts/evidence/reachability.json)。该检查只测定点可达性，整曲连续性和遮挡要用 `verify` 另测。
+3. `probe` 单独检查每只手 8 个按键、33 个触摸点和整圆 360 个方位。14 套换装共用 [可达性报告](docs/evidence/reachability.json)。该检查只测定点可达性，整曲连续性和遮挡要用 `verify` 另测。
 4. 其他模型需要配置独立的左右臂、每臂两个驱动轴、可见手掌网格、顶点和固定手型。相机依赖 15nene 的肩、肘、腕结构。若 Arm7 或 Arm8 的范围不兼容，关闭附加转腕通道。对 Arm8 为 ±1 的模型按量程换算，缺少 Arm9 时保留转腕并停用离面动作。缺少可用身体参数时关闭联动。异构模型可先设置 `cabinet: null`，重新标定平面投影和判定环，再执行 `probe`。仅传入模型路径无法确定任意模型的掌心语义。
 
 ## 手序与动作
@@ -249,11 +249,11 @@ ffmpeg -i artifacts/videos/7-wonders-d5-v2-model-clip-color.mp4 \
 
 按时刻分组，枚举手序、同押分配和扫键顺序。依据距离、速度、上方转肩、跨侧及两手靠近程度，保留代价最低的 12 个候选状态，回溯全曲。保持与滑轨锁定一只手，同步镜像双弧只允许在公共折点交换后半段，同位置的拍点与滑轨起点可共享接触。当前最密为七点同押，更多触点尝试环向顺扫和逆扫。三个独立的持续任务同时占用双手会报错。
 
-连续单击或星头相隔不超过 131 ms、移动方向发生明显折返时，优先让双手交替。A–B–A 回击有更高权重。相同方向的连续扫键保留速度，不强制换手。验收中的 `trills` 只统计起止同键的快速回击，`direction_changes` 还包括起止不同键的快速折返。两者都从实际击打的左右手序列统计。[两组快速交互](artifacts/evidence/7-wonders-d5-v2/trill.jpg)中的手序和掌心坐标从回放取样。
+连续单击或星头相隔不超过 131 ms、移动方向发生明显折返时，优先让双手交替。A–B–A 回击有更高权重。相同方向的连续扫键保留速度，不强制换手。验收中的 `trills` 只统计起止同键的快速回击，`direction_changes` 还包括起止不同键的快速折返。两者都从实际击打的左右手序列统计。[两组快速交互](docs/evidence/7-wonders-d5-v2/trill.jpg)中的手序和掌心坐标从回放取样。
 
-扫键在谱面时刻前后各 16.567 ms 内安排，距离近的两点优先控制在 ±7.9 ms。优先让命中能在相邻显示帧上看见，同时保留真正的帧间关键点。[七点扫键](artifacts/evidence/7-wonders-d5-v2/contacts.jpg)和[五点扫键](artifacts/evidence/tsunagite-d6-v2/contacts.jpg)按实际命中时间重新渲染。[WiFi](artifacts/evidence/7-wonders-d5-v2/fan.jpg) 从同一点展开，两只手分别划完两侧，中线只作视觉展示和额外误差诊断。
+扫键在谱面时刻前后各 16.567 ms 内安排，距离近的两点优先控制在 ±7.9 ms。优先让命中能在相邻显示帧上看见，同时保留真正的帧间关键点。[七点扫键](docs/evidence/7-wonders-d5-v2/contacts.jpg)和[五点扫键](docs/evidence/tsunagite-d6-v2/contacts.jpg)按实际命中时间重新渲染。[WiFi](docs/evidence/7-wonders-d5-v2/fan.jpg) 从同一点展开，两只手分别划完两侧，中线只作视觉展示和额外误差诊断。
 
-两套 unit 模型在选择展示帧时还会估算按键前后的移动速度。连续外圈击打的速度超过每帧 0.35 个半径时，避开会让掌心多停一帧的位置。击打时间和目标保持锁定，只有接触之间的过渡可变。早期的扫圈调整影响了 V2 的《7 Wonders》与《系ぎて》Master。那次对照中，2,487 个接触的用手和时间一致，击打、保持和滑轨采样点最大差值为 0.394 px。[扫圈数据](artifacts/evidence/v2-roll-comparison.json)还保留了 111.5 秒前后的连续七帧位移。
+两套 unit 模型在选择展示帧时还会估算按键前后的移动速度。连续外圈击打的速度超过每帧 0.35 个半径时，避开会让掌心多停一帧的位置。击打时间和目标保持锁定，只有接触之间的过渡可变。早期的扫圈调整影响了 V2 的《7 Wonders》与《系ぎて》Master。那次对照中，2,487 个接触的用手和时间一致，击打、保持和滑轨采样点最大差值为 0.394 px。[扫圈数据](docs/evidence/v2-roll-comparison.json)还保留了 111.5 秒前后的连续七帧位移。
 
 ### 内外键纵连
 
@@ -268,12 +268,12 @@ ffmpeg -i artifacts/videos/7-wonders-d5-v2-model-clip-color.mp4 \
 - `star_clock: chart` 使用解析器给出的启动时间。普通滑轨默认等待星头所在 BPM 的一拍（`60 / BPM` 秒）。`[160#2:1]` 采用独立的 160 BPM，等 375 ms，再划 750 ms。`[#0.8]` 用当前 BPM 等一拍，再划 0.8 秒。`[0.8721##0.1689]` 则明确给出等待和划动的秒数，`[0##0.3]` 表示立即启动。共头分支分别计时，连滑只在首段前等待一次。参见 [simai 的 SLIDE 时长说明](https://w.atwiki.jp/simai/pages/1003.html)。
 - 共享时间线中，`head` 是星头时刻，`wait_time` 和 `slide_time` 分别是等待秒数和移动秒数。`path[0][0]` 是谱面启动时刻，等于 `head + wait_time`。从星头击打到这一刻，预览中的星星停在起点，轨迹保留完整。旧的 `star_clock: head` 配置应改成 `chart` 后重新生成。
 - 同一只手击打星头并接着划动时，若中间没有任务且间隔不超过 1.2 秒，掌心留在原键上方。用第九轴向后抬掌，再在实际起划时落回机台，避免向圆心弹回的动作看起来像提前起划。等待期间可以穿插其他击打、划上一条滑轨或换手。长空档可回框。
-- `slide_mode: adaptive` 在滑轨与其他击打竞争时选择实际起划时刻，保留转角、顺序和终点时刻，耦合轨迹同步出发。独立谱面按星星进度消线，叠加预览按掌心划动进度消线。[《系ぎて》错位示例](artifacts/evidence/tsunagite-d6-v2/late-slide.jpg)中 136.2579 s 击打星头，星星在 136.5958 s 启动。穿插交互后于 138.9606 s 起划，139.2985 s 收尾。
+- `slide_mode: adaptive` 在滑轨与其他击打竞争时选择实际起划时刻，保留转角、顺序和终点时刻，耦合轨迹同步出发。独立谱面按星星进度消线，叠加预览按掌心划动进度消线。[《系ぎて》错位示例](docs/evidence/tsunagite-d6-v2/late-slide.jpg)中 136.2579 s 击打星头，星星在 136.5958 s 启动。穿插交互后于 138.9606 s 起划，139.2985 s 收尾。
 - 如需手掌逐时贴合星星，在配置副本中设 `slide_mode: follow` 后重新生成。`verify --strict-slides` 只检查已有动作。
 
 `maimai report` 会从实测记录生成 CSV。以 `_s` 结尾的时刻单位是秒，`_ms` 表示毫秒。`head_s` 是谱面星头拍点，`tap_s` 是实际击打时刻，`guide_start_s` 是星星启动时刻，`stroke_start_s` 是手起划时刻。后两者的差值记在 `delay_ms`，两者都在 `end_s` 收尾。`tap_hand` 与 `stroke_hand` 分开记录，共头轨迹可换手。`end_hand` 记录收尾用手，`handoff_s` 仅在严格共点换手时有值。WiFi 两侧以 `lane=-1` 和 `lane=1` 各列一行。
 
-[双滑起划的四个时刻](artifacts/evidence/7-wonders-d5-v2/clock.jpg)展示了《7 Wonders》58.750 秒的同押。按原谱时钟起划，右掌从中心到 5 键的单帧位移为 339.8 px，超过 260.2 px 上限。允许两条滑轨同时晚起 40 ms 后，右手分两帧移动 171.6 和 167.8 px，仍在 58.9286 秒到达尾点。《系ぎて》Re:MASTER 中，按原谱起划时 72 组快速回击有 53 组左右交替，允许错位后 72 组全部交替。不同指标的变化见[逐谱对照](artifacts/RESULTS.md#起划时间对照)。
+[双滑起划的四个时刻](docs/evidence/7-wonders-d5-v2/clock.jpg)展示了《7 Wonders》58.750 秒的同押。按原谱时钟起划，右掌从中心到 5 键的单帧位移为 339.8 px，超过 260.2 px 上限。允许两条滑轨同时晚起 40 ms 后，右手分两帧移动 171.6 和 167.8 px，仍在 58.9286 秒到达尾点。《系ぎて》Re:MASTER 中，按原谱起划时 72 组快速回击有 53 组左右交替，允许错位后 72 组全部交替。不同指标的变化见[逐谱对照](artifacts/RESULTS.md#起划时间对照)。
 
 ### 从触摸进入滑轨
 
@@ -287,15 +287,15 @@ ffmpeg -i artifacts/videos/7-wonders-d5-v2-model-clip-color.mp4 \
 
 - 默认停在判定半径外 18 px。角色右掌在画面左侧的 6–7 键中点 (602, 598)，左掌在画面右侧的 2–3 键中点 (1318, 598)。两个点到最近的 D 区触摸中心均约 46.33 px。待机时手肘下垂，掌心贴框，身体晃动由手臂补偿。
 - 若另一只手将在停靠期间靠近到 0.37 个判定半径以内，优先试用同侧相邻框中点。两个都可行时选择来回路程较短的那个。整圈滑条经过所有候选点时，空闲手会短暂抬起，沿半径向外让出最多约 116 px，再回到原位。起止姿势固定在两侧，此时遇到冲突也用抬手避让。
-- [《系ぎて》开头的避让](artifacts/evidence/tsunagite-d6-v2/rest.jpg)中，粉圈表示停靠点，黑点表示掌心。可在[预览中慢放](http://127.0.0.1:4173/?song=tsunagite-d6-v2&rate=0.25&t=5.6)。[《ウミユリ海底譚》45.5 秒](http://127.0.0.1:4173/?song=umiyuri-d5-v2&t=45.5)展示相邻中点停靠。
+- [《系ぎて》开头的避让](docs/evidence/tsunagite-d6-v2/rest.jpg)中，粉圈表示停靠点，黑点表示掌心。可在[预览中慢放](http://127.0.0.1:4173/?song=tsunagite-d6-v2&rate=0.25&t=5.6)。[《ウミユリ海底譚》45.5 秒](http://127.0.0.1:4173/?song=umiyuri-d5-v2&t=45.5)展示相邻中点停靠。
 
 ### 肩袖连接
 
 V2 画面右侧对应角色左臂。原来只按正转识别上臂图层，肩盖 `ArtMesh32` 和包边 `ArtMesh344` 的位移未及阈值，转臂时留在躯干侧。现在对上臂第一轴分别试转 +20 和 −25，按双向最大位移归组。相机对同组肩盖与袖面应用同一上臂变换，保留原贴图、遮罩和绘制顺序。
 
-[早期相机试验](artifacts/evidence/7-wonders-d5-v2/shoulders-before.json)中，《7 Wonders》Master 的 9,193 帧里，画面右侧有 6,068 帧肩盖与袖面完全分离。当前动作已重新生成，[逐帧检查结果](artifacts/evidence/7-wonders-d5-v2/shoulders.json)为 0 帧。分离判断只看两层纹理是否重叠，头发或另一只手遮住袖面时也可检查。左右以观众看到的方向为准，JSON 内的 R 和 L 仍按角色左右手命名。
+[早期相机试验](docs/evidence/7-wonders-d5-v2/shoulders-before.json)中，《7 Wonders》Master 的 9,193 帧里，画面右侧有 6,068 帧肩盖与袖面完全分离。当前动作已重新生成，[逐帧检查结果](docs/evidence/7-wonders-d5-v2/shoulders.json)为 0 帧。分离判断只看两层纹理是否重叠，头发或另一只手遮住袖面时也可检查。左右以观众看到的方向为准，JSON 内的 R 和 L 仍按角色左右手命名。
 
-![肩袖调整时的历史同帧对照](artifacts/evidence/7-wonders-d5-v2/shoulder-pilot.jpg)
+![肩袖调整时的历史同帧对照](docs/evidence/7-wonders-d5-v2/shoulder-pilot.jpg)
 
 ### 手掌与小臂
 
@@ -303,15 +303,15 @@ V2 画面右侧对应角色左臂。原来只按正转识别上臂图层，肩�
 
 小臂朝向和相对腕角分别用半宽 6 帧和 10 帧的升余弦窗口平滑。低处远够时提前转肘，掌心与小臂一起转动，避免手腕反折。相机从掌心沿手掌方向倒推手腕，再用上臂、前臂长度和深度解肘部位置。若小臂投影会短于原长 4%，一起调整两段方向，保持相对腕角。起止和长休止时垂肘。短于 65 ms 的连续接触之间不单独抬手，保持和滑轨期间离面距离为零。
 
-`arm_profiles` 为 `v2_15nene_unit` 和 `15nene_unit` 指定相同的上臂长 420、小臂长 375、肩到机台深度 470，均为相机像素尺度。[旧版站位对照](artifacts/evidence/unit-depth-comparison.json)中，全谱手肘到机台的最小距离从 −25.90 px 变为 50.34 px。其他模型沿用 396、350、370 的默认值。两套 unit 模型在求解时预估下一小段肘部运动，平滑肘部轨迹，再从掌心与肘的相对方向修正小臂朝向。对特别快的转向，在相邻帧间分摊超过 16° 的部分。这个数值为软限制，最终转角以回放实测为准。整个过程不改变掌心目标、相对腕角和抬手时刻。
+`arm_profiles` 为 `v2_15nene_unit` 和 `15nene_unit` 指定相同的上臂长 420、小臂长 375、肩到机台深度 470，均为相机像素尺度。[旧版站位对照](docs/evidence/unit-depth-comparison.json)中，全谱手肘到机台的最小距离从 −25.90 px 变为 50.34 px。其他模型沿用 396、350、370 的默认值。两套 unit 模型在求解时预估下一小段肘部运动，平滑肘部轨迹，再从掌心与肘的相对方向修正小臂朝向。对特别快的转向，在相邻帧间分摊超过 16° 的部分。这个数值为软限制，最终转角以回放实测为准。整个过程不改变掌心目标、相对腕角和抬手时刻。
 
-[4、5 键投影](artifacts/evidence/umiyuri-d5-v2/low-keys.jpg)沿用三维定长骨架。按肩到掌心的位移和离面深度估计近乎垂直的大臂位置，再从手掌、手腕反推小臂朝向。靠近下方按键时逐渐收肘，让小臂更多地指向屏幕。为防止腕部方向翻转，解算时给肘至腕的画面投影保留长度，跨身够键时再增加横向余量。手掌每帧横移超过小臂全长的三分之一时，按超出的距离提前转动小臂，减轻触底换向时手肘的回摆。两套模型的所有谱面均按同一套几何规则处理。
+[4、5 键投影](docs/evidence/umiyuri-d5-v2/low-keys.jpg)沿用三维定长骨架。按肩到掌心的位移和离面深度估计近乎垂直的大臂位置，再从手掌、手腕反推小臂朝向。靠近下方按键时逐渐收肘，让小臂更多地指向屏幕。为防止腕部方向翻转，解算时给肘至腕的画面投影保留长度，跨身够键时再增加横向余量。手掌每帧横移超过小臂全长的三分之一时，按超出的距离提前转动小臂，减轻触底换向时手肘的回摆。两套模型的所有谱面均按同一套几何规则处理。
 
-[腕角辅助线](artifacts/evidence/tsunagite-d6-v2/wrist.jpg)显示肩、肘、腕、掌心及实测夹角。[V2 分阶段回放对照](artifacts/evidence/v2-elbow-comparison.json)比较三首最高难度的 55,442 个单手姿势。肘部单帧位移 P95 从 42.94 px 降至 38.33 px。只调整肘部的中间版与初版逐帧掌心位置相同。后续版本还调整了高速扫圈的过渡帧。[旧版模型的历史腕角对照](artifacts/evidence/wrist-comparison.json)单独保存。
+[腕角辅助线](docs/evidence/tsunagite-d6-v2/wrist.jpg)显示肩、肘、腕、掌心及实测夹角。[V2 分阶段回放对照](docs/evidence/v2-elbow-comparison.json)比较三首最高难度的 55,442 个单手姿势。肘部单帧位移 P95 从 42.94 px 降至 38.33 px。只调整肘部的中间版与初版逐帧掌心位置相同。后续版本还调整了高速扫圈的过渡帧。[旧版模型的历史腕角对照](docs/evidence/wrist-comparison.json)单独保存。
 
 ### 过渡、重心和表情
 
-[开关身体联动的三组对照](artifacts/evidence/tsunagite-d6-v2/posture.jpg)使用同一时刻、分别求解的动作。上排关闭身体与表情，下排启用联动。虚线交点是上排双肩中点，实心标记是当前双肩中点，圆环标记当前按键。三次实测横移约 −62、−1、+62 px，下移约 61、99、42 px。
+[开关身体联动的三组对照](docs/evidence/tsunagite-d6-v2/posture.jpg)使用同一时刻、分别求解的动作。上排关闭身体与表情，下排启用联动。虚线交点是上排双肩中点，实心标记是当前双肩中点，圆环标记当前按键。三次实测横移约 −62、−1、+62 px，下移约 61、99、42 px。
 
 - 顺向扫键共用 Hermite 曲线切线。孤立转场通过非对称时间映射缓入、缓出，接触后最多停留 54 ms，下一次击打前最多提前 18 ms 就位。回收时加快前半段，重复拍点间轻微回弹。只平滑自由帧，双手接近时在非判定区间让开。
 - 身体以 30 Hz 计算，取当前时刻向前看 170 ms、前后各 430 ms 范围内的非滑轨击打，以升余弦加权。权重和除以 4.6 截断到 1，再按 0.16 权重平滑，作为谱面强度。左右重心控制 `ParamBodyAngleZ`，幅度不超过 6.3°。击打脉冲、强度与低处触点控制 `ParamPositionY`，较低的一只手还可触发额外下蹲。
@@ -334,3 +334,13 @@ V2 画面右侧对应角色左臂。原来只按正转识别上臂图层，肩�
 - `rest` 从验收测得的用手和接触时间恢复空档。每段按第一个 60 Hz 采样确定唯一框中点，统计停稳帧误差、避让帧数、最近按键或触摸中心的距离以及双掌间距。肩袖检验将每个肩关节周围 240 × 240 px 的区域栅格化到 120 × 120 像素，要求每帧至少有一个像素的肩盖和袖面透明通道都达到 128/255。它检验这两块衣料的连接，其他穿模和遮挡仍需看图。
 - 开启肘部稳定的模型在每个采样时刻检查肘部到机台的距离，负值即失败。每个 60 Hz 帧检查相邻帧差。最大参数变化不超过该参数全幅的 40%，掌心移动不超过相邻两个按键的弦长（当前为 260.225 px）。相对腕角在所有采样点不超过 12°，单帧变化不超过 4°，手掌绝对朝向每帧转动不超过 35°。从 Core 判定点到绘制缓冲区的投影误差不超过 0.001 px。逐帧关闭表情与附加手臂通道后，掌心各轴坐标差不超过 0.1 px。
 - 每份 `report.json` 以 `by_kind` 记录各类音符的误差，以 `outside_target` 列出超过 8 ms 的击打。报告还提供帧间接触、错位延迟、位置及时间分布、交互手序、关节峰值和截图时刻。`report` 仅汇总动作及本地时间线摘要匹配的记录。离散抽样不能证明每个连续时刻都合格，极密扫键和两手重叠仍需参考画面。结果为工具内部评测，未接入街机判定器。
+
+## 视频引用说明
+
+本文档中引用的整曲与样片视频（`artifacts/videos/*.mp4`、`artifacts/videos/*.webm` 等）体积较大，不随仓库分发，`.gitignore` 默认忽略 `artifacts/videos/`，其链接仅在本地已生成对应视频时有效。如需在 `README.md` 中保留可点击的视频引用，可选择以下方式之一：
+
+1. **压缩后放到 `docs/`**：裁剪或降低码率后放入 `docs/`（例如 `docs/evidence/`），并把 README 中的链接改为 `docs/` 路径；
+2. **使用视频网站外链**：将视频上传到视频网站后，在 README 中改用外链地址；
+3. **移除引用**：删除 README 中的视频链接，改为提示读者按上述命令在本地生成后查看。
+
+图片、JSON 等静态证据素材已复制到 `docs/evidence/`，并在 README 中直接引用 `docs/` 路径。

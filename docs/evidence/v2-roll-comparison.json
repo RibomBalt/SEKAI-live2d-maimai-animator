@@ -1,0 +1,305 @@
+{
+  "model": "v2_15nene_unit",
+  "method": "Only two V2 charts changed when selecting display frames for fast outer sweeps. Replayed both versions independently with Cubism. Paired hand, note, time, rail launch, hit and release checks come from measured contacts. For sustained paths, compare every 240 Hz hold or 480 Hz rail checkpoint including start, end and corners. For taps compare the matched hit time. Free transitions may differ. Steps are distances between consecutive 60 Hz presentation samples. Acceleration is the magnitude of the second difference in pixels per frame squared.",
+  "songs": {
+    "7-wonders-d5-v2": {
+      "motion_sha256": "76115d995de72cae7275b066a161daaa57470e8652e9f68a8fbdd71fd314070b",
+      "prior_motion_sha256": "4a208e7ec9763b6014c9e6dad8f37e0bfa495f754e3c4997ae4f87e37c5a0263",
+      "chart_sha256": "6de80b16e0615460c84e844b986f7bb08f1a9ca1792f3e1cf5511d881fbc516c",
+      "matched_contacts": 1286,
+      "hit_and_path_difference_px": {
+        "count": 26689,
+        "mean": 0.0006981476319771071,
+        "p95": 0.0,
+        "maximum": 0.39366683425577503
+      },
+      "all_hand_frames_difference_px": {
+        "count": 18386,
+        "mean": 0.20610600269477328,
+        "p95": 0.0,
+        "maximum": 109.30049799049381
+      },
+      "prior": {
+        "motion_sha256": "4a208e7ec9763b6014c9e6dad8f37e0bfa495f754e3c4997ae4f87e37c5a0263",
+        "contacts": 1286,
+        "coverage": 1.0,
+        "position_px": {
+          "count": 26689,
+          "mean": 0.33061300829829726,
+          "p95": 0.4921644433863771,
+          "maximum": 1.1071798563746147
+        },
+        "timing_ms": {
+          "count": 1286,
+          "mean": 0.25319657418859187,
+          "p95": 0.0,
+          "maximum": 16.566700000275603
+        },
+        "elbow_step_px": 197.92686067356894,
+        "acceleration_px_per_frame2": {
+          "count": 18382,
+          "mean": 7.502031988630382,
+          "p95": 29.21012437983316,
+          "maximum": 195.87535669362435
+        },
+        "wrist_turn_deg": 16.414802432060387,
+        "wrist": {
+          "bend_deg": {
+            "count": 18386,
+            "mean": 4.374331565821611,
+            "p95": 5.851354122161941,
+            "maximum": 6.113467216491664
+          },
+          "bend_step_deg": {
+            "count": 18384,
+            "mean": 0.07414272330292854,
+            "p95": 0.25586962699883586,
+            "maximum": 0.40861773490901093
+          },
+          "fast_bend_step_deg": {
+            "count": 3525,
+            "mean": 0.17537484940062276,
+            "p95": 0.3507821559905757,
+            "maximum": 0.40861773490901093
+          },
+          "max_sampled_bend_deg": 6.113467216491675,
+          "min_sampled_forearm_px": 64.19559896570095,
+          "min_elbow_clearance_px": 51.12969007411339,
+          "elbow_step_px": {
+            "count": 18384,
+            "mean": 12.525675337210286,
+            "p95": 41.96405491407756,
+            "maximum": 197.92686067356894
+          },
+          "turning_bend_step_deg": {
+            "count": 835,
+            "mean": 0.2068267482483477,
+            "p95": 0.3594408035279583,
+            "maximum": 0.3975622653961225
+          }
+        }
+      },
+      "final": {
+        "motion_sha256": "76115d995de72cae7275b066a161daaa57470e8652e9f68a8fbdd71fd314070b",
+        "contacts": 1286,
+        "coverage": 1.0,
+        "position_px": {
+          "count": 26689,
+          "mean": 0.3306334368775644,
+          "p95": 0.4922199689723244,
+          "maximum": 1.1071798563746147
+        },
+        "timing_ms": {
+          "count": 1286,
+          "mean": 0.25319657418859187,
+          "p95": 0.0,
+          "maximum": 16.566700000275603
+        },
+        "elbow_step_px": 163.97645226456905,
+        "acceleration_px_per_frame2": {
+          "count": 18382,
+          "mean": 7.408866289423902,
+          "p95": 29.21690953244733,
+          "maximum": 179.29612908076442
+        },
+        "wrist_turn_deg": 16.415423035621608,
+        "wrist": {
+          "bend_deg": {
+            "count": 18386,
+            "mean": 4.373193041545372,
+            "p95": 5.851354122161941,
+            "maximum": 6.113467216491664
+          },
+          "bend_step_deg": {
+            "count": 18384,
+            "mean": 0.07413775269574362,
+            "p95": 0.25494623184202947,
+            "maximum": 0.40861773490901093
+          },
+          "fast_bend_step_deg": {
+            "count": 3523,
+            "mean": 0.17541075456626426,
+            "p95": 0.3507821559905757,
+            "maximum": 0.40861773490901093
+          },
+          "max_sampled_bend_deg": 6.113467216491675,
+          "min_sampled_forearm_px": 61.69985768886548,
+          "min_elbow_clearance_px": 51.12969007411339,
+          "elbow_step_px": {
+            "count": 18384,
+            "mean": 12.504835340435623,
+            "p95": 41.943792490590575,
+            "maximum": 163.97645226456905
+          },
+          "turning_bend_step_deg": {
+            "count": 849,
+            "mean": 0.2079052116340141,
+            "p95": 0.3594408035279074,
+            "maximum": 0.40604376792924674
+          }
+        }
+      },
+      "example": {
+        "hand": "L",
+        "start_frame": 6685,
+        "end_frame": 6692,
+        "prior_steps_px": [
+          58.389,
+          101.73,
+          120.008,
+          177.364,
+          81.761,
+          225.874,
+          33.097
+        ],
+        "final_steps_px": [
+          73.095,
+          181.969,
+          126.722,
+          135.173,
+          139.283,
+          117.307,
+          36.444
+        ]
+      }
+    },
+    "tsunagite-d5-v2": {
+      "motion_sha256": "ac2922f22dfef0b2962538489d8e001e6d7a7f54942879eedd818a798af58103",
+      "prior_motion_sha256": "cee12d4c94d611025d6da6f0235c12fe8a14c06f8381b6aaf3e9a4bf46d990e4",
+      "chart_sha256": "589b9d3814009bdff9205333ecaf8702e568dbd7ec938ce96a704418797cd7a9",
+      "matched_contacts": 1201,
+      "hit_and_path_difference_px": {
+        "count": 24442,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 20576,
+        "mean": 0.01249642399926013,
+        "p95": 0.0,
+        "maximum": 88.00892865277771
+      },
+      "prior": {
+        "motion_sha256": "cee12d4c94d611025d6da6f0235c12fe8a14c06f8381b6aaf3e9a4bf46d990e4",
+        "contacts": 1201,
+        "coverage": 1.0,
+        "position_px": {
+          "count": 24442,
+          "mean": 0.33897125035348097,
+          "p95": 0.4950923800191195,
+          "maximum": 1.1447997045306928
+        },
+        "timing_ms": {
+          "count": 1201,
+          "mean": 0.1894669044573181,
+          "p95": 0.0,
+          "maximum": 16.566739949880116
+        },
+        "elbow_step_px": 138.44628938612703,
+        "acceleration_px_per_frame2": {
+          "count": 20572,
+          "mean": 5.685927623860034,
+          "p95": 25.91470003939914,
+          "maximum": 211.31394635929522
+        },
+        "wrist_turn_deg": 16.76770532131203,
+        "wrist": {
+          "bend_deg": {
+            "count": 20576,
+            "mean": 4.442139908503365,
+            "p95": 5.812693595886265,
+            "maximum": 6.034753799438357
+          },
+          "bend_step_deg": {
+            "count": 20574,
+            "mean": 0.058197643413387824,
+            "p95": 0.20878267288231395,
+            "maximum": 0.42991662025462807
+          },
+          "fast_bend_step_deg": {
+            "count": 3032,
+            "mean": 0.16201486515181035,
+            "p95": 0.34606552124028445,
+            "maximum": 0.42991662025462807
+          },
+          "max_sampled_bend_deg": 6.034753799438357,
+          "min_sampled_forearm_px": 32.433827954278485,
+          "min_elbow_clearance_px": 51.927959477977254,
+          "elbow_step_px": {
+            "count": 20574,
+            "mean": 10.480701757642963,
+            "p95": 38.55028486031444,
+            "maximum": 138.44628938612703
+          },
+          "turning_bend_step_deg": {
+            "count": 857,
+            "mean": 0.19218070420807234,
+            "p95": 0.36139941215516863,
+            "maximum": 0.38718342781081033
+          }
+        }
+      },
+      "final": {
+        "motion_sha256": "ac2922f22dfef0b2962538489d8e001e6d7a7f54942879eedd818a798af58103",
+        "contacts": 1201,
+        "coverage": 1.0,
+        "position_px": {
+          "count": 24442,
+          "mean": 0.33897125035348097,
+          "p95": 0.4950923800191195,
+          "maximum": 1.1447997045306928
+        },
+        "timing_ms": {
+          "count": 1201,
+          "mean": 0.1894669044573181,
+          "p95": 0.0,
+          "maximum": 16.566739949880116
+        },
+        "elbow_step_px": 138.44628938612703,
+        "acceleration_px_per_frame2": {
+          "count": 20572,
+          "mean": 5.693588606489846,
+          "p95": 25.911835411560737,
+          "maximum": 211.31394635929522
+        },
+        "wrist_turn_deg": 16.76770532131203,
+        "wrist": {
+          "bend_deg": {
+            "count": 20576,
+            "mean": 4.442143245019355,
+            "p95": 5.812693595886265,
+            "maximum": 6.034753799438357
+          },
+          "bend_step_deg": {
+            "count": 20574,
+            "mean": 0.058199312320264804,
+            "p95": 0.20878267288231395,
+            "maximum": 0.42991662025462807
+          },
+          "fast_bend_step_deg": {
+            "count": 3032,
+            "mean": 0.16202403042750466,
+            "p95": 0.34606552124028445,
+            "maximum": 0.42991662025462807
+          },
+          "max_sampled_bend_deg": 6.034753799438357,
+          "min_sampled_forearm_px": 32.433827954278485,
+          "min_elbow_clearance_px": 51.927959477977254,
+          "elbow_step_px": {
+            "count": 20574,
+            "mean": 10.4803386801501,
+            "p95": 38.55028486031444,
+            "maximum": 138.44628938612703
+          },
+          "turning_bend_step_deg": {
+            "count": 857,
+            "mean": 0.19220071300742597,
+            "p95": 0.36139941215516863,
+            "maximum": 0.38718342781081033
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,435 @@
+{
+  "model": "15nene_unit",
+  "method": "Two independent Cubism playbacks for 13 charts. Compare camera-space elbow clearance at every verification sample, and pose changes at 60 Hz. Prior lengths 396/350 and depth 370. Final lengths 420/375 and depth 470 with elbow stabilization and roll transitions enabled. Contact identity, assigned hands, hit times and stroke clocks must match. Distances are between actual displayed palm vertices. Negative clearance means the elbow crossed the reference plane of the cabinet.",
+  "songs": {
+    "7-wonders-d2": {
+      "motion_sha256": "57feaddcbe862c712e72c5d8010edd2eba96dd7b5f006f324f75cb519c2650f8",
+      "matched_contacts": 262,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 293,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 18386,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "prior_motion_sha256": "7eef1f91d17d8ebce3ec8b338e5c45d5fe6bc635404ec0e695a96654b49ca560",
+      "prior": {
+        "min_elbow_clearance_px": -12.76188646657959,
+        "max_elbow_step_px": 36.250385733542906,
+        "max_palm_turn_deg": 9.10291880369184,
+        "max_bend_deg": 5.856679916381888,
+        "max_bend_step_deg": 0.2304828166960719,
+        "max_position_px": 0.6034798402505457
+      },
+      "final": {
+        "min_elbow_clearance_px": 65.41655095497084,
+        "max_elbow_step_px": 32.74981791451335,
+        "max_palm_turn_deg": 8.477701246738434,
+        "max_bend_deg": 5.856679916381799,
+        "max_bend_step_deg": 0.2304828166961359,
+        "max_position_px": 0.6034798402505457
+      }
+    },
+    "7-wonders-d3": {
+      "motion_sha256": "17e12ffd9f7261670daee96e21c49676a9fd76be0b7a4c36ccee91ba186d5a36",
+      "matched_contacts": 356,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 394,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 18386,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "prior_motion_sha256": "3c65e432f605ba4a727585c1ff340af457cf5d969fcbbca54d3210e21c3e010e",
+      "prior": {
+        "min_elbow_clearance_px": -16.142792827769647,
+        "max_elbow_step_px": 44.41091387566354,
+        "max_palm_turn_deg": 7.811499714851444,
+        "max_bend_deg": 5.844489097595227,
+        "max_bend_step_deg": 0.23718523979191453,
+        "max_position_px": 0.5829206456307288
+      },
+      "final": {
+        "min_elbow_clearance_px": 62.499631167674615,
+        "max_elbow_step_px": 40.78703696811451,
+        "max_palm_turn_deg": 7.5154583454131965,
+        "max_bend_deg": 5.844489097595188,
+        "max_bend_step_deg": 0.23718523979193998,
+        "max_position_px": 0.5829206456307288
+      }
+    },
+    "7-wonders-d4": {
+      "motion_sha256": "fa16e9a475e6f008bca10dd0b249ec9957313e4ba6c9e5527fc9847b513f8e0f",
+      "matched_contacts": 704,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 852,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 18386,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "prior_motion_sha256": "583cbf82145ae7156c666fd6ef3021a90fbaf363cc79646e5238e20e08809dad",
+      "prior": {
+        "min_elbow_clearance_px": -24.344058359661368,
+        "max_elbow_step_px": 146.9376437049518,
+        "max_palm_turn_deg": 14.745620846748393,
+        "max_bend_deg": 6.028090953826961,
+        "max_bend_step_deg": 0.43564271926889725,
+        "max_position_px": 0.7254260356145005
+      },
+      "final": {
+        "min_elbow_clearance_px": 53.25775381097356,
+        "max_elbow_step_px": 130.28623255764498,
+        "max_palm_turn_deg": 16.275390960276116,
+        "max_bend_deg": 6.028090953826911,
+        "max_bend_step_deg": 0.43564271926880815,
+        "max_position_px": 0.7254260356145005
+      }
+    },
+    "7-wonders-d5": {
+      "motion_sha256": "9d538f606d8e63e45b62bbd06af902f65392a490c9b22223964a4780699df852",
+      "matched_contacts": 1286,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 1436,
+        "mean": 2.2937269416824314e-05,
+        "p95": 0.0,
+        "maximum": 0.0034848429951796684
+      },
+      "all_hand_frames_difference_px": {
+        "count": 18386,
+        "mean": 0.204800187975037,
+        "p95": 0.0,
+        "maximum": 109.33462515931139
+      },
+      "prior_motion_sha256": "c6e3931b3def6bcd08dbdfb8dbbbc5e25014755207ac6bb90da16740c45db876",
+      "prior": {
+        "min_elbow_clearance_px": -25.903639214750218,
+        "max_elbow_step_px": 209.2139637063016,
+        "max_palm_turn_deg": 16.124865218996977,
+        "max_bend_deg": 6.113467216491867,
+        "max_bend_step_deg": 0.40861749649040835,
+        "max_position_px": 1.0447058908254834
+      },
+      "final": {
+        "min_elbow_clearance_px": 51.01620748299799,
+        "max_elbow_step_px": 163.92544222209224,
+        "max_palm_turn_deg": 16.41480326652527,
+        "max_bend_deg": 6.113467216491573,
+        "max_bend_step_deg": 0.408617496490491,
+        "max_position_px": 1.0447058908254834
+      }
+    },
+    "tsunagite-d2": {
+      "motion_sha256": "7ffde454f2b4f12c3472137b25c1ca7e4b9322ade2ae6908cd7fe0b783eb894a",
+      "matched_contacts": 344,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 378,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 20576,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "prior_motion_sha256": "fb5f185bd852d2534d7cc95674065979aedde0a152005db1e9788c47deeba11a",
+      "prior": {
+        "min_elbow_clearance_px": -15.794994025226437,
+        "max_elbow_step_px": 79.0995752653283,
+        "max_palm_turn_deg": 9.290830880403533,
+        "max_bend_deg": 5.895768165588517,
+        "max_bend_step_deg": 0.23933029174796294,
+        "max_position_px": 0.6025400413999313
+      },
+      "final": {
+        "min_elbow_clearance_px": 63.12132847220709,
+        "max_elbow_step_px": 77.85061676146967,
+        "max_palm_turn_deg": 8.593154042959203,
+        "max_bend_deg": 5.89576816558848,
+        "max_bend_step_deg": 0.23933029174809012,
+        "max_position_px": 0.6025400413999313
+      }
+    },
+    "tsunagite-d3": {
+      "motion_sha256": "444560344040f0db838e504dc0a7273c5e01c0bc700c8249aab122cf92e1211a",
+      "matched_contacts": 539,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 571,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 20576,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "prior_motion_sha256": "d9d990a877f657191bb9a9ea03435e3f516b558092ce52c6539d10489a595b9e",
+      "prior": {
+        "min_elbow_clearance_px": -20.454617346121264,
+        "max_elbow_step_px": 45.88489648624208,
+        "max_palm_turn_deg": 9.635814994573789,
+        "max_bend_deg": 5.869797229766899,
+        "max_bend_step_deg": 0.26003026962279635,
+        "max_position_px": 0.658872028833691
+      },
+      "final": {
+        "min_elbow_clearance_px": 59.238435863072596,
+        "max_elbow_step_px": 42.863230606455154,
+        "max_palm_turn_deg": 9.131150886416439,
+        "max_bend_deg": 5.869797229766887,
+        "max_bend_step_deg": 0.2600302696228981,
+        "max_position_px": 0.658872028833691
+      }
+    },
+    "tsunagite-d4": {
+      "motion_sha256": "099a47696826612ff62a62270aa4d61d4ee03a522a3ab5985db33772daa5d508",
+      "matched_contacts": 747,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 885,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 20576,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "prior_motion_sha256": "a0035b1aec986a753c83d4687ee8a64da21198eb5deb5a3b2f4dec869650875a",
+      "prior": {
+        "min_elbow_clearance_px": -25.641690071056537,
+        "max_elbow_step_px": 201.01606535396778,
+        "max_palm_turn_deg": 17.060925692319902,
+        "max_bend_deg": 6.1688418388367,
+        "max_bend_step_deg": 0.38877177238467847,
+        "max_position_px": 1.7786765069003836
+      },
+      "final": {
+        "min_elbow_clearance_px": 51.26167259256626,
+        "max_elbow_step_px": 179.0744911991329,
+        "max_palm_turn_deg": 16.47284525632857,
+        "max_bend_deg": 6.168841838836688,
+        "max_bend_step_deg": 0.388771772384653,
+        "max_position_px": 1.7786765069003836
+      }
+    },
+    "tsunagite-d5": {
+      "motion_sha256": "5cd422ffcae83b98d04f7daea4c365ed922215c25bf9791750bccd7732a9605a",
+      "matched_contacts": 1201,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 1330,
+        "mean": 8.184279484619947e-07,
+        "p95": 0.0,
+        "maximum": 0.001088509171454453
+      },
+      "all_hand_frames_difference_px": {
+        "count": 20576,
+        "mean": 0.012517274672888885,
+        "p95": 0.0,
+        "maximum": 88.02929791640072
+      },
+      "prior_motion_sha256": "796d9dc65d5139cf9b610f6a1d5af206b691f2f79b09b745d8e2e00e3945b955",
+      "prior": {
+        "min_elbow_clearance_px": -25.026597228727102,
+        "max_elbow_step_px": 150.07674127323418,
+        "max_palm_turn_deg": 17.47080719470978,
+        "max_bend_deg": 6.03475618362441,
+        "max_bend_step_deg": 0.42991685867303364,
+        "max_position_px": 1.1146189555026382
+      },
+      "final": {
+        "min_elbow_clearance_px": 51.75109588220097,
+        "max_elbow_step_px": 138.48332879611442,
+        "max_palm_turn_deg": 16.767673373222333,
+        "max_bend_deg": 6.0347561836241805,
+        "max_bend_step_deg": 0.4299168586730909,
+        "max_position_px": 1.1146189555026382
+      }
+    },
+    "tsunagite-d6": {
+      "motion_sha256": "630ce655bcace0e13e40747044e74d364ae449c4af14682ccd2696ce8e277e55",
+      "matched_contacts": 1402,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 1511,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 20576,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "prior_motion_sha256": "00cd5ffd3305604ae0ee2632e1a7b2e64b11fdcaebc5a8240db19ee3a9707804",
+      "prior": {
+        "min_elbow_clearance_px": -25.209324922682317,
+        "max_elbow_step_px": 201.89442260720887,
+        "max_palm_turn_deg": 17.307541251182677,
+        "max_bend_deg": 6.107483863830584,
+        "max_bend_step_deg": 0.4445683956146116,
+        "max_position_px": 1.1146189555026382
+      },
+      "final": {
+        "min_elbow_clearance_px": 50.34258660803867,
+        "max_elbow_step_px": 183.11967316346983,
+        "max_palm_turn_deg": 16.626675009727506,
+        "max_bend_deg": 6.107483863830545,
+        "max_bend_step_deg": 0.4445683956147389,
+        "max_position_px": 1.1146189555026382
+      }
+    },
+    "umiyuri-d2": {
+      "motion_sha256": "912829ce921da6449556ef3bb2a577084f1e5b8af4ff62758770bb3e228e6ed5",
+      "matched_contacts": 180,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 188,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 16480,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "prior_motion_sha256": "b8cb0993b49a0ff7bac36bcc31e8b373fcf22e4e81257b99568a503ea87ad708",
+      "prior": {
+        "min_elbow_clearance_px": -12.363073156248129,
+        "max_elbow_step_px": 38.06463028931941,
+        "max_palm_turn_deg": 6.827728286385598,
+        "max_bend_deg": 5.838101863861109,
+        "max_bend_step_deg": 0.24134683609014587,
+        "max_position_px": 0.6292022032762383
+      },
+      "final": {
+        "min_elbow_clearance_px": 65.56558480389535,
+        "max_elbow_step_px": 37.62867983441581,
+        "max_palm_turn_deg": 6.722436577081657,
+        "max_bend_deg": 5.838101863861174,
+        "max_bend_step_deg": 0.24134683609017768,
+        "max_position_px": 0.6292022032762383
+      }
+    },
+    "umiyuri-d3": {
+      "motion_sha256": "b6c5b9c5ce260546f77f2628957d0ddfefe864792e09f0b630126768c76f96e7",
+      "matched_contacts": 380,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 420,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 16480,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "prior_motion_sha256": "e79f885c1a18e3186c3c76e131646beabba6eb86312a01464215edf26732deae",
+      "prior": {
+        "min_elbow_clearance_px": -16.31969088280342,
+        "max_elbow_step_px": 47.80668058009481,
+        "max_palm_turn_deg": 10.302036285400414,
+        "max_bend_deg": 5.8958601951599094,
+        "max_bend_step_deg": 0.27800512313843256,
+        "max_position_px": 0.6348895033094634
+      },
+      "final": {
+        "min_elbow_clearance_px": 64.76560111719691,
+        "max_elbow_step_px": 37.84046403985531,
+        "max_palm_turn_deg": 9.726706027984626,
+        "max_bend_deg": 5.895860195159973,
+        "max_bend_step_deg": 0.2780051231384421,
+        "max_position_px": 0.6348895033094634
+      }
+    },
+    "umiyuri-d4": {
+      "motion_sha256": "0890b434b3e2fdb8d97451825492d041ec03688ed46f954b90b48e4e3dcf6e0f",
+      "matched_contacts": 463,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 524,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 16480,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "prior_motion_sha256": "81c82280c27ee829757ff238f59fb2ac3f621b77efed7060e389d44e497215ed",
+      "prior": {
+        "min_elbow_clearance_px": -23.58193317637582,
+        "max_elbow_step_px": 64.56508709707629,
+        "max_palm_turn_deg": 17.940680146217307,
+        "max_bend_deg": 6.1528768539428995,
+        "max_bend_step_deg": 0.3628671169280713,
+        "max_position_px": 0.6276132104239384
+      },
+      "final": {
+        "min_elbow_clearance_px": 54.133094698171526,
+        "max_elbow_step_px": 59.586893042597424,
+        "max_palm_turn_deg": 16.90083986520767,
+        "max_bend_deg": 6.152876853942887,
+        "max_bend_step_deg": 0.3628671169281985,
+        "max_position_px": 0.6276132104239384
+      }
+    },
+    "umiyuri-d5": {
+      "motion_sha256": "180b0ce1cad55eb91adb53c50de2f5a06cd6714654faee58bbaabe7af35ce8f0",
+      "matched_contacts": 759,
+      "instant_hits_and_endpoints_difference_px": {
+        "count": 856,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "all_hand_frames_difference_px": {
+        "count": 16480,
+        "mean": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "prior_motion_sha256": "3b966b828279d1a3f7e719355bd6ca212fab9705375efb3bef88595bd9ee9c5c",
+      "prior": {
+        "min_elbow_clearance_px": -25.8850907374116,
+        "max_elbow_step_px": 104.10759607865523,
+        "max_palm_turn_deg": 16.679555095732177,
+        "max_bend_deg": 6.053048133850155,
+        "max_bend_step_deg": 0.39919304847721593,
+        "max_position_px": 0.7518994987483191
+      },
+      "final": {
+        "min_elbow_clearance_px": 51.03944509559837,
+        "max_elbow_step_px": 91.62302835575483,
+        "max_palm_turn_deg": 16.297242015600133,
+        "max_bend_deg": 6.053048133850103,
+        "max_bend_step_deg": 0.39919304847724135,
+        "max_position_px": 0.7518994987483191
+      }
+    }
+  }
+}

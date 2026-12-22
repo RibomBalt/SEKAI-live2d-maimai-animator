@@ -1,0 +1,47 @@
+{
+  "song": "7-wonders-d5-v2",
+  "layer": "model",
+  "frames": 120,
+  "decoded": true,
+  "summary": {
+    "webm": {
+      "alpha_mae": 0.044081886574074074,
+      "partial_alpha_mae": 3.7439402569457627,
+      "maximum_alpha_error": 76,
+      "visible_rgb_mae_over_black_and_white": 2.5848206092041117
+    },
+    "mp4-pair": {
+      "alpha_mae": 0.029651523919753085,
+      "partial_alpha_mae": 2.90385102208721,
+      "maximum_alpha_error": 62,
+      "visible_rgb_mae_over_black_and_white": 2.4465201143772517
+    }
+  },
+  "examples": [
+    {
+      "frame": 0,
+      "webm": 0.012106963734567901,
+      "mp4-pair": 0.021958429783950618
+    },
+    {
+      "frame": 36,
+      "webm": 0.04541811342592592,
+      "mp4-pair": 0.028760609567901236
+    },
+    {
+      "frame": 60,
+      "webm": 0.03599922839506173,
+      "mp4-pair": 0.03109712577160494
+    },
+    {
+      "frame": 96,
+      "webm": 0.0411694637345679,
+      "mp4-pair": 0.025743634259259258
+    },
+    {
+      "frame": 119,
+      "webm": 0.08571566358024692,
+      "mp4-pair": 0.04069782021604938
+    }
+  ]
+}
