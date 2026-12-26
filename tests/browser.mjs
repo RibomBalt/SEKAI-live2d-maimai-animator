@@ -244,6 +244,130 @@ try {
     assert.ok(blue[2] > Math.max(blue[0], blue[1]) + 35);
     assert.ok(green[1] > Math.max(green[0], green[2]) + 35);
   }
+  // A WiFi is one 10-band fan that clears from the inside out, and a
+  // TOUCH stays above a HOLD even when they occupy the same point.
+  const fansAndTouches = await page.evaluate(async () => {
+    const { board } = await import("/chart.js");
+    const cfg = await (await fetch("/data/7-wonders-d5-v2/chart.json")).json();
+    const canvas = document.createElement("canvas");
+    canvas.width = 1920;
+    canvas.height = 1080;
+    const ctx = canvas.getContext("2d");
+    const key = (n) => {
+      const a = ((n - 0.5) * Math.PI) / 4;
+      return [Math.sin(a), -Math.cos(a)];
+    };
+    const data = (notes) => ({
+      ...cfg,
+      config: {
+        ...cfg.config,
+        center: [960, 540],
+        radius: 340,
+        preview: { note_size: 1.5, note_speed: 2.4 },
+      },
+      notes,
+    });
+    const starts = [key(1), key(4), key(5), key(6)];
+    const fanNotes = starts.slice(1).map((end, i) => ({
+      kind: "wifi",
+      token: "1w5[8:1]",
+      flags: "",
+      head: 0.5,
+      lane: i - 1,
+      path: [
+        [1, ...starts[0]],
+        [2, ...end],
+      ],
+    }));
+    const fan = await board(canvas, data(structuredClone(fanNotes)));
+    const blue = (x, y) => {
+      const pixels = ctx.getImageData(
+        Math.round(x) - 3,
+        Math.round(y) - 3,
+        7,
+        7,
+      ).data;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (
+          pixels[i + 2] > 150 &&
+          pixels[i + 2] > pixels[i] + 40 &&
+          pixels[i + 3] > 100
+        )
+          return true;
+      return false;
+    };
+    const stops = Array.from(
+      { length: 10 },
+      (_, i) => 0.13 + (i * (1 - 0.13)) / 9,
+    );
+    const probe = (u) => {
+      const A = starts[0].map((v, j) => v + u * (starts[1][j] - v));
+      const B = starts[0].map((v, j) => v + u * (starts[2][j] - v));
+      return [((A[0] + B[0]) / 2) * 340 + 960, ((A[1] + B[1]) / 2) * 340 + 540];
+    };
+    const visible = () => stops.map((u) => blue(...probe(u)));
+    fan(1, [], true, false, true);
+    const full = visible();
+    fan(1.5, [], true, false, true);
+    const half = visible();
+    fan(2, [], true, false, true);
+    const done = visible();
+
+    const spot = key(5).map((v) => v * 0.5);
+    const hold = {
+      kind: "hold",
+      token: "5h",
+      flags: "",
+      head: 1,
+      path: [
+        [1, ...spot],
+        [2, ...spot],
+      ],
+    };
+    const touch = {
+      kind: "touch",
+      token: "A5",
+      flags: "",
+      head: 1,
+      path: [[1, ...spot]],
+    };
+    const point = [
+      Math.round(spot[0] * 340 + 960),
+      Math.round(spot[1] * 340 + 540),
+    ];
+    const sample = async (notes) => {
+      const draw = await board(canvas, data(structuredClone(notes)));
+      draw(1.05, [], true, false, true);
+      return [
+        [0, 0],
+        [0, -28],
+        [-28, 0],
+      ].map(([dx, dy]) =>
+        Array.from(ctx.getImageData(point[0] + dx, point[1] + dy, 1, 1).data),
+      );
+    };
+    return {
+      full,
+      half,
+      done,
+      hold: await sample([hold]),
+      touch: await sample([touch]),
+      both: await sample([hold, touch]),
+      reverse: await sample([touch, hold]),
+    };
+  });
+  assert.ok(fansAndTouches.full.every(Boolean));
+  assert.deepEqual(fansAndTouches.half.slice(0, 4), [
+    false,
+    false,
+    false,
+    false,
+  ]);
+  assert.ok(fansAndTouches.half.slice(4).every(Boolean));
+  assert.ok(fansAndTouches.done.every((v) => !v));
+  assert.deepEqual(fansAndTouches.both, fansAndTouches.reverse);
+  const touchWing = fansAndTouches.both[1];
+  assert.ok(touchWing[2] > touchWing[0] + 30, touchWing.join(","));
   const inspections = async (label) =>
     page
       .locator('#inspect optgroup[label^="' + label + '"] option')

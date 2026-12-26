@@ -134,6 +134,55 @@ export async function board(canvas, data, cover) {
       n.image = icon(n.kind === "touch-hold" ? n.kind : n.kind + suffix);
     }
   }
+  // A WiFi is three lanes that share one launch and separate only for the
+  // final fan. Draw it as a single chevron fan instead of three tracks and
+  // three moving heads. Unusual lane sets keep the original per-lane view.
+  const fanById = new Map();
+  for (const n of notes) {
+    if (n.kind !== "wifi") continue;
+    const id = n.head + "/" + n.start + "/" + n.token;
+    if (!fanById.has(id)) fanById.set(id, []);
+    fanById.get(id).push(n);
+  }
+  const fans = [];
+  for (const lanes of fanById.values()) {
+    if (lanes.length !== 3) continue;
+    lanes.sort((a, b) => a.lane - b.lane);
+    if (lanes.some((n, i) => n.lane !== i - 1)) continue;
+    const [left, mid, right] = lanes;
+    if (
+      !mid.path.length ||
+      left.path.length !== mid.path.length ||
+      right.path.length !== mid.path.length
+    )
+      continue;
+    let shared = 0;
+    while (shared < mid.path.length) {
+      const [, x, y] = mid.path[shared],
+        l = left.path[shared],
+        r = right.path[shared];
+      if (!l || !r) break;
+      if (
+        Math.abs(l[1] - x) > 1e-6 ||
+        Math.abs(l[2] - y) > 1e-6 ||
+        Math.abs(r[1] - x) > 1e-6 ||
+        Math.abs(r[2] - y) > 1e-6
+      )
+        break;
+      shared++;
+    }
+    if (!shared || shared >= mid.path.length) continue;
+    const fan = {
+      mid,
+      shared,
+      ends: [left.path.at(-1), mid.path.at(-1), right.path.at(-1)],
+      apex: [mid.path[shared - 1][1], mid.path[shared - 1][2]],
+      color: mid.color,
+      image: mid.image,
+    };
+    for (const n of lanes) n.fan = fan;
+    fans.push(fan);
+  }
   for (const key of ["tap", "hold", "slide-head", "touch"]) icon(key);
   await Promise.all(Object.values(icons).map((img) => img.decode()));
   const glows = new Map();
@@ -297,6 +346,104 @@ export async function board(canvas, data, cover) {
       line(x * 42, y * 42, x * r, y * r, 1.5, "#ffffff38");
     }
     circle(0, 0, 7, "#ffffff80", 2);
+  }
+  // Ten chevron bands per fan. Each band has a segment parallel to the
+  // left half chord and one parallel to the right half chord of the fan.
+  const fanStops = Array.from(
+    { length: 10 },
+    (_, i) => 0.13 + (i * (1 - 0.13)) / 9,
+  );
+  function fanProgress(fan, route, pending) {
+    const apex = route[Math.min(fan.shared - 1, route.length - 1)];
+    const end = route.at(-1);
+    const span = end[0] - apex[0];
+    if (span <= 1e-9) return 1;
+    return Math.max(0, Math.min(1, (pending - apex[0]) / span));
+  }
+  function drawFan(fan, t, overlay) {
+    const { mid, shared, apex, ends } = fan;
+    const route = overlay ? mid.sweep : mid.path;
+    const pending = overlay ? visibleFrom(mid, t) : railTime(mid, t);
+    const { growth } = approach(mid.head - t, speed);
+    const alpha =
+      Math.min(
+        0.93,
+        (mid.end - t + 0.135) * 7.4,
+        Math.max(0, (growth - 0.62) / 0.38),
+      ) * 0.85;
+    if (alpha <= 0) return;
+    c.save();
+    c.globalAlpha = alpha;
+    // A chained fan shares the stem before its final w segment.
+    if (shared > 1) {
+      const stop = route[Math.min(shared - 1, route.length - 1)][0];
+      const marker = Math.min(pending, stop);
+      if (marker < stop) {
+        const [sx, sy] = at(route, marker);
+        c.beginPath();
+        c.moveTo(sx * r, sy * r);
+        for (let i = 0; i < shared; i++)
+          if (route[i][0] > marker) c.lineTo(route[i][1] * r, route[i][2] * r);
+        c.lineWidth = 15;
+        c.strokeStyle = "#14233490";
+        c.stroke();
+        c.lineWidth = 4;
+        c.strokeStyle = fan.color;
+        c.stroke();
+      }
+    }
+    const progress = fanProgress(fan, route, pending);
+    c.lineCap = "butt";
+    c.lineJoin = "round";
+    c.beginPath();
+    for (const u of fanStops) {
+      if (u <= progress) continue;
+      const points = ends.map((end) => [
+        (apex[0] + u * (end[1] - apex[0])) * r,
+        (apex[1] + u * (end[2] - apex[1])) * r,
+      ]);
+      c.moveTo(points[0][0], points[0][1]);
+      c.lineTo(points[1][0], points[1][1]);
+      c.lineTo(points[2][0], points[2][1]);
+    }
+    c.lineWidth = 25;
+    c.strokeStyle = "#08111f";
+    c.stroke();
+    c.lineWidth = 15;
+    c.strokeStyle = fan.color;
+    c.stroke();
+    c.globalAlpha = alpha * 0.8;
+    c.lineWidth = 2.5;
+    c.strokeStyle = "#d6f7ff";
+    c.stroke();
+    c.globalAlpha = alpha;
+    if (t >= mid.head) {
+      const marker = railTime(mid, t);
+      const [sx, sy] = at(mid.path, marker);
+      c.translate(sx * r, sy * r);
+      c.rotate(mid.head * 4 + (marker - mid.start) * 6);
+      const half = 26 * scale;
+      c.drawImage(fan.image, -half, -half, 2 * half, 2 * half);
+    }
+    c.restore();
+    if (t >= mid.end && t < mid.end + 0.13) {
+      const f = (t - mid.end) / 0.13;
+      c.globalAlpha = 1 - f;
+      for (const end of ends) {
+        const x = end[1] * r,
+          y = end[2] * r;
+        circle(x, y, scale * 25 + 32 * f, fan.color, 5);
+        if (mid.flags.includes("f"))
+          for (let i = 0; i < 12; i++)
+            circle(
+              x + 74 * f * Math.cos((i * tau) / 12),
+              y + 74 * f * Math.sin((i * tau) / 12),
+              4,
+              gold,
+            );
+      }
+      c.globalAlpha = 1;
+    }
   }
   function drawNote(n, t, overlay) {
     // At impact the tracing star takes over at the same point. Avoid
@@ -495,8 +642,16 @@ export async function board(canvas, data, cover) {
     } else c.translate(cx, cy);
     ring();
     const active = notes.filter((n) => n.head - lead < t && n.end + 0.13 > t);
-    for (const n of active) if (n.slide) drawNote(n, t, visible);
-    for (const n of active.reverse()) if (!n.slide) drawNote(n, t, visible);
+    for (const n of active) if (n.slide && !n.fan) drawNote(n, t, visible);
+    for (const fan of fans)
+      if (fan.mid.head - lead < t && fan.mid.end + 0.13 > t)
+        drawFan(fan, t, visible);
+    const settled = active.filter((n) => !n.slide);
+    // Holds stay below touches when their bars overlap.
+    for (const n of [...settled].reverse())
+      if (!n.touch) drawNote(n, t, visible);
+    for (const n of [...settled].reverse())
+      if (n.touch) drawNote(n, t, visible);
     if (visible) for (const n of active) if (n.strike) press(n, palms, t);
     c.restore();
     if (visible && !clean && joints)
