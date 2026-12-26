@@ -401,6 +401,12 @@ def arrange(
     traces=None,
 ):
     """Schedule hands and expose the selected stroke intervals to the preview."""
+    if traces is None and slide_mode == "adaptive":
+        from .rail_contacts import covering
+
+        # Direct callers use the default hand geometry. The generator
+        # explicitly supplies {} for rigs without contact calibration.
+        traces = {id(q.source): q for q in covering(notes, radius)}
     jobs = [n for n in notes if n.kind != "wifi" or n.lane]
     jobs.sort(key=lambda n: beat(n.start))
     trills = list(trill_bridges(jobs))
@@ -415,7 +421,14 @@ def arrange(
                 bridges[ta] = bridges[tb] = a
     pads = jack_strikes(jobs)
     variants = windows(jobs, slide_mode)
-    jobs = touch_jobs(jobs, radius)
+    # A sensor hit along a rail is not another state transition. Keep
+    # it in the chart, and lock the carrying stroke to its sensor clock.
+    carried = set()
+    for trace in (traces or {}).values():
+        if trace.sensors:
+            carried.update(id(n) for n in trace.sensors)
+            variants.pop(beat(trace.source.start), None)
+    jobs = touch_jobs([n for n in jobs if id(n) not in carried], radius)
     pieces = {}
     from .strokes import delayed
 

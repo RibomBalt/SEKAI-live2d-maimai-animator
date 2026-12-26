@@ -1,0 +1,102 @@
+"""A slide and its intermediate TOUCHes are one gesture, scored separately."""
+
+from itertools import pairwise
+
+import pytest
+
+from live2d_maimai.backend.chart import parse
+from live2d_maimai.backend.hands import timeline
+from live2d_maimai.backend.plan import arrange, schedule
+from live2d_maimai.backend.strokes import designs, scheduled_paths
+from live2d_maimai.backend.verify import measure_touch, surface_requests
+
+CFG = {
+    "radius": 340,
+    "center": [960, 598],
+    "slide_mode": "adaptive",
+    "cabinet": {"palm_slides": True},
+}
+
+
+def chart(pattern, bpm=238):
+    return parse(f"&first=1\n&inote_5=({bpm}){{32}}{pattern},E")[1]
+
+
+@pytest.mark.parametrize(
+    "body", ["1xw5[8:1],,,,,,,,1b,B1,C1f,B5", "8xw4[8:1],,,,,,,,8b,B8,C1f,B4"]
+)
+def test_wifi_carries_touches_while_opening(body):
+    notes = chart(body)
+    before = [n.export() for n in notes]
+    traces = designs(notes, CFG)
+    assert len(traces) == 2
+    assert sum(q.broad for arm in schedule(notes, 4) for q in arm) == 2
+    carried = next(q for q in traces.values() if q.sensors)
+    assert list(carried.sensors) == notes[-3:]
+    arms, delays = arrange(notes, 4, traces=traces)
+    assert not delays and not scheduled_paths(notes, delays, CFG)
+    assert all(len([q for q in arm if q.broad]) == 1 for arm in arms)
+    tracks = timeline(arms, 4)
+    t = carried.source.start
+    assert (
+        sum(
+            abs(a - t) < 1e-6 and mode == "tap"
+            for seq in tracks.values()
+            for a, _, mode, *_ in seq
+        )
+        == 1
+    )
+    for n in carried.sensors:
+        assert all(
+            any(a < n.start < b and mode == "touch" for a, b, mode, *_ in seq)
+            for seq in tracks.values()
+        )
+    assert len([q for arm in arms for q in arm if q.stamp]) == 2
+    assert before == [n.export() for n in notes]
+    checks = surface_requests(notes, CFG)
+    for n in notes[-3:]:
+        assert any(row["time"] == n.start and row.get("targets") for row in checks)
+    assert any(len(row.get("rails", [])) == 2 for row in checks)
+
+
+def test_retime_one_of_two_busy_hands_without_teleport_or_shortcut():
+    notes = chart("1-5[8:1]/8-4[8:1],,,,,,,,1/8,C1f", 182)
+    raw = [n.export() for n in notes]
+    traces = designs(notes, CFG)
+    [trace] = traces.values()
+    sensor = notes[-1]
+    assert trace.sensors == (sensor,)
+    original = trace.source
+    [passage] = trace.passes
+    assert abs(original.at(sensor.start)) == pytest.approx(0.5)
+    assert abs(passage.at(sensor.start)) < 1e-8
+    assert passage.path[0] == original.path[0]
+    assert passage.path[-1] == original.path[-1]
+    assert all(b > a for (a, _), (b, _) in pairwise(passage.path))
+    assert sum(
+        abs(x - y) for (_, x), (_, y) in pairwise(passage.path)
+    ) == pytest.approx(2)
+    _, delays = arrange(notes, 4, traces=traces)
+    assert not delays
+    assert scheduled_paths(notes, delays, CFG) == {
+        str(notes.index(original)): passage.export()["path"]
+    }
+    assert raw == [n.export() for n in notes]
+    assert not designs(notes, dict(CFG, slide_mode="follow"))
+
+
+def test_touch_gap_is_measured_on_carrier_even_if_other_hand_is_closer():
+    notes = chart("1-5[8:1],,,,,,,,,,C1")
+    trace = next(iter(designs(notes, CFG).values()))
+    styled = {id(trace.source): (1, trace, 1, 0.0, 0.0)}
+    n = notes[-1]
+    layer = {"touches": [[notes.index(n), n.start, 0, 25]]}
+    groups, fixed = measure_touch(notes, CFG, {}, lambda *args: 0, layer, styled)
+    carrier, wide, hit = fixed[id(n)]
+    assert carrier == 1 and wide and groups[0]["on_slide"] == 1
+    assert hit["gap_px"] > 24
+
+
+def test_a_touch_off_the_rail_or_during_wait_keeps_its_own_job():
+    assert not designs(chart("1-5[8:1],C1,,,,,,,,,A3"), CFG)
+    assert not designs(chart("1-5[8:1],,,,,,,,,,C1h[8:1]"), CFG)

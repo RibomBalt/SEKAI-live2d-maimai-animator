@@ -18,6 +18,7 @@ class Trace:
     paired: bool = False
     folds: tuple[float, ...] = ()
     partner: Note | None = None
+    sensors: tuple[Note, ...] = ()
 
     def combined(self, *, guide=False):
         parts = self.guides if guide else self.passes
@@ -372,6 +373,10 @@ def designs(notes, config):
         for trace in traces:
             if trace.rest or trace.paired:
                 result[id(trace.source)] = trace
+    from .rail_contacts import covering
+
+    for trace in covering(notes, config["radius"]):
+        result[id(trace.source)] = trace
     return result
 
 
@@ -382,7 +387,11 @@ def scheduled_paths(notes, timing, cfg):
     return clearing_paths(notes, timing) | {
         str(i): selected[id(n)].combined().export()["path"]
         for i, n in enumerate(notes)
-        if id(n) in selected and selected[id(n)].rest
+        if id(n) in selected
+        and (
+            selected[id(n)].rest
+            or (selected[id(n)].sensors and selected[id(n)].passes[0] is not n)
+        )
     }
 
 
@@ -392,10 +401,11 @@ def alternatives(notes, config, windows):
     for trace in designs(notes, config).values():
         grouped.setdefault(beat(trace.source.start), []).append(trace)
     for t, group in grouped.items():
+        allowed = () if any(q.sensors for q in group) else windows.get(t, ())
         yield (
             t,
             {
                 offset: delayed(group, offset, config["radius"])
-                for offset in (0, *windows.get(t, ()))
+                for offset in (0, *allowed)
             },
         )

@@ -27,7 +27,7 @@ from .phrasing import (
     turns,
     windows,
 )
-from .strokes import alternatives, scheduled_paths
+from .strokes import alternatives, designs, scheduled_paths
 from .sweeps import wheel_runs
 from .touch import palm_offset, touch_strokes
 
@@ -459,7 +459,9 @@ def surface_requests(notes, config, timing=()):
     """Ask for independent WebGL silhouettes at the authored sensor times."""
     requests = {}
     radius = config.get("radius", 340)
-    targets = {id(n) for s in touch_strokes(notes, radius) for n in s.sensors}
+    targets = {id(n) for q in designs(notes, config).values() for n in q.sensors}
+    others = [n for n in notes if id(n) not in targets]
+    targets.update(id(n) for s in touch_strokes(others, radius) for n in s.sensors)
     for i, n in enumerate(notes):
         if id(n) not in targets:
             continue
@@ -498,24 +500,17 @@ def surface_requests(notes, config, timing=()):
     return [requests[t] for t in sorted(requests)]
 
 
-def measure_touch(notes, config, samples, distance, surfaces):
+def measure_touch(notes, config, samples, distance, surfaces, styled):
     """Lock one actual hand to a whole arc. Never switch at a crossing."""
     index = {id(n): i for i, n in enumerate(notes)}
     masks = {(i, t): (a, b) for i, t, a, b in (surfaces or {}).get("touches", [])}
     groups, fixed = [], {}
     radius = config["radius"]
     offset = (config.get("cabinet") or {}).get("touch_offset_px", (0, 0))
-    for stroke in touch_strokes(notes, radius):
-        g = stroke.guide
-        times = checkpoints(g)
-        wide = any(n.token.startswith("B") for n in stroke.sensors)
-        peak, hand = min(
-            (max(distance(t, g.at(t) + shift, h) for t in times), h)
-            for h in (0, 1)
-            for shift in [palm_offset(h, offset, radius) if wide else 0j]
-        )
+
+    def measure(g, sensors, hand, peak, wide, rail=None):
         rows = []
-        for n in stroke.sensors:
+        for n in sensors:
             i = index[id(n)]
             t = n.start
             frames = [
@@ -530,6 +525,8 @@ def measure_touch(notes, config, samples, distance, surfaces):
                     (masks.get((i, k), (25, 25))[hand] for k in frames), default=25
                 ),
             }
+            if rail is not None:
+                row["on_slide"] = rail
             rows.append(row)
             fixed[id(n)] = hand, wide, row
         groups.append(
@@ -540,8 +537,26 @@ def measure_touch(notes, config, samples, distance, surfaces):
                 "wide": wide,
                 "guide_peak_px": peak,
                 "hits": rows,
+                **({"on_slide": rail} if rail is not None else {}),
             }
         )
+
+    # Identify the carrier on the replayed guide first. A free hand or a
+    # conveniently close but lifted glove cannot rescue an on-rail TOUCH.
+    for idx, trace, hand, peak, _ in styled.values():
+        if trace.sensors:
+            measure(trace.combined(guide=True), trace.sensors, hand, peak, True, idx)
+    remaining = [n for n in notes if id(n) not in fixed]
+    for stroke in touch_strokes(remaining, radius):
+        g = stroke.guide
+        times = checkpoints(g)
+        wide = any(n.token.startswith("B") for n in stroke.sensors)
+        peak, hand = min(
+            (max(distance(t, g.at(t) + shift, h) for t in times), h)
+            for h in (0, 1)
+            for shift in [palm_offset(h, offset, radius) if wide else 0j]
+        )
+        measure(g, stroke.sensors, hand, peak, wide)
     return groups, fixed
 
 
@@ -608,7 +623,7 @@ def assess(notes, config, times, samples, surfaces=None):
     broad = []
 
     touch_groups, fixed_touches = measure_touch(
-        notes, config, samples, distance, surfaces
+        notes, config, samples, distance, surfaces, styled
     )
     retimed = []
     follow_misses = []
@@ -755,6 +770,8 @@ def assess(notes, config, times, samples, surfaces=None):
         if touch and wide:
             record["palm_center_px"] = hit["center_px"]
             record["palm_gap_px"] = hit["gap_px"]
+            if "on_slide" in hit:
+                record["on_slide"] = hit["on_slide"]
         if n.kind in RAILS:
             record.update(
                 head=n.head,
@@ -1021,7 +1038,12 @@ def touch_slides(notes, records, samples, radius, poses=None):
 def sample_times(notes, chart, motion):
     """Return the exact clock for comparing independent motion replays."""
     times = set(ticks(0, chart["duration"], 60))
-    for stroke in touch_strokes(notes, chart["config"].get("radius", 340)):
+    carried = {
+        id(n) for q in designs(notes, chart["config"]).values() for n in q.sensors
+    }
+    for stroke in touch_strokes(
+        [n for n in notes if id(n) not in carried], chart["config"].get("radius", 340)
+    ):
         times.update(checkpoints(stroke.guide))
     variants = windows(notes, chart["config"].get("slide_mode", "follow"))
     for _, choices in alternatives(notes, chart["config"], variants):
