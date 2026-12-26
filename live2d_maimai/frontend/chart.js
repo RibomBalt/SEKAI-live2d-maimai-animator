@@ -138,8 +138,9 @@ export async function board(canvas, data, cover) {
   await Promise.all(Object.values(icons).map((img) => img.decode()));
   const glows = new Map();
   for (const n of notes) {
-    if (n.ex && !glows.has(n.image))
-      glows.set(n.image, protectedSprite(n.image));
+    if (!n.ex) continue;
+    if (!glows.has(n.image)) glows.set(n.image, protectedSprite(n.image));
+    n.glow = glows.get(n.image);
   }
   function circle(x, y, r, color, line = 0) {
     c.beginPath();
@@ -403,13 +404,7 @@ export async function board(canvas, data, cover) {
       if (n.kind === "star") c.rotate(t * 4);
       if (n.kind === "hold") c.rotate(Math.atan2(y, x) + Math.PI / 2);
       const edge = n.ex ? size * (1 + 2 * padding) : size;
-      c.drawImage(
-        n.ex ? glows.get(n.image) : n.image,
-        -edge / 2,
-        -edge / 2,
-        edge,
-        edge,
-      );
+      c.drawImage(n.ex ? n.glow : n.image, -edge / 2, -edge / 2, edge, edge);
     }
     c.restore();
     if (t >= n.end && t < n.end + 0.13) {

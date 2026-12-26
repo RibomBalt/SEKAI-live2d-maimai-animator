@@ -17,6 +17,9 @@ async function check({ song, brushes }) {
   const draw = await board(canvas, data);
   const rails = data.notes.filter((n) => n.slide);
   const heads = data.notes.filter((n) => n.kind === "star");
+  const padded = new Map(
+    data.notes.filter((n) => n.ex).map((n) => [n.glow, n.image]),
+  );
 
   let star, first, pending, sprites, drawn, spriteName, trackColor;
   const image = c.drawImage.bind(c);
@@ -24,17 +27,21 @@ async function check({ song, brushes }) {
     // Only the approaching tap and this particular guide are on the
     // isolated board. Count all tap variants including BREAK and EX.
     sprites++;
-    spriteName = icon.src.split("/").at(-1);
+    const source = padded.get(icon) ?? icon;
+    spriteName = source.src.split("/").at(-1);
     if (drawn) {
       const [x, y, w, h] = rect;
       const transform = c.getTransform();
       const p = transform.transformPoint({ x: x + w / 2, y: y + h / 2 });
-      drawn.push([p.x, p.y, w * Math.hypot(transform.a, transform.b)]);
+      // The cached EX sprite has 30% transparent padding on each side.
+      // Measure the base icon at the same scale as an ordinary tap.
+      const width = padded.has(icon) ? w / 1.6 : w;
+      drawn.push([p.x, p.y, width * Math.hypot(transform.a, transform.b)]);
     }
     const diameter =
       (52 * radius * (data.config.preview?.note_size ?? 1.5)) / 340;
     if (
-      /\/slide-head(?:-break|-each)?(?:-ex)?\.svg$/.test(icon.src) &&
+      /\/slide-head(?:-break|-each)?(?:-ex)?\.svg$/.test(source.src) &&
       !drawn &&
       Math.abs(rect[2] - diameter) < 1e-6
     ) {
