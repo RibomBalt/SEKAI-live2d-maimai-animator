@@ -1,9 +1,10 @@
-"""Piecewise bilinear inverse of the measured Cubism palm surface."""
+"""Numerical inverse of the measured Cubism palm surface."""
 
 import hashlib
 import json
 import subprocess
 from collections import defaultdict
+from math import ceil, floor
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[1] / "frontend"
@@ -38,6 +39,13 @@ def clamp(x, limit):
     return min(max(0, x), limit)
 
 
+def cubic(t, a, b, c, d):
+    """Interpolate four consecutive samples, starting at index zero."""
+    return a + t * (
+        b - a + (t - 1) / 2 * (c - 2 * b + a + (t - 2) / 3 * (d - 3 * c + 3 * b - a))
+    )
+
+
 class Arm:
     def __init__(self, rig, side, config):
         grid = rig["grid"]
@@ -51,6 +59,8 @@ class Arm:
             for row in grid
         ]
         self.axes = rig["arms"][side]["axes"]
+        axis = self.axes[0]
+        self.zero = -axis["low"] * (len(grid) - 1) / (axis["high"] - axis["low"])
         self.spans = [
             rig["ranges"][a["id"]][2] - rig["ranges"][a["id"]][0] for a in self.axes
         ]
@@ -71,34 +81,69 @@ class Arm:
                 for dy in (-1, 0, 1):
                     self.cells[z.real // 24 + dx, z.imag // 24 + dy].append(node)
 
+    def surface(self, i, j):
+        """Evaluate the calibrated palm position in pixels.
+
+        The main rotation can have two different slopes at neutral. Select
+        four probes from the same side of the joint, including zero if it
+        lies on the grid. This avoids smoothing across the change of slope.
+        """
+        a = min(max(0, int(i) - 1), len(self.grid) - 4)
+        if i >= self.zero and ceil(self.zero) <= len(self.grid) - 4:
+            a = max(a, ceil(self.zero))
+        elif i < self.zero and floor(self.zero) >= 3:
+            a = min(a, floor(self.zero) - 3)
+        b = min(max(0, int(j) - 1), len(self.grid[0]) - 4)
+        rows = [cubic(j - b, *row[b : b + 4]) for row in self.grid[a : a + 4]]
+        return cubic(i - a, *rows)
+
     def forward(self, i, j):
         a, b = min(int(i), len(self.grid) - 2), min(int(j), len(self.grid[0]) - 2)
         u, v = i - a, j - b
         top, bottom = self.grid[a : a + 2]
         s = top[b] * (1 - v) + top[b + 1] * v
         t = bottom[b] * (1 - v) + bottom[b + 1] * v
+        # Local secants give a stable Jacobian for the Newton step.
+        # Tiny custom calibration grids still use bilinear interpolation.
+        position = (
+            self.surface(i, j)
+            if len(self.grid) >= 4 and len(top) >= 4
+            else s * (1 - u) + t * u
+        )
         return (
-            s * (1 - u) + t * u,
+            position,
             t - s,
             (top[b + 1] - top[b]) * (1 - u) + (bottom[b + 1] - bottom[b]) * u,
         )
 
-    def body_transform(self, lean, dy):
-        if not self.posture or (lean == 0 and dy == 0):
+    def body_transform(self, lean, dy, yaw=0):
+        if not self.posture or (lean == 0 and dy == 0 and yaw == 0):
             return 1, 0, 0, 0, 1, 0
         i = min(13, int(lean + 7))
         f = lean + 7 - i
-        lo, hi = self.posture["angles"][i : i + 2]
-        a, b, c, d, e, g = (x + (y - x) * f for x, y in zip(lo, hi))
+
+        def lean_at(row):
+            lo, hi = row[i : i + 2]
+            return [x + (y - x) * f for x, y in zip(lo, hi)]
+
+        if yaw and (turns := self.posture.get("turns")):
+            j = min(9, int(yaw / 2 + 5))
+            weight = yaw / 2 + 5 - j
+            a, b, c, d, e, g = (
+                x + (y - x) * weight
+                for x, y in zip(lean_at(turns[j]), lean_at(turns[j + 1]))
+            )
+        else:
+            a, b, c, d, e, g = lean_at(self.posture["angles"])
         x, y = self.posture["vertical"]
         return a, b, c + x * dy, d, e, g + y * dy
 
-    def compensate(self, point, lean, dy):
+    def compensate(self, point, lean, dy, yaw=0):
         """Invert torso sway and vertical motion before solving the two joints."""
-        if not self.posture or (lean == 0 and dy == 0):
+        if not self.posture or (lean == 0 and dy == 0 and yaw == 0):
             return point
         z = ((point * self.radius - self.origin) / self.scale).conjugate()
-        a, b, c, d, e, g = self.body_transform(lean, dy)
+        a, b, c, d, e, g = self.body_transform(lean, dy, yaw)
         u, v = z.real - c, z.imag - g
         local = complex(e * u - b * v, a * v - d * u) / (a * e - b * d)
         return (self.scale * local.conjugate() + self.origin) / self.radius
@@ -122,7 +167,7 @@ class Arm:
             diff = z - p
             best = min(best, (abs(diff), i, j))
             det = (x.conjugate() * y).imag
-            if abs(det) < 1e-5 or abs(diff) < 0.005:
+            if abs(det) < 1e-5 or abs(diff) < 0.0001:
                 break
             i = clamp(i + (diff.conjugate() * y).imag / det, len(self.grid) - 1)
             j = clamp(j + (x.conjugate() * diff).imag / det, len(self.grid[0]) - 1)

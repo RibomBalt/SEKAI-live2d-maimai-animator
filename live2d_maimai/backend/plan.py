@@ -1,13 +1,13 @@
 """Two-hand scheduling. All coordinates here are relative to the judgment ring."""
 
-from cmath import phase
-from dataclasses import dataclass
+from cmath import phase, rect
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import combinations, groupby, pairwise, permutations
 from math import ceil, floor, pi, sin
 
 from .chart import Note
-from .geometry import RADII
+from .geometry import RADII, STEP
 from .phrasing import (
     RAILS,
     alternation,
@@ -15,8 +15,11 @@ from .phrasing import (
     jack_strikes,
     shift,
     stay_on_side,
+    trill_bridges,
     windows,
 )
+from .sweeps import accented_runs, continuity, rim_links
+from .touch import palm_offset, touch_jobs
 
 FRAME = 1 / 60
 SWEEP = FRAME - 0.0001
@@ -46,6 +49,12 @@ class Task:
     note: Note | None = None
     stamp: float | None = None
     pad: str | None = None
+    broad: bool = False
+    action: str = "tap"
+    wheel: bool = False
+    accent: bool = False
+    unison: bool = False
+    ownership: tuple = ()
 
     @classmethod
     def from_note(cls, n):
@@ -83,8 +92,18 @@ def travel(before, after, side):
         0, -after.first.imag - before.last.imag
     )
     effort = angular / max(dt, 0.001)
+    # A short launch delay must not make a cross-screen dash from a
+    # touch pad cheaper than keeping the other palm on the star head.
+    # A nearby radial push onto the rim is still a single easy stroke.
+    rushed = (
+        before.action == "touch"
+        and after.note is not None
+        and after.note.kind in RAILS
+        and d > 1.0
+    )
     return (
         d * d
+        + (0.20 * max(0, speed - 15) ** 2 if rushed else 0)
         + 0.006 * speed**2
         + 0.004 * effort**2
         + 8 * cross**2
@@ -105,8 +124,13 @@ def separate(items):
         ):
             taps.append(q)
     for q in sustained:
-        if any(z.start == z.end and abs(q.first - z.first) < 1e-6 for z in items):
+        onsets = [
+            z for z in items if z.start == z.end and abs(q.first - z.first) < 1e-6
+        ]
+        if onsets:
             q.stamp = q.start
+            if all(z.note and z.note.kind.startswith("touch") for z in onsets):
+                q.action = "touch"
     return taps, sustained
 
 
@@ -160,15 +184,69 @@ def sweep_times(lo, hi, count, anchored):
     return ideal
 
 
-def routes(items, t, states, duration, links, strike_pad=None, launches=()):
+def crossing_cost(right, left):
+    """Price crossed arms over the shared stroke, independently of the heads.
+
+    R stands on screen left. Sample both rails on the same clock. Crossing
+    near the bottom restricts the elbows most. A brief reach above the
+    other hand can still be preferable to crossing for a whole phrase.
+    """
+    if any(n is None or n.kind not in RAILS for n in (right, left)):
+        return 0
+    a, b = max(right.start, left.start), min(right.end, left.end)
+    if b <= a:
+        return 0
+    if b - a < 0.001 and abs(right.at(a) - left.at(a)) < 0.04:
+        # Two arms sharing the same end sensor should yield to a relay.
+        return 140
+    steps = max(8, ceil((b - a) * 60))
+    cost = 0
+    for k in range(steps):
+        t = a + (b - a) * (k + 0.5) / steps
+        r, l = right.at(t), left.at(t)
+        cross = max(0, r.real - l.real)
+        cost += cross**2 * (1 + max(0, r.imag + l.imag))
+    return 75 * min(1, (b - a) / 0.16) * cost / steps
+
+
+def routes(
+    items,
+    t,
+    states,
+    duration,
+    links,
+    strike_pad=None,
+    launches=(),
+    offsets=(0j, 0j),
+    turning=False,
+    wheel=None,
+):
     taps, sustained = separate(items)
+
+    costs = {}
+
+    def shared(r, l):
+        key = id(r), id(l)
+        if key not in costs:
+            costs[key] = crossing_cost(r, l)
+        return costs[key]
 
     @lru_cache(None)
     def route(hand, order, anchor, prev):
         prior = states_by_last[prev]
         if not order and anchor is None:
             return 0, ()
-        points = [strike_pad.position if strike_pad else taps[i].first for i in order]
+        points = [
+            strike_pad.position
+            if strike_pad
+            else taps[i].first
+            + (
+                offsets[hand]
+                if taps[i].note and taps[i].note.kind == "touch_pad"
+                else 0j
+            )
+            for i in order
+        ]
         result = []
         if points:
             lo = max(0, t - SWEEP, prior.end + 0.0005)
@@ -205,15 +283,36 @@ def routes(items, t, states, duration, links, strike_pad=None, launches=()):
                             times[1] = min(times[1], middle)
                     elif abs(t * 60 - round(t * 60)) < 1e-5:
                         times = [lo, hi]
-            for when, z in zip(times, points):
+            for when, z, idx in zip(times, points, order):
                 job = Task.tap(when, z, t)
+                if taps[idx].note and taps[idx].note.kind.startswith("touch"):
+                    job.action = "touch"
                 if strike_pad:
                     job.pad = strike_pad.pad
                 result.append(job)
         if anchor is not None:
-            result.append(sustained[anchor])
+            hold = sustained[anchor]
+            if hold.note.kind == "wide_arc":
+                note = replace(
+                    hold.note, path=[(u, p + offsets[hand]) for u, p in hold.note.path]
+                )
+                hold = replace(
+                    hold, note=note, first=note.path[0][1], last=note.path[-1][1]
+                )
+            result.append(hold)
         score = 70 * max(0, len(result) - 1) + 2.0 * max(0, len(points) - 2) ** 2
+        # During a rotating pair, jumping across the diameter to keep
+        # each arm on its own side costs more than a brief crossover.
+        if turning and abs(prior.last - result[0].first) > 1.1:
+            score += 145
+        # At a crossing both hands could reach the next button. Prefer
+        # the one already sweeping through the previous key or slide end.
+        # An occupied palm is still unavailable, whatever the preference.
         for job in result:
+            if wheel and job.first in wheel:
+                time, location = wheel[job.first]
+                if abs(prior.end - time) > 1e-6 or abs(prior.last - location) > 1e-6:
+                    score += 165
             score += travel(prior, job, hand)
             prior = job
         return score, tuple(result)
@@ -236,20 +335,45 @@ def routes(items, t, states, duration, links, strike_pad=None, launches=()):
                 added.append(tasks)
             else:
                 last = tuple(q[-1] if q else state.last[i] for i, q in enumerate(added))
+                if min(q.end for q in last) > t and any(
+                    part and part[-1].end > t for part in added
+                ):
+                    cost += shared(last[0].note, last[1].note)
                 # Prefer a clear lane for the other forearm, especially during holds.
                 at = [
-                    q.note.at(t) if q.note and q.start <= t <= q.end else q.last
+                    q.note.at(t) if q.note and q.start - 1e-6 <= t <= q.end else q.last
                     for q in last
                 ]
                 recent = max(0, 1 - max(t - q.end for q in last) / 0.32)
+                if any(
+                    q.action == "touch" and abs(q.start - t) < 1e-6 for q in last
+                ) and any(
+                    q.note and q.note.kind in RAILS and q.start - 1e-6 <= t < q.end
+                    for q in last
+                ):
+                    # A palm taking the nearby sensors should not have to
+                    # reach through an arm starting its outward stroke.
+                    cost += 30 * max(0, at[0].real - at[1].real) ** 2
                 cost += recent * (
-                    10 * max(0, at[0].real - at[1].real) ** 2
+                    (1 if turning else 10) * max(0, at[0].real - at[1].real) ** 2
                     + 30 * max(0, 0.38 - abs(at[0] - at[1])) ** 2
                 )
                 # A typical ±1-frame contact window has two display frames.
                 # Two short sweeps can expose all four targets if within reach.
                 if all(len(part) == 2 for part in added):
                     cost -= 8
+                # Once one lane of a rotating pair has ended, keep the
+                # continuing hand on the rim instead of crossing the diameter
+                # to land on a key reached earlier by the idle hand.
+                if turning and len(items) == 1 and t not in links:
+                    active = 0 if added[0] else 1
+                    own, other = state.last[active], state.last[1 - active]
+                    if (
+                        own.end < other.end - 1e-6
+                        and 0 < t - other.end < 0.081
+                        and abs(other.last - last[active].first) < 1
+                    ):
+                        cost += 150
                 strike = state.strike
                 for hand, part in enumerate(added):
                     if any(q.stamp is not None for q in part):
@@ -266,13 +390,35 @@ def schedule(notes, duration, slide_mode="adaptive"):
     return arrange(notes, duration, slide_mode)[0]
 
 
-def arrange(notes, duration, slide_mode="adaptive", *, radius=340):
+def arrange(
+    notes,
+    duration,
+    slide_mode="adaptive",
+    *,
+    radius=340,
+    touch_offset_px=(0, 0),
+    traces=None,
+):
     """Schedule hands and expose the selected stroke intervals to the preview."""
     jobs = [n for n in notes if n.kind != "wifi" or n.lane]
     jobs.sort(key=lambda n: beat(n.start))
-    links = alternation(jobs)
+    trills = list(trill_bridges(jobs))
+    links = alternation(jobs, trills)
+    turns = continuity(jobs)
+    runs = list(accented_runs(jobs))
+    wheels = rim_links(jobs, runs)
+    bridges = {}
+    for group in trills:
+        for (ta, a), (tb, b) in pairwise(group):
+            if a == b:
+                bridges[ta] = bridges[tb] = a
     pads = jack_strikes(jobs)
     variants = windows(jobs, slide_mode)
+    jobs = touch_jobs(jobs, radius)
+    pieces = {}
+    from .strokes import delayed
+
+    shifts = tuple(palm_offset(h, touch_offset_px, radius) for h in (0, 1))
     rests = rest_positions(radius)
     states = [State(0, tuple(Task.tap(-1, z) for z in READY))]
     i = 0
@@ -286,6 +432,15 @@ def arrange(notes, duration, slide_mode="adaptive", *, radius=340):
         options = []
         for delay in offsets:
             local = [shift(n, delay) if n.kind in RAILS else n for n in jobs[i:j]]
+            chosen = [k for k in range(i, j) if traces and id(jobs[k]) in traces]
+            if chosen:
+                alternatives = delayed(
+                    [traces[id(jobs[k])] for k in chosen], delay, radius
+                )
+                for k, trace in zip(chosen, alternatives):
+                    guide = trace.combined(guide=True)
+                    pieces[id(guide)] = (guide, trace)
+                    local[k - i] = guide
             launches = [n for n in local if n.kind == "slide" and 0 < delay <= 0.025]
             if delay:
                 # A free hand is often cheaper than a stop followed by a
@@ -306,6 +461,9 @@ def arrange(notes, duration, slide_mode="adaptive", *, radius=340):
                     links,
                     pads.get(time),
                     launches if time == t else (),
+                    shifts,
+                    time in turns or time in wheels,
+                    wheels.get(time),
                 )
                 if not current:
                     break
@@ -334,6 +492,43 @@ def arrange(notes, duration, slide_mode="adaptive", *, radius=340):
         state = state.prev
     for h, tasks in enumerate(arms):
         tasks.reverse()
+        for q in tasks:
+            if q.stamp is None:
+                continue
+            if q.stamp in bridges:
+                q.pad = bridges[q.stamp]
+                q.unison = True
+            q.wheel = q.first in wheels.get(q.stamp, ())
+            if any(run[0][0] <= q.stamp <= run[-1][0] for run in runs):
+                q.accent = not q.wheel
+        if pieces:
+            expanded = []
+            for task in tasks:
+                if id(task.note) not in pieces:
+                    expanded.append(task)
+                    continue
+                _, trace = pieces[id(task.note)]
+                authors = [trace.source, trace.partner]
+                for j, guide in enumerate(trace.guides):
+                    cuts = [
+                        guide.start,
+                        *(s for s in trace.folds if guide.start < s < guide.end),
+                        guide.end,
+                    ]
+                    ownership = []
+                    for a, b in pairwise(cuts):
+                        original = authors[sum(a >= s for s in trace.folds) % 2]
+                        ownership.append((a, b, original.head, original.token))
+                    expanded.append(
+                        replace(
+                            Task.from_note(guide),
+                            broad=trace.paired,
+                            ownership=tuple(ownership),
+                            stamp=task.stamp if j == 0 else None,
+                            action=task.action,
+                        )
+                    )
+            tasks[:] = expanded
         if not tasks or tasks[0].start > 0.3:
             tasks.insert(0, Task.tap(0, rests[h]))
         if duration - tasks[-1].end > 0.3:
@@ -397,7 +592,12 @@ def rest_span(a, b):
 
 
 def repeated_strike(a, b):
-    return a.pad and a.pad == b.pad and b.start - a.end <= 0.134001
+    if a.accent and b.accent and a.last == b.first:
+        # A grace press on the same button needs a visible release even
+        # when the other hand is busy sweeping a different lane.
+        return 0.067 < b.start - a.end <= 0.134001
+    maximum = 0.25 if a.unison and b.unison else 0.134
+    return a.pad and a.pad == b.pad and b.start - a.end <= maximum + 1e-6
 
 
 def rebound(a, b):
@@ -412,13 +612,17 @@ def rebound(a, b):
 def pad_offset(task, rest):
     """Lift back toward the shoulder while keeping the two lanes distinct."""
     radial = task.first / abs(task.first)
+    if task.unison:
+        # A sixteenth-note bridge stays on the original button. Fold
+        # both arms back towards their own shoulder on the offbeat.
+        return 0.36 * rest.real - 0.19j * radial.imag
     inner = task.pad.startswith("A")
     if radial.imag < -0.6:
         return 0.15 * rest.real + 0.12j if inner else 0.184 * rest.real + 0.072j
     return (-0.071 if inner else 0.071) * radial + 0.122 * rest.real
 
 
-def edge_lift(task, z, rest, dt, gap):
+def edge_lift(task, z, rest, dt, gap, *, exit_to=None):
     """Prepare the first press and release the last without an extra stop."""
     span = min(0.24, 0.72 * gap)
     if gap < 0.12 or dt >= span:
@@ -426,9 +630,21 @@ def edge_lift(task, z, rest, dt, gap):
     peak = min(0.05, 0.45 * span)
     u = min(dt / peak, (span - dt) / (span - peak))
     pulse = u * u * (3 - 2 * u)
-    # A sizeable move to or from the next button already clears the pad.
-    amount = max(0, 1 - abs(z - task.first) / 0.26)
-    return z + pulse * amount * pad_offset(task, rest)
+    # An ordinary approach or departure can already clear the pad. A drop
+    # from an upper button to the bottom half travels past the inner palm,
+    # so only lateral movement clears the thumb on the way out.
+    delta = z - task.first
+    amount = max(0, 1 - abs(delta) / 0.26)
+    offset = pad_offset(task, rest)
+    if (
+        exit_to is not None
+        and task.first.imag < -0.6
+        and exit_to.imag > 0
+        and not task.pad.startswith("A")
+    ):
+        lateral = max(0, 1 - abs(delta.real) / 0.26)
+        return z + pulse * complex(lateral * offset.real, amount * offset.imag)
+    return z + pulse * amount * offset
 
 
 def fast_arc(rail, end=False):
@@ -474,7 +690,7 @@ def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j):
         # Only the depth channel releases the key during a star's wait.
         return
     if repeated_strike(a, b):
-        offset = pad_offset(a, rest)
+        offset = pad_offset(a, rest) if a.pad else -0.165 * a.last
         for t, level in rebound(a, b):
             yield t, a.last + level * offset
         return
@@ -490,6 +706,24 @@ def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j):
             yield from transition(Task.tap(leave, rest), b, rest)
         return
     d = abs(a.last - b.first)
+    if (
+        (a.accent or b.accent)
+        and (a.accent or a.wheel)
+        and (b.accent or b.wheel)
+        and 0.28 < gap < 0.82
+    ):
+        # Clear the moving hand's path between two sparse insertions.
+        # Pass inside the wheel with a rounded path, even on a repeated
+        # button. Pausing out on the rim would block the next rotation.
+        for t in frames(a.end, b.start):
+            u = (t - a.end) / gap
+            enter = min(1, (t - a.end) / min(gap * 0.5, 0.29))
+            leave = min(1, (b.start - t) / min(gap * 0.5, 0.29))
+            weight = min(enter, leave)
+            weight = weight * weight * (3 - 2 * weight)
+            arc = a.last + (b.first - a.last) * u * u * (3 - 2 * u)
+            yield t, arc * (1 - weight * 0.69) + 0.18 * rest * weight
+        return
     if feed:
         # Draw back above the glass, then roll through the touch. Only
         # free frames before its pinned time take part in the wind-up.
@@ -537,7 +771,7 @@ def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j):
                 arc = READY[0 if rest.real < 0 else 1]
                 z += arc * min(0.14, (gap - 0.12) * 0.61) * 16 * (v * (1 - v)) ** 2
         if a.pad:
-            z = edge_lift(a, z, rest, t - a.end, gap)
+            z = edge_lift(a, z, rest, t - a.end, gap, exit_to=b.first)
         if b.pad:
             z = edge_lift(b, z, rest, b.start - t, gap)
         if carry:
@@ -605,6 +839,10 @@ def exposures(tasks, *, stabilize_elbows=False):
                 if index is not None:
                     offset = abs(k - tasks[index].start * 60)
                     value += 0.045 * offset**2 + 0.095 * offset**4
+                    # A distant exposure in a steady wheel can stall the
+                    # sweep for a frame just after an exact sub-frame tap.
+                    if tasks[index].wheel:
+                        value += 18 * max(0, offset - 0.49) ** 2 + 1.2 * offset**2
                     if stabilize_elbows:
                         value += roll_cost(tasks, index, k)
                     node = k, index, parent
@@ -648,7 +886,109 @@ def exposures(tasks, *, stabilize_elbows=False):
     while node:
         k, i, node = node
         result[k] = tasks[i].first
+    if stabilize_elbows:
+        balance_rolls(tasks, result)
     return result
+
+
+def rim_runs(tasks):
+    """One hand, consecutive outer keys and one constant angular rate."""
+    i = 0
+    while i + 2 < len(tasks):
+        a = tasks[i]
+        if a.idle or abs(abs(a.last) - 1) > 1e-6 or a.pad:
+            i += 1
+            continue
+        dt = tasks[i + 1].start - a.end
+        angle = phase(tasks[i + 1].first / a.last)
+        if not 0.024 <= dt <= 0.080 or abs(abs(angle) - STEP) > 1e-6:
+            i += 1
+            continue
+        j = i
+        for k in range(i + 1, len(tasks)):
+            b = tasks[k]
+            if b.idle or b.pad or abs(b.start - a.end - dt * (k - i)) > 1e-6:
+                break
+            if abs(b.first - a.last * rect(1, angle * (k - i))) > 1e-6:
+                break
+            j = k
+            if b.start != b.end:
+                break
+        if j - i >= 2:
+            yield a.end, tasks[j].start, a.last, angle / dt
+        i = max(i + 1, j)
+
+
+def balance_rolls(tasks, targets):
+    """Round the inner taps of a fast sweep together, around its midpoint.
+
+    At about two frames per key, independent rounding can put two
+    presentation frames only one frame apart. Keep the endpoints and
+    discard the adjustment if it would evict any other target.
+    """
+    for begin, end, origin, rate in rim_runs(tasks):
+        period = 60 * STEP / abs(rate)
+        count = round((end - begin) * 60 / period)
+        if not 1.6 <= period <= 2.25 or count < 3:
+            continue
+        before = [
+            round(t * 60)
+            for t in frames(begin, end)
+            if (z := targets.get(round(t * 60))) is not None
+            and min(abs(z - origin), abs(z - origin * rect(1, (end - begin) * rate)))
+            > 1e-6
+        ]
+        after = [round((begin + end) * 30) + 2 * j - count for j in range(1, count)]
+        if len(before) != len(after) or any(
+            (k in targets and k not in before)
+            or abs(k - (begin * 60 + j * period)) > 0.8
+            for j, k in enumerate(after, 1)
+        ):
+            continue
+        points = [targets.pop(k) for k in before]
+        targets.update(zip(after, points))
+
+
+def roll_frames(tasks, targets, snap):
+    """Smooth the angular motion of a sweep without sliding off the rim.
+
+    A fast sweep can pass a button between two video frames. On a chosen
+    presentation frame allow a small angular hold near the key. Distribute
+    that correction over neighbouring frames instead of braking abruptly.
+    The separate, exact sub-frame contacts always remain pinned.
+    """
+    for begin, end, origin, rate in rim_runs(tasks):
+        grid = list(frames(begin, end))
+        delta = [0.0] * len(grid)
+        bounds = []
+        for i, t in enumerate(grid):
+            u = (t - begin) * rate
+            angle = (u + STEP / 2) % STEP - STEP / 2
+            # Never carry a hand past the key before its time.
+            lo, hi = sorted((-angle, 0.72 * angle))
+            lo, hi = max(-0.14, lo), min(0.14, hi)
+            target = targets.get(round(t * 60))
+            if target is not None:
+                offset = phase(target / (origin * rect(1, u)))
+                lo, hi = offset - snap, offset + snap
+                if offset > 0:
+                    hi = offset
+                else:
+                    lo = offset
+            bounds.append((lo, hi))
+            delta[i] = max(lo, min(0, hi))
+        for iteration in range(14):
+            for i in reversed(range(len(grid))) if iteration % 2 else range(len(grid)):
+                derivative = 0.025 * delta[i]
+                weight = 0.025
+                for j, w in ((i - 1, 1), (i, -2), (i + 1, 1)):
+                    if 1 <= j < len(grid) - 1:
+                        derivative += w * (delta[j - 1] - 2 * delta[j] + delta[j + 1])
+                        weight += w * w
+                lo, hi = bounds[i]
+                delta[i] = max(lo, min(hi, delta[i] - derivative / weight))
+        for t, offset in zip(grid, delta):
+            yield round(t * 60), origin * rect(1, (t - begin) * rate + offset)
 
 
 def samples(tasks, side, radius=340, *, targets=None, stops=None):
@@ -674,6 +1014,12 @@ def samples(tasks, side, radius=340, *, targets=None, stops=None):
                     free[len(path)] = targets.get(round(t * 60))
                 path.append((t, z))
         path.extend(contact(q))
+    wheel = dict(roll_frames(tasks, targets, snap))
+    for i in list(free):
+        t = path[i][0]
+        if (k := round(t * 60)) in wheel:
+            path[i] = (t, wheel[k])
+            del free[i]
     yield from relax(path, free, snap)
 
 
@@ -723,7 +1069,7 @@ def relax(path, free, snap):
 def contact(q):
     yield q.start, q.first
     if q.end > q.start:
-        if q.note.kind in ("slide", "wifi"):
+        if q.note.kind in ("slide", "wifi", "touch_arc", "wide_arc"):
             # A straight sweep in pixels is generally curved in joint space.
             # Subdivide each frame so interpolating the two joint values cannot
             # cut corners during fast rail traversal.

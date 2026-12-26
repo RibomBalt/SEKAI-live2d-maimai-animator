@@ -104,6 +104,19 @@ try {
           .locator("#stage")
           .screenshot({ path: request.solo, quality: 90 });
         await page.evaluate(() => demo.change(true));
+        const surfaces = request.surfaces?.length
+          ? await page.evaluate(
+              async ({ id, requests }) => {
+                const { contactSurfaces } = await import("/contact.js");
+                const songs = await (await fetch("/songs")).json();
+                const urls = songs
+                  .find((s) => s.id === id)
+                  .textures.map((name) => "/data/" + id + "/" + name);
+                return contactSurfaces(demo, urls, requests);
+              },
+              { id: source, requests: request.surfaces },
+            )
+          : null;
         const result = await page.evaluate(
           ({ times, low }) => {
             const { pose, motion, rig } = demo,
@@ -233,6 +246,7 @@ try {
             }
             return {
               samples,
+              brushes: demo.brushes,
               lower,
               drift,
               step,
@@ -257,7 +271,10 @@ try {
           },
           { times: request.times, low: request.low },
         );
-        fs.writeFileSync(dest, JSON.stringify({ ...result, duration }));
+        fs.writeFileSync(
+          dest,
+          JSON.stringify({ ...result, duration, surfaces }),
+        );
       }
       if (mode === "shot") {
         await page.evaluate((t) => demo.draw(t), +process.argv[5]);

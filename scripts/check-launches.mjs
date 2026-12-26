@@ -5,9 +5,10 @@ import fs from "node:fs";
 import { serve } from "../live2d_maimai/frontend/server.mjs";
 import { launch } from "../live2d_maimai/frontend/chrome.mjs";
 
-async function check(song) {
+async function check({ song, brushes }) {
   const { board } = await import("/chart.js");
   const data = await (await fetch("/data/" + song + "/chart.json")).json();
+  for (const { index, events } of brushes) data.notes[index].brushes = events;
   const { radius, center } = data.config;
   const canvas = document.createElement("canvas");
   canvas.width = 1920;
@@ -17,13 +18,26 @@ async function check(song) {
   const rails = data.notes.filter((n) => n.slide);
   const heads = data.notes.filter((n) => n.kind === "star");
 
-  let star, first, pending, sprites;
+  let star, first, pending, sprites, drawn, spriteName, trackColor;
   const image = c.drawImage.bind(c);
   c.drawImage = (icon, ...rect) => {
     // Only the approaching tap and this particular guide are on the
     // isolated board. Count all tap variants including BREAK and EX.
     sprites++;
-    if (icon.src.endsWith("/slide-head.svg") && rect[2] === 52) {
+    spriteName = icon.src.split("/").at(-1);
+    if (drawn) {
+      const [x, y, w, h] = rect;
+      const transform = c.getTransform();
+      const p = transform.transformPoint({ x: x + w / 2, y: y + h / 2 });
+      drawn.push([p.x, p.y, w * Math.hypot(transform.a, transform.b)]);
+    }
+    const diameter =
+      (52 * radius * (data.config.preview?.note_size ?? 1.5)) / 340;
+    if (
+      /\/slide-head(?:-break|-each)?(?:-ex)?\.svg$/.test(icon.src) &&
+      !drawn &&
+      Math.abs(rect[2] - diameter) < 1e-6
+    ) {
       if (star || !icon.naturalWidth || !c.globalAlpha)
         throw Error("Invalid guide");
       const pose = c.getTransform();
@@ -43,6 +57,7 @@ async function check(song) {
   c.stroke = (...args) => {
     // The wide underlay follows the remaining track, before its chevrons.
     if (c.lineWidth === 15) pending = first;
+    if (c.lineWidth === 4) trackColor = c.strokeStyle;
     stroke(...args);
   };
 
@@ -65,12 +80,71 @@ async function check(song) {
     groups: rails.filter((n) => !n.lane).length,
     delayed_lanes: 0,
     before_head_samples: 0,
+    palettes: { normal: 0, each: 0, break: 0 },
+    brush_samples: 0,
     waiting_samples: 0,
     samples: 0,
     maximum_star_error_px: 0,
     maximum_track_error_px: 0,
     maximum_wait_rotation_rad: 0,
   };
+  // Trace the actual icon before impact, including the initial growth
+  // at the inner ring. Playback speed and chart timestamps stay untouched.
+  const { note_speed, note_size } = data.config.preview ?? {
+    note_speed: 2.4,
+    note_size: 1.5,
+  };
+  summary.approach = {
+    note_speed,
+    note_size,
+    lead_seconds: 1.28 / note_speed,
+    travel_seconds: 0.76 / note_speed,
+    diameter_px: (64 * note_size * radius) / 340,
+    samples: 0,
+    maximum_error_px: 0,
+  };
+  const approach = summary.approach;
+  const examples = ["tap", "star"]
+    .map((kind) => data.notes.find((n) => n.kind === kind && !n.strike))
+    .filter(Boolean);
+  for (const n of examples) {
+    data.notes.splice(0, data.notes.length, n);
+    for (const overlay of [true, false]) {
+      const [cx, cy] = overlay ? center : [960, 540];
+      const zoom = overlay ? 1 : 490 / (radius + 62);
+      const [, x, y] = n.path[0];
+      for (const [remaining, fraction, growth] of [
+        [1.281, 0, 0],
+        [1.02, 0.24, 0.5],
+        [0.76, 0.24, 1],
+        [0.38, 0.62, 1],
+        [0.001, 0.999, 1],
+      ]) {
+        drawn = [];
+        draw(n.head - remaining / note_speed, [], overlay, false, true);
+        if (drawn.length !== Number(growth > 0))
+          throw Error("Unexpected approach visibility for " + n.token);
+        if (drawn.length) {
+          const [px, py, width] = drawn[0];
+          const offset = radius * zoom * fraction;
+          const error = Math.max(
+            Math.hypot(px - cx - x * offset, py - cy - y * offset),
+            Math.abs(width - approach.diameter_px * zoom * growth),
+          );
+          if (!(error < 0.01))
+            throw Error(
+              "Unexpected approach geometry for " + n.token + ": " + error,
+            );
+          approach.maximum_error_px = Math.max(
+            approach.maximum_error_px,
+            error,
+          );
+        }
+        approach.samples++;
+      }
+    }
+  }
+  drawn = null;
   for (const note of rails) {
     // Keep just this lane in the initialized board so that even overlapping
     // WiFi stars and branches are measured separately.
@@ -79,6 +153,24 @@ async function check(song) {
     );
     data.notes.splice(0, data.notes.length, ...(tap ? [tap, note] : [note]));
     const { head, start, end, path, sweep, wait_time, slide_time } = note;
+    const flags = [...rails, ...heads]
+      .filter((r) => r.head === head && r.token === note.token)
+      .map((n) => n.flags)
+      .join("");
+    const tone = flags.includes("b")
+      ? "break"
+      : flags.includes("e")
+        ? "each"
+        : "normal";
+    const expected = { normal: "#35b8ff", each: "#ffd633", break: "#ff6b3d" }[
+      tone
+    ];
+    const imageName = (n) =>
+      "slide-head" +
+      (tone === "normal" ? "" : "-" + tone) +
+      (tone !== "each" && n.flags.includes("x") ? "-ex" : "") +
+      ".svg";
+    summary.palettes[tone]++;
     if (!(
       Math.abs(head + wait_time - start) < 2e-7 &&
       Math.abs(start + slide_time - end) < 2e-7
@@ -87,6 +179,7 @@ async function check(song) {
     const late = sweep[0][0];
     if (late > start + 1e-6) summary.delayed_lanes++;
     const times = new Set([
+      ...(note.brushes ?? []).flatMap(([at, until]) => [at, (at + until) / 2]),
       head,
       start,
       start + slide_time / 4,
@@ -104,7 +197,7 @@ async function check(song) {
     for (const overlay of [false, true]) {
       let angle;
       for (const t of Array.from(times).sort((a, b) => a - b)) {
-        star = pending = first = null;
+        star = pending = first = trackColor = spriteName = null;
         sprites = 0;
         draw(t, [], overlay, false, true);
         if (!star || !pending || sprites !== 1)
@@ -112,7 +205,21 @@ async function check(song) {
             "Missing or duplicated guide for " + note.token + " at " + t,
           );
         const [x, y] = projected(path, t, overlay);
-        const [u, v] = projected(overlay ? sweep : path, t, overlay);
+        if (spriteName !== imageName(note) || trackColor !== expected)
+          throw Error(
+            "Bad guide/track palette for " +
+              note.token +
+              " " +
+              spriteName +
+              " " +
+              trackColor,
+          );
+        let progress = t;
+        if (overlay)
+          for (const [at, until] of note.brushes ?? [])
+            if (at <= t) progress = Math.max(progress, until);
+        if (progress > t) summary.brush_samples++;
+        const [u, v] = projected(overlay ? sweep : path, progress, overlay);
         const markerError = Math.hypot(star[0] - x, star[1] - y);
         const trackError = Math.hypot(pending[0] - u, pending[1] - v);
         angle ??= star[2];
@@ -157,6 +264,8 @@ async function check(song) {
       sprites = 0;
       star = null;
       draw(head - 0.001, [], overlay, false, true);
+      if (tap && spriteName !== imageName(tap))
+        throw Error("Bad star head palette for " + note.token);
       if (star || sprites !== Number(!!tap))
         throw Error("Invalid tap before " + note.token);
       summary.before_head_samples++;
@@ -193,10 +302,13 @@ try {
     if (!all.find((s) => s.id === song)?.verified)
       throw Error("Verify first: " + song);
     const folder = "artifacts/evidence/" + song + "/";
-    const { motion_sha256, chart_sha256, slide_timing } = JSON.parse(
-      fs.readFileSync(folder + "report.json", "utf8"),
-    );
-    const result = await page.evaluate(check, song);
+    const {
+      motion_sha256,
+      chart_sha256,
+      slide_timing,
+      brushes = [],
+    } = JSON.parse(fs.readFileSync(folder + "report.json", "utf8"));
+    const result = await page.evaluate(check, { song, brushes });
     if (result.groups !== slide_timing.wait_ms.count)
       throw Error("Rail count mismatch for " + song);
     fs.writeFileSync(

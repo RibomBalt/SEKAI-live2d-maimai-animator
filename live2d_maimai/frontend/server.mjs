@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 const web = fileURLToPath(new URL(".", import.meta.url));
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -13,7 +14,26 @@ const types = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
 };
-export async function serve(port = 0) {
+// Live overrides affect this server only. The saved chart, motion and
+// its verification report remain unchanged when auditioning a speed.
+export function previewOptions(args) {
+  const specs = { "note-speed": 12, "note-size": 3 };
+  const { values } = parseArgs({
+    args,
+    options: Object.fromEntries(
+      Object.keys(specs).map((key) => [key, { type: "string" }]),
+    ),
+  });
+  const result = {};
+  for (const [key, raw] of Object.entries(values)) {
+    const value = Number(raw);
+    if (!(value >= 0.25 && value <= specs[key]))
+      throw RangeError(`--${key} must be between 0.25 and ${specs[key]}`);
+    result[key.replace("-", "_")] = value;
+  }
+  return result;
+}
+export async function serve(port = 0, preview) {
   const catalog = JSON.parse(fs.readFileSync("tmp/catalog.json", "utf8"));
   const files = new Map();
   const digests = new Map();
@@ -59,6 +79,7 @@ export async function serve(port = 0) {
       model,
       track,
       level: +level,
+      preview,
       title: s.title.replace(" · " + model, ""),
       verified: files.has("/data/" + id + "/report.json"),
       cover: !!s.files["bg.png"],
@@ -117,6 +138,9 @@ export async function serve(port = 0) {
   return server;
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const server = await serve(Number(process.env.PORT || 4173));
+  const server = await serve(
+    Number(process.env.PORT || 4173),
+    previewOptions(process.argv.slice(2)),
+  );
   console.log("http://127.0.0.1:" + server.address().port);
 }

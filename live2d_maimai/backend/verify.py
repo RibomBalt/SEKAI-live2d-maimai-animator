@@ -13,12 +13,12 @@ from statistics import fmean
 from tempfile import TemporaryDirectory
 
 from .chart import parse
+from .contact_states import active_intervals, audit_states, height, lift_curves
 from .geometry import point
 from .ik import WEB
 from .phrasing import (
     RAILS,
     beat,
-    clearing_paths,
     jack_pads,
     jack_strikes,
     jacks,
@@ -27,6 +27,9 @@ from .phrasing import (
     turns,
     windows,
 )
+from .strokes import alternatives, scheduled_paths
+from .sweeps import wheel_runs
+from .touch import palm_offset, touch_strokes
 
 FRAME = 1 / 60
 
@@ -184,29 +187,40 @@ def sweep_groups(records):
     return groups
 
 
-def lift_curves(motion):
-    axes = {f"ParamArm{h}9": h for h in "RL"}
-    curves = {}
-    for curve in motion["Curves"]:
-        if curve["Id"] in axes:
-            data = curve["Segments"]
-            curves[axes[curve["Id"]]] = (data[::3], data[1::3])
-    if not curves:
-        return {}
-    if len(curves) != 2:
-        raise ValueError("Unpaired arm depth channels")
-
-    return curves
-
-
-def height(t, times, values):
-    i = bisect_right(times, t)
-    if not i:
-        return values[0]
-    if i == len(times):
-        return values[-1]
-    u = (t - times[i - 1]) / (times[i] - times[i - 1])
-    return values[i - 1] + u * (values[i] - values[i - 1])
+def rim_measurements(records, samples, config):
+    """Measure one hand at a time from the scored contacts, not the planner."""
+    groups = {}
+    center = complex(*config["center"])
+    for hand, side in enumerate("RL"):
+        entries = [
+            (
+                beat(r["start"]),
+                (int(r["token"][0]),)
+                if r["kind"] in {"tap", "star", "hold"} and not r.get("pad")
+                else (),
+            )
+            for r in records
+            if r["hand"] == side and r["kind"] not in RAILS
+        ]
+        for run in wheel_runs(sorted(entries)):
+            stamps = ticks(run.start + 1e-6, run.end - 1e-6, 60)
+            path = [samples[t][hand] for t in stamps]
+            distances = [abs(a - b) for a, b in pairwise(path)]
+            groups.setdefault(run.start, []).append(
+                {
+                    "hand": side,
+                    "keys": "".join(map(str, run.keys)),
+                    "end": run.end,
+                    "direction": run.direction,
+                    "radius_error_px": summarize(
+                        [abs(abs(z - center) - config["radius"]) for z in path]
+                    ),
+                    "speed_change_px": summarize(
+                        [abs(x - y) for x, y in pairwise(distances)]
+                    ),
+                }
+            )
+    return [{"start": t, "lanes": lanes} for t, lanes in sorted(groups.items())]
 
 
 def contact_lift(motion, cabinet, records):
@@ -223,13 +237,12 @@ def contact_lift(motion, cabinet, records):
         return None
     gaps = []
     for record in records:
-        times, values = curves[record["hand"]]
-        if record["start"] == record["end"]:
-            peak = abs(height(record["at"], times, values))
-        else:
-            a, b = record.get("stroke_start", record["start"]), record["end"]
+        peak = 0
+        for hand, a, b in active_intervals(record):
+            times, values = curves[hand]
             interior = values[bisect_right(times, a) : bisect_left(times, b)]
             peak = max(
+                peak,
                 abs(height(a, times, values)),
                 abs(height(b, times, values)),
                 max(map(abs, interior), default=0),
@@ -239,11 +252,15 @@ def contact_lift(motion, cabinet, records):
     return summarize(gaps)
 
 
-def withdrawals(raised, samples, hand, center, limits):
+def withdrawals(raised, samples, hand, center, limits, radius):
     """Times immediately around each lift and the pass through the idle lane."""
     for _, run in groupby(enumerate(raised), lambda x: round(x[1] * 60) - x[0]):
         times = [t for _, t in run]
         nearest = min(times, key=lambda t: abs(samples[t][1 - hand] - center))
+        # A raised hand adjusting its glove is not dodging. Count a
+        # withdrawal only if another palm passes through the idle lane.
+        if abs(samples[nearest][1 - hand] - center) > 0.37 * radius + 2:
+            continue
         yield {
             "before": max(limits[0], times[0] - FRAME),
             "crossing": nearest,
@@ -270,13 +287,13 @@ def rest_measurements(motion, config, samples, records):
     sensors.append(0j)
     curves = lift_curves(motion)
     intervals, errors, clearance, separation, raised = [], [], [], [], []
+    off_glass, off_spacing = [], []
     for h, hand in enumerate("RL"):
         occupied = sorted(
-            (r["at"], r["at"])
-            if r["start"] == r["end"]
-            else (r.get("stroke_start", r["start"]), r["end"])
+            (a, b)
             for r in records
-            if r["hand"] == hand
+            for side, a, b in active_intervals(r)
+            if side == hand
         )
         targets = {
             f"{key - 1}–{key}": point(f"D{key}")
@@ -295,12 +312,16 @@ def rest_measurements(motion, config, samples, records):
                 up = []
                 for t in times:
                     z = samples[t][h] - center
-                    clearance.append(min(abs(z - p) for p in sensors))
-                    separation.append(abs(samples[t][0] - samples[t][1]))
+                    nearest = min(abs(z - p) for p in sensors)
+                    spacing = abs(samples[t][0] - samples[t][1])
                     if hand in curves and height(t, *curves[hand]) > 0.001:
                         up.append(t)
                         raised.append(abs(z - target))
+                        off_glass.append(nearest)
+                        off_spacing.append(spacing)
                     else:
+                        clearance.append(nearest)
+                        separation.append(spacing)
                         errors.append(abs(z - target))
                 intervals.append(
                     {
@@ -311,7 +332,12 @@ def rest_measurements(motion, config, samples, records):
                         "raised_frames": len(up),
                         "withdrawals": list(
                             withdrawals(
-                                up, samples, h, center + target, (times[0], times[-1])
+                                up,
+                                samples,
+                                h,
+                                center + target,
+                                (times[0], times[-1]),
+                                radius,
                             )
                         ),
                         "frames": len(times),
@@ -324,6 +350,8 @@ def rest_measurements(motion, config, samples, records):
         "raised_px": summarize(raised),
         "nearest_sensor_px": min(clearance, default=None),
         "minimum_palm_spacing_px": min(separation, default=None),
+        "raised_nearest_sensor_px": min(off_glass, default=None),
+        "raised_minimum_spacing_px": min(off_spacing, default=None),
     }
 
 
@@ -378,6 +406,8 @@ def slide_timing(notes, config, samples, records):
                 "end_hand": hit.get("end_hand", hand),
                 "handoff_s": hit.get("handoff_s"),
                 "stroke_start_s": start,
+                "passes": hit.get("passes", [[start, note.end]]),
+                "handoffs": hit.get("handoffs", []),
                 "delay_ms": (start - note.start) * 1000,
                 "stroke_ms": (note.end - start) * 1000,
                 "end_s": note.end,
@@ -425,7 +455,146 @@ def slide_timing(notes, config, samples, records):
     }
 
 
-def assess(notes, config, times, samples):
+def surface_requests(notes, config, timing=()):
+    """Ask for independent WebGL silhouettes at the authored sensor times."""
+    requests = {}
+    radius = config.get("radius", 340)
+    targets = {id(n) for s in touch_strokes(notes, radius) for n in s.sensors}
+    for i, n in enumerate(notes):
+        if id(n) not in targets:
+            continue
+        p = complex(*config["center"]) + radius * n.path[0][1]
+        for time in {
+            n.start,
+            *ticks(n.start - FRAME - 1e-8, n.start + FRAME + 1e-8, 60),
+        }:
+            if time >= 0:
+                row = requests.setdefault(time, {"time": time})
+                row.setdefault("targets", []).append([i, p.real, p.imag])
+    strikes = jack_strikes(notes)
+    for run in jacks(notes):
+        for n in run:
+            t = n.start
+            for time in (t, floor(t * 60 + 0.5) / 60):
+                requests.setdefault(time, {"time": time})["strike"] = strikes[
+                    beat(t)
+                ].side
+    # Request cached masks at every checkpoint of a broad double rail.
+    # These are positions on the authored paths, never the offset guides.
+    indices = {id(n): i for i, n in enumerate(notes)}
+    delays = dict(timing)
+    for launch, choices in alternatives(
+        notes, config, {t: [dt] for t, dt in delays.items()}
+    ):
+        for trace in choices.get(delays.get(launch, 0), choices[0]):
+            if not trace.paired:
+                continue
+            idx = indices[id(trace.source)]
+            for segment in trace.passes:
+                for t in checkpoints(segment):
+                    z = complex(*config["center"]) + segment.at(t) * radius
+                    row = requests.setdefault(t, {"time": t})
+                    row.setdefault("rails", []).append([idx, z.real, z.imag])
+    return [requests[t] for t in sorted(requests)]
+
+
+def measure_touch(notes, config, samples, distance, surfaces):
+    """Lock one actual hand to a whole arc. Never switch at a crossing."""
+    index = {id(n): i for i, n in enumerate(notes)}
+    masks = {(i, t): (a, b) for i, t, a, b in (surfaces or {}).get("touches", [])}
+    groups, fixed = [], {}
+    radius = config["radius"]
+    offset = (config.get("cabinet") or {}).get("touch_offset_px", (0, 0))
+    for stroke in touch_strokes(notes, radius):
+        g = stroke.guide
+        times = checkpoints(g)
+        wide = any(n.token.startswith("B") for n in stroke.sensors)
+        peak, hand = min(
+            (max(distance(t, g.at(t) + shift, h) for t in times), h)
+            for h in (0, 1)
+            for shift in [palm_offset(h, offset, radius) if wide else 0j]
+        )
+        rows = []
+        for n in stroke.sensors:
+            i = index[id(n)]
+            t = n.start
+            frames = [
+                k for k in ticks(t - FRAME - 1e-8, t + FRAME + 1e-8, 60) if k in samples
+            ]
+            row = {
+                "token": n.token,
+                "time": t,
+                "center_px": distance(t, n.path[0][1], hand),
+                "gap_px": masks.get((i, t), (25, 25))[hand],
+                "frame_gap_px": min(
+                    (masks.get((i, k), (25, 25))[hand] for k in frames), default=25
+                ),
+            }
+            rows.append(row)
+            fixed[id(n)] = hand, wide, row
+        groups.append(
+            {
+                "start": g.start,
+                "end": g.end,
+                "hand": "RL"[hand],
+                "wide": wide,
+                "guide_peak_px": peak,
+                "hits": rows,
+            }
+        )
+    return groups, fixed
+
+
+def match_traces(notes, config, distance):
+    """Identify a whole hand and one launch per coupled group. Use no
+    exported assignments or clearing times to select a clock.
+    """
+    mapping = {}
+    variants = windows(notes, config.get("slide_mode", "follow"))
+    indices = {id(n): i for i, n in enumerate(notes)}
+    for t, choices in alternatives(notes, config, variants):
+        candidates = []
+        for delay, traces in choices.items():
+            peaks = [
+                [
+                    max(
+                        distance(u, p.at(u), h)
+                        for p in trace.guides
+                        for u in checkpoints(p)
+                    )
+                    for h in (0, 1)
+                ]
+                for trace in traces
+            ]
+            for hands in permutations((0, 1), len(peaks)):
+                errors = [r[h] for r, h in zip(peaks, hands)]
+                candidates.append((max(errors), delay, hands, errors))
+        _, delay, hands, errors = min(candidates)
+        for err, h, trace in zip(errors, hands, choices[delay]):
+            mapping[id(trace.source)] = (
+                indices[id(trace.source)],
+                trace,
+                h,
+                err,
+                delay,
+            )
+    return mapping
+
+
+def strike_order(hit):
+    error, dt, *_ = hit
+    if error <= 2 and dt < 1e-7:
+        return 0, dt, error
+    # Prioritise hits within the calibrated IK error. A rail check can
+    # fall less than half a pixel before a sweep's real contact.
+    if error <= 0.08:
+        return 1, dt, error
+    if error <= 0.5:
+        return 2, dt, error
+    return 3, error, dt
+
+
+def assess(notes, config, times, samples, surfaces=None):
     center = complex(*config["center"])
     radius = config["radius"]
     pads = jack_strikes(notes)
@@ -434,6 +603,13 @@ def assess(notes, config, times, samples):
         return abs(center + radius * z - samples[t][hand])
 
     strokes = read_strokes(notes, config, distance)
+    styled = match_traces(notes, config, distance)
+    gaps = {(i, u): gap for i, u, gap in (surfaces or {}).get("rails", [])}
+    broad = []
+
+    touch_groups, fixed_touches = measure_touch(
+        notes, config, samples, distance, surfaces
+    )
     retimed = []
     follow_misses = []
     performed = {}
@@ -447,7 +623,63 @@ def assess(notes, config, times, samples):
     for n in notes:
         start, end = n.start, n.end
         pad = pads.get(beat(start)) if n.kind == "tap" else None
-        if start == end:
+        touch = fixed_touches.get(id(n))
+        if touch:
+            hand, wide, hit = touch
+            t, delay = start, 0
+            err = hit["gap_px"] if wide else hit["center_px"]
+            errors = [err]
+            frame_error = (
+                hit["frame_gap_px"]
+                if wide
+                else min(
+                    distance(t, n.path[0][1], hand)
+                    for t in ticks(start - FRAME - 1e-8, start + FRAME + 1e-8, 60)
+                    if t in samples
+                )
+            )
+        elif id(n) in styled:
+            idx, trace, hand, guide_peak, offset = styled[id(n)]
+            strict_px = strokes[id(n)][2]
+            swap = trace.folds[0] if len(trace.folds) % 2 else None
+            path = trace.combined()
+            fixed = max(distance(t, n.at(t), hand) for t in checkpoints(n))
+            errors = []
+            sampled = []
+            centers = []
+            instants = []
+            for segment in trace.passes:
+                for t in checkpoints(segment):
+                    center_error = distance(
+                        t, segment.at(t), hand ^ (sum(t > at for at in trace.folds) % 2)
+                    )
+                    centers.append(center_error)
+                    value = gaps.get((idx, t), 25) if trace.paired else center_error
+                    if abs(t * 60 - round(t * 60)) < 1e-6:
+                        sampled.append(value)
+                    errors.append(value)
+                    instants.append(t)
+            frame_error = max(sampled, default=max(errors))
+            err = max(errors)
+            t = instants[errors.index(err)]
+            delay = 0
+            op = {
+                "token": n.token,
+                "start": n.start,
+                "end": n.end,
+                "hand": "RL"[hand],
+                "guide_peak_px": guide_peak,
+                "center_px": max(centers),
+                "peak_px": err,
+                "passes": [[p.start, p.end] for p in trace.passes],
+                "handoffs": list(trace.folds),
+                "rest": list(trace.rest) if trace.rest else None,
+                "paired": trace.paired,
+                "samples": len(errors),
+                "index": idx,
+            }
+            broad.append(op)
+        elif start == end:
             options = times[
                 bisect_left(times, start - FRAME - 1e-8) : bisect_right(
                     times, start + FRAME + 1e-8
@@ -463,7 +695,7 @@ def assess(notes, config, times, samples):
                     for t in options
                     for h in candidates
                 ),
-                key=lambda hit: (max(0, hit[0] - 2), hit[1], hit[0]),
+                key=strike_order,
             )
             errors = [err]
             frame_error = min(
@@ -520,6 +752,9 @@ def assess(notes, config, times, samples):
         if pad:
             record["pad"] = pad.pad
             record["outer_only_px"] = distance(t, n.path[0][1], hand)
+        if touch and wide:
+            record["palm_center_px"] = hit["center_px"]
+            record["palm_gap_px"] = hit["gap_px"]
         if n.kind in RAILS:
             record.update(
                 head=n.head,
@@ -530,6 +765,11 @@ def assess(notes, config, times, samples):
                 follow_px=strict_px,
                 end_px=distance(end, n.at(end), stroke_side(hand, end, swap)),
             )
+            if id(n) in styled:
+                record["passes"] = op["passes"]
+                record["handoffs"] = op["handoffs"]
+                record["end_hand"] = "RL"[hand ^ (len(trace.folds) % 2)]
+                record["end_px"] = errors[-1]
             if swap is not None:
                 record.update(
                     handoff_s=swap, end_hand="RL"[1 - hand], single_hand_px=fixed
@@ -596,11 +836,20 @@ def assess(notes, config, times, samples):
         "frame60_coverage": 1 - len(frame_misses) / len(records),
         "coverage": 1 - len(misses) / len(records),
         "position_px": summarize(positions),
+        # Keep the original accuracy check on each driven centre, even
+        # for a path whose sensors are contacted by a broader palm.
+        "control_px": summarize(
+            [r["px"] for r in records if "passes" not in r and "palm_gap_px" not in r]
+            + [g["guide_peak_px"] for g in [*touch_groups, *broad]]
+        ),
         "timing_ms": summarize(delays),
         "misses": misses,
         "frame60_px": summarize(discrete),
         "frame60_misses": frame_misses,
         "wifi_middle_diagnostic": middle,
+        "touch_strokes": touch_groups,
+        "palm_slides": broad,
+        "rail_overlap": (surfaces or {}).get("separation", {}),
     }, records
 
 
@@ -772,7 +1021,14 @@ def touch_slides(notes, records, samples, radius, poses=None):
 def sample_times(notes, chart, motion):
     """Return the exact clock for comparing independent motion replays."""
     times = set(ticks(0, chart["duration"], 60))
+    for stroke in touch_strokes(notes, chart["config"].get("radius", 340)):
+        times.update(checkpoints(stroke.guide))
     variants = windows(notes, chart["config"].get("slide_mode", "follow"))
+    for _, choices in alternatives(notes, chart["config"], variants):
+        for traces in choices.values():
+            for trace in traces:
+                for segment in (*trace.passes, *trace.guides):
+                    times.update(checkpoints(segment))
     for n in notes:
         times.update(checkpoints(n))
         if n.kind in RAILS and (n.kind != "wifi" or n.lane):
@@ -820,12 +1076,14 @@ def _measure(sid, entry, cache):
     if densest and densest[0][1] > 2:
         shots[str(root / "sweep.jpg")] = densest[0][0]
     shots[str(root / "end.jpg")] = duration
+    requests = surface_requests(notes, chart["config"], chart.get("strokes", []))
     dest = cache / "samples.json"
     dest.write_text(
         json.dumps(
             {
                 "times": times,
                 "low": joint_times(notes, times),
+                "surfaces": requests,
                 "shots": {str(cache / Path(path).name): t for path, t in shots.items()},
                 "solo": str(cache / "chart.jpg"),
             }
@@ -837,7 +1095,8 @@ def _measure(sid, entry, cache):
         t: (complex(a, b), complex(c, d))
         for t, (a, b, c, d) in zip(times, result.pop("samples"), strict=True)
     }
-    stats, records = assess(notes, chart["config"], times, samples)
+    surfaces = result.pop("surfaces", None)
+    stats, records = assess(notes, chart["config"], times, samples, surfaces)
     poses = dict(result.pop("lower"))
     # The overlay must clear the same geometry as the independently measured
     # palm strokes. Never consult this rendering hint to find a hit.
@@ -846,7 +1105,9 @@ def _measure(sid, entry, cache):
     )
     overlay_matches = expected == [
         tuple(pair) for pair in chart.get("strokes", [])
-    ] and chart.get("clearing_paths", {}) == clearing_paths(notes, expected)
+    ] and chart.get("clearing_paths", {}) == scheduled_paths(
+        notes, expected, chart["config"]
+    )
     overlay_matches &= chart.get("jack_pads", {}) == jack_pads(notes)
     trajectory = [samples[t] for t in ticks(0, duration, 60)]
     velocities = [[b[h] - a[h] for a, b in pairwise(trajectory)] for h in (0, 1)]
@@ -855,7 +1116,9 @@ def _measure(sid, entry, cache):
         stats,
         step_limit_px=limit,
         sweeps=sweep_groups(records),
+        rim_sweeps=rim_measurements(records, samples, chart["config"]),
         jacks=jack_measurements(notes, records, samples, motion, chart["config"]),
+        jack_visibility=(surfaces or {}).get("visibility", []),
         low_reaches=low_reaches(notes, records, poses),
         touch_slides=touch_slides(
             notes, records, samples, chart["config"]["radius"], poses
@@ -888,8 +1151,21 @@ def _measure(sid, entry, cache):
     result["rest"] = rest_measurements(motion, chart["config"], samples, records)
     launches = slide_timing(notes, chart["config"], samples, records)
     result["slide_timing"] = launches
+    result["hand_states"] = audit_states(
+        chart, motion, records, result.get("brushes", [])
+    )
+    expected_strikes = [
+        (request["time"], request["strike"])
+        for request in requests
+        if "strike" in request
+    ]
     result["passed"] = (
         not result["misses"]
+        and result["control_px"]["maximum"] <= 24
+        and result["hand_states"]["passed"]
+        and result["rail_overlap"].get("overlap", 0) == 0
+        and [(v[0], v[1]) for v in result["jack_visibility"]] == expected_strikes
+        and all(v[2] >= 0.5 for v in result["jack_visibility"])
         and all(g["released"] for g in result["jacks"])
         and result["star_clock"] == "chart"
         and not launches["early_strokes"]

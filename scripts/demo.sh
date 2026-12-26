@@ -4,13 +4,16 @@ set -euo pipefail
 suffix=-v2
 model=v2-unit
 topic=demo
+from_videos=0
 for option in "$@"; do
   case "$option" in
+    --from-videos) from_videos=1 ;;
     --legacy) suffix=''; model=15nene-unit ;;
     --shoulder) topic=shoulder ;;
     --launch) topic=launch ;;
     --technique) topic=technique ;;
-    *) echo "usage: bash scripts/demo.sh [--legacy] [--shoulder|--launch|--technique]" >&2; exit 2 ;;
+    --flow) topic=flow ;;
+    *) echo "usage: bash scripts/demo.sh [--legacy] [--from-videos] [--shoulder|--launch|--technique|--flow]" >&2; exit 2 ;;
   esac
 done
 out="artifacts/videos/$topic-$model.mp4"
@@ -21,6 +24,7 @@ inputs=()
 audio=''
 parts=''
 frames=0
+count=0
 wait_for_clips() {
   local result=0 pid
   for pid in "${pids[@]}"; do wait "$pid" || result=$?; done
@@ -28,16 +32,25 @@ wait_for_clips() {
   pids=()
 }
 render_clip() {
-  local i=$((${#inputs[@]}/4))
-  uv run maimai video "$1$suffix" --start "$2" --seconds "$3" -o "$work/$i.mp4" &
-  pids+=("$!")
-  inputs+=(-threads 2 -i "$work/$i.mp4")
+  local i=$count
+  count=$((count + 1))
+  if ((from_videos)); then
+    inputs+=(-threads 2 -ss "$2" -t "$3" -i "artifacts/videos/$1$suffix.mp4")
+  else
+    uv run maimai video "$1$suffix" --start "$2" --seconds "$3" -o "$work/$i.mp4" &
+    pids+=("$!")
+    inputs+=(-threads 2 -i "$work/$i.mp4")
+  fi
   audio+="[$i:a]atrim=end=$3[a$i];"
   parts+="[$i:v][a$i]"
   frames=$((frames + 60*$3))
   if ((${#pids[@]} == 2)); then wait_for_clips; fi
 }
-if [[ "$topic" == technique ]]; then
+if [[ "$topic" == flow ]]; then
+  render_clip tsunagite-d6 57.4 3
+  render_clip tsunagite-d6 70.85 16
+  render_clip tsunagite-d6 146 4
+elif [[ "$topic" == technique ]]; then
   render_clip tsunagite-d6 119.75 6
   render_clip tsunagite-d6 49.25 3
   render_clip umiyuri-d5 6.75 3
@@ -58,7 +71,6 @@ else
   render_clip tsunagite-d6 31 4
 fi
 wait_for_clips
-count=$((${#inputs[@]}/4))
 ffmpeg -loglevel error -y "${inputs[@]}" \
   -filter_complex "${audio}${parts}concat=n=$count:v=1:a=1[v][a]" \
   -map '[v]' -map '[a]' -c:v libx264 -threads 6 -preset veryfast -r 60 -crf 17 \
@@ -67,6 +79,6 @@ ffprobe -v error -show_entries stream=width,height,codec_name,duration,nb_frames
 test "$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of default=noprint_wrappers=1:nokey=1 "$work/demo.mp4")" = "$frames"
 ffmpeg -nostdin -v error -xerror -threads 3 -i "$work/demo.mp4" -f null -
 mv "$work/demo.mp4" "$out"
-rm "$work"/[0-9]*.mp4
+if ((!from_videos)); then rm "$work"/[0-9]*.mp4; fi
 rmdir "$work"
 echo "$out"

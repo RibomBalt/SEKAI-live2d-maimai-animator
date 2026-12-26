@@ -5,12 +5,15 @@ import hashlib
 import json
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from .backend.bundle import audio_duration, unpack
 from .backend.chart import difficulties, fields, parse
-from .backend.config import Config
+from .backend.config import Config, Preview
 from .backend.ik import probe, reachability
 from .backend.motion import generate
-from .backend.phrasing import clearing_paths, jack_pads
+from .backend.phrasing import jack_pads
+from .backend.strokes import scheduled_paths
 
 OUT = Path("artifacts")
 CAT = Path("tmp/catalog.json")
@@ -62,11 +65,12 @@ def publish(meta, notes, config, model, rig, duration, media, base, output):
 
     cfg = config.model_dump(exclude={"model", "arm_profiles"})
     timing = []
+    performance = {}
     files = {"chart.json": chart, "track.mp3": media / "track.mp3"}
     if model is not None:
         if chart.resolve() == output.resolve():
             raise ValueError("Motion and preview paths must differ")
-        motion, timing = generate(notes, duration, rig, config)
+        motion, timing = generate(notes, duration, rig, config, performance=performance)
         save(output, motion)
         refs = json.loads(model.read_text())["FileReferences"]
         files["motion.json"] = output
@@ -80,8 +84,9 @@ def publish(meta, notes, config, model, rig, duration, media, base, output):
             "duration": duration,
             "config": cfg,
             "notes": [n.export() for n in notes],
+            **performance,
             "strokes": timing,
-            "clearing_paths": clearing_paths(notes, timing),
+            "clearing_paths": scheduled_paths(notes, timing, cfg) if model else {},
             "jack_pads": jack_pads(notes) if model else {},
         },
     )
@@ -114,6 +119,11 @@ def main():
     }
     for name, help_text in commands.items():
         cmd = sub.add_parser(name, help=help_text)
+        if name in ("generate", "batch", "chart"):
+            cmd.add_argument(
+                "--note-speed", type=float, help="音符流速，每秒经过的判定环半径数"
+            )
+            cmd.add_argument("--note-size", type=float, help="音符大小倍率")
         if name != "chart":
             cmd.add_argument("--model", type=Path, help="模型目录或 model3.json")
         if name == "batch":
@@ -205,6 +215,18 @@ def main():
         verify_all(args.songs, args.strict_frames, args.strict_slides)
         return
     config = Config.read(args.config)
+    if args.action in ("generate", "batch", "chart"):
+        overrides = {
+            name: getattr(args, name)
+            for name in ("note_speed", "note_size")
+            if getattr(args, name) is not None
+        }
+        try:
+            config.preview = Preview.model_validate(
+                config.preview.model_dump() | overrides
+            )
+        except ValidationError as exc:
+            ap.error(str(exc))
     if args.action == "chart":
         build(args.source, config, None, None, args.difficulty, args.output)
         return

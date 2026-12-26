@@ -15,6 +15,7 @@ from live2d_maimai.backend.phrasing import shift
 from live2d_maimai.backend.report import digest
 from live2d_maimai.backend.verify import (
     checkpoints,
+    match_traces,
     sample_times,
     slide_timing,
     stroke_side,
@@ -57,6 +58,15 @@ def compare(song, reference):
     def distance(t, i):
         return hypot(u[t][2 * i] - v[t][2 * i], u[t][2 * i + 1] - v[t][2 * i + 1])
 
+    config = json.loads(Path(f"artifacts/{song}.chart.json").read_text())["config"]
+    cx, cy = config["center"]
+    radius = config["radius"]
+
+    def error(t, z, hand):
+        x, y = u[t][2 * hand : 2 * hand + 2]
+        return hypot(x - cx - z.real * radius, y - cy - z.imag * radius)
+
+    traces = match_traces(notes, config, error)
     hits, paths = [], []
     for note, m, n in zip(notes, current, previous, strict=True):
         if note.token != m["token"] or note.start != m["start"]:
@@ -68,22 +78,37 @@ def compare(song, reference):
             "pad",
             "end_hand",
             "handoff_s",
+            "handoffs",
+            "passes",
             "lane",
             "start",
             "end",
-            "ms",
             "stroke_start",
             "delay_ms",
         )
         instant = m["start"] == m["end"]
+        # motion3 serializes times to seven places. An audio-frame
+        # fraction such as 87 + 17/60 and its own key 87.2833333
+        # denote the same event. Compare both palms at the same time.
         if any(m.get(k) != n.get(k) for k in fields) or (
-            instant and m["at"] != n["at"]
+            instant and round(m["at"], 7) != round(n["at"], 7)
         ):
             raise ValueError(f"Changed contact in {song} at {m['start']} s")
         hand = "RL".index(m["hand"])
         if instant:
-            hits.append(distance(m["at"], hand))
+            tick = next(t for t in (m["at"], n["at"]) if t in u and t in v)
+            hits.append(distance(tick, hand))
             paths.append(hits[-1])
+        elif m.get("passes"):
+            # Compare every physical stroke, including the two sides of a
+            # crossing and the extra release and re-entry on a long star.
+            # Its idle interval belongs only in the free-flight comparison.
+            _, trace, owner, _, _ = traces[id(note)]
+            if owner != hand or m["passes"] != [[p.start, p.end] for p in trace.passes]:
+                raise ValueError(f"Mismatched stroke ownership or timing in {song}")
+            for guide in trace.guides:
+                hits.extend(distance(t, hand) for t in (guide.start, guide.end))
+                paths.extend(distance(t, hand) for t in checkpoints(guide))
         else:
             hits.append(distance(m.get("stroke_start", m["start"]), hand))
             swap = m.get("handoff_s")

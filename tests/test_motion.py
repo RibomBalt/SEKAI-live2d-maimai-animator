@@ -158,6 +158,21 @@ def test_cancelled_playback_preserves_previous_samples_and_images(
     assert set(Path("tmp").iterdir()) | set(evidence.iterdir()) == set(files)
 
 
+def test_contact_order_handles_motion_keys_next_to_the_display_frame():
+    notes = chart("C")
+    a, b, end = 1.0164, 1.0165667, 1 + 1 / 60
+    times = [1, a, b, end]
+    positions = {t: (x + 0j, 200j) for t, x in zip(times, (95, 1.1, 0.49, 0.46))}
+    _, [hit] = assess(notes, {"center": [0, 0], "radius": 100}, times, positions)
+    assert hit["at"] == b
+    # Same beat, before rounding the exact chart time to a motion key.
+    times.insert(1, 1.00000004)
+    positions[1] = (0.67j, 200j)
+    positions[times[1]] = (0.65j, 200j)
+    _, [hit] = assess(notes, {"center": [0, 0], "radius": 100}, times, positions)
+    assert hit["at"] == 1
+
+
 def test_evaluator_distinguishes_subframe_hit():
     notes = chart("C")
     times = [1 - 1 / 60, 1, 1.012, 1 + 1 / 60]
@@ -215,7 +230,33 @@ def test_evidence_matches_distributed_motion(model, suffix):
         assert report["wrist"]["max_sampled_bend_deg"] < 7
         assert report["wrist"]["bend_step_deg"]["maximum"] < 0.5
         assert report["wrist_turn_deg"] < 18
-        assert report["position_px"]["maximum"] < 2
+        # A palm edge can properly be tens of pixels from its driven
+        # centre. Keep both the <2 px centre regression and the sensor gate.
+        assert report["control_px"]["maximum"] < 2
+        assert report["position_px"]["maximum"] <= 24
+        for group in report["touch_strokes"] + report["palm_slides"]:
+            assert group["guide_peak_px"] < 2
+        overlap = report["rail_overlap"]
+        if any(m["paired"] for m in report["palm_slides"]):
+            assert (
+                overlap["samples"] > 0
+                and overlap["overlap"] == 0
+                and overlap["peak_pixels"] == 0
+            )
+        states = report["hand_states"]
+        assert (
+            states["passed"] and not states["failures"] and not states["early_clears"]
+        )
+        assert all(
+            q["free"] and all(f["passed"] for f in q["grips"])
+            for q in states["gestures"]
+        )
+        if id.startswith(("7-wonders-d5", "tsunagite-d6")):
+            assert report["brushes"] and states["gestures"]
+            assert any(
+                g["rest"] and g["rest"][1] - g["rest"][0] > 3.5
+                for g in report["palm_slides"]
+            )
         assert report["motion_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
         assert report["passed"] and report["coverage"] == 1 and report["drift"] == 0
         assert report["overlay_matches_motion"]
@@ -286,7 +327,16 @@ def test_evidence_matches_distributed_motion(model, suffix):
             == timing["explicit_waits"]
         )
         for q in timing["strokes"]:
-            assert q["maximum_px"] < 2
+            paired = any(
+                g["paired"]
+                and g["token"] == q["token"]
+                and g["start"] == q["guide_start_s"]
+                for g in report["palm_slides"]
+            )
+            if paired:
+                assert q["maximum_px"] <= 24
+            else:
+                assert q["maximum_px"] < 2
             assert q["delay_ms"] >= 0
             assert q["stroke_hand"] in ("R", "L")
             assert q["head_s"] + q["wait_ms"] / 1000 == pytest.approx(
@@ -313,6 +363,11 @@ def test_evidence_matches_distributed_motion(model, suffix):
             assert proof[source_hash] == hashlib.sha256(module.read_bytes()).hexdigest()
             if filename == "launches":
                 assert proof["groups"] == timing["wait_ms"]["count"]
+                assert sum(proof["palettes"].values()) == proof["lanes"]
+                if report["brushes"]:
+                    assert proof["brush_samples"] >= sum(
+                        len(event["events"]) for event in report["brushes"]
+                    )
                 assert proof["before_head_samples"] == 2 * proof["lanes"]
                 assert proof["maximum_star_error_px"] < 0.01
                 assert proof["maximum_track_error_px"] < 0.01

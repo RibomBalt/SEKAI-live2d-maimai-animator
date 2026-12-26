@@ -291,7 +291,8 @@ function sheet({ report, type, previous }) {
 
 // Re-evaluate the same chart with the reference motion. Compare complete
 // populations on each side, since a different strategy may reassign a tap.
-function measure(records) {
+async function measure({ records, slides }) {
+  const ends = [];
   const notes = demo.data.notes.filter((n) => n.kind !== "wifi" || n.lane);
   if (notes.length !== records.length) throw Error("Stale contacts");
   function pace(points) {
@@ -343,13 +344,24 @@ function measure(records) {
       const t = n.slide ? hit.end : n.start === n.end ? hit.at : hit.start;
       const h = "RL".indexOf(hand);
       const [px, py] = demo.pose(t)[h];
+      const u0 = data.center[0] + x * data.radius;
+      const v0 = data.center[1] + y * data.radius;
       if (
-        Math.hypot(
-          px - data.center[0] - x * data.radius,
-          py - data.center[1] - y * data.radius,
-        ) > 24
-      )
+        n.slide &&
+        slides?.some(
+          (r) =>
+            r.paired &&
+            r.token === hit.token &&
+            r.start === hit.start &&
+            r.hand === hit.hand,
+        )
+      ) {
+        // Paired rails may end on the same key. Recheck the actual glove
+        // silhouettes while measuring the arm assigned to this branch.
+        ends.push({ time: t, rails: [[i, u0, v0]] });
+      } else if (Math.hypot(px - u0, py - v0) > 24) {
         throw Error("Missing low contact at " + t);
+      }
       const {
         shoulder: [a, b],
         elbow: [u, v],
@@ -393,6 +405,22 @@ function measure(records) {
       stroke_ms: 1000 * (hit.end - hit.stroke_start),
       step,
     });
+  }
+  if (ends.length) {
+    const { contactSurfaces } = await import("/contact.js");
+    const id = new URL(location.href).searchParams.get("song");
+    const songs = await (await fetch("/songs")).json();
+    const urls = songs
+      .find((s) => s.id === id)
+      .textures.map((name) => "/data/" + id + "/" + name);
+    const { rails, separation } = await contactSurfaces(demo, urls, ends);
+    if (rails.length !== ends.length || separation.overlap) {
+      throw Error("Incomplete or overlapping low endpoint replay");
+    }
+    for (const [i, t, gap] of rails) {
+      if (!(gap <= 24 && Math.abs(gap - records[i].end_px) < 0.02))
+        throw Error("Mismatched low slide contact at " + t);
+    }
   }
   const reach = {};
   for (const key of ["4", "5", "both"]) {
@@ -463,10 +491,10 @@ try {
         reference_motion_sha256: before.motion_sha256,
         reference_chart_sha256: before.chart_sha256,
         moc_sha256: report.moc_sha256,
-        before: await old.evaluate(
-          measure,
-          read(path.join(reference, "tmp", song + ".contacts.json")),
-        ),
+        before: await old.evaluate(measure, {
+          records: read(path.join(reference, "tmp", song + ".contacts.json")),
+          slides: before.palm_slides,
+        }),
       };
       if (types.includes("low-keys"))
         previous = await old.evaluate(() => {
@@ -486,10 +514,10 @@ try {
       break;
     }
     if (reference) {
-      const measured = await page.evaluate(
-        measure,
-        read("tmp/" + song + ".contacts.json"),
-      );
+      const measured = await page.evaluate(measure, {
+        records: read("tmp/" + song + ".contacts.json"),
+        slides: report.palm_slides,
+      });
       if (
         measured.reach.both.count !==
         report.low_reaches.filter((k) => k.own_side).length

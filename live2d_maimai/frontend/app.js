@@ -1,3 +1,4 @@
+import { reviewStops } from "./track.js";
 import { backdrops } from "./backdrops.js";
 import { loadModel } from "./core.js";
 import { renderer, player } from "./renderer.js";
@@ -112,6 +113,8 @@ async function init() {
   backdrops();
   const url = "/data/" + current.id + "/";
   const data = await (await fetch(url + "chart.json")).json();
+  if (current.preview)
+    data.config.preview = { ...data.config.preview, ...current.preview };
   audio.src = url + "track.mp3";
   let cover;
   if (current.cover) {
@@ -127,13 +130,24 @@ async function init() {
     .sort((a, b) => a.head - b.head);
   const reviewable = current.verified || rails.length > 0;
   $("wrists").checked = query.get("wrists") === "1";
-  let pose, render, rig, motion;
+  let pose,
+    render,
+    rig,
+    motion,
+    brushes = [];
   async function setup() {
     if (rig) return;
     const buffer = await (await fetch(url + "model.moc3")).arrayBuffer();
     motion = await (await fetch(url + "motion.json")).json();
     rig = loadModel(buffer, data.config.arms);
     pose = player(rig, motion, data.config);
+    if (data.hand_states) {
+      const { measureBrushes } = await import("./contact.js");
+      brushes = await measureBrushes(
+        { data, rig, pose },
+        current.textures.map((name) => url + name),
+      );
+    }
     render = await renderer(
       $("model"),
       rig,
@@ -333,6 +347,39 @@ async function init() {
       }
     }
     const byTime = ([a], [b]) => a - b;
+    const touchArcs = [];
+    for (const stroke of result.touch_strokes ?? []) {
+      const rows = new Map();
+      for (const hit of stroke.hits) {
+        if (!rows.has(hit.time)) rows.set(hit.time, []);
+        rows.get(hit.time).push(hit);
+      }
+      for (const [time, hits] of rows) {
+        const gap = Math.max(...hits.map((hit) => hit.gap_px));
+        touchArcs.push([
+          time,
+          stroke.hand + "  " + hits.map((hit) => hit.token).join(" / "),
+          (stroke.wide ? "掌面间距 " + gap.toFixed(1) + " px　" : "") +
+            "轨迹最大偏差 " +
+            stroke.guide_peak_px.toFixed(2) +
+            " px",
+        ]);
+      }
+    }
+    const rim = (result.rim_sweeps ?? []).map(({ start, lanes }) => {
+      const name = lanes.map((l) => l.hand + " " + l.keys).join(" / ");
+      const end = Math.max(...lanes.map((l) => l.end));
+      const speed = Math.max(...lanes.map((l) => l.speed_change_px.maximum));
+      return [
+        start,
+        name,
+        "时长 " +
+          ((end - start) * 1000).toFixed(1) +
+          " ms　相邻帧步长变化最大 " +
+          speed.toFixed(1) +
+          " px",
+      ];
+    });
     const feeds = (result.touch_slides ?? []).flatMap((r) => {
       const detail =
         "划动 " +
@@ -347,6 +394,11 @@ async function init() {
         [r.end, r.end_hand + " " + r.token + " · 终点", detail],
       ];
     });
+    const { tails, swaps, palms, contacts } = reviewStops(
+      data,
+      result,
+      timecode,
+    );
     const exchanges = new Set();
     for (const r of result.slide_timing?.strokes ?? []) {
       if (r.handoff_s != null && !exchanges.has(r.handoff_s)) {
@@ -369,7 +421,19 @@ async function init() {
         const [time, text, timing] = choice(item);
         const option = new Option(timecode(time) + "   " + text, time);
         if (timing) option.dataset.timing = timing;
-        if (["jack", "feed", "low"].includes(anchor))
+        if (
+          [
+            "jack",
+            "feed",
+            "low",
+            "touch",
+            "rim",
+            "swap",
+            "tail",
+            "palm",
+            "brush",
+          ].includes(anchor)
+        )
           option.dataset.hands = "true";
         menu.append(option);
         if (
@@ -390,6 +454,12 @@ async function init() {
         feeds,
         lows,
         sweeps,
+        touchArcs,
+        rim,
+        tails,
+        swaps,
+        palms,
+        contacts,
         fans,
         parked,
         launches,
@@ -401,6 +471,12 @@ async function init() {
         m.hand + "  " + m.token + " · " + m.px.toFixed(2) + " px",
       ]);
       group("多点扫键", sweeps, (m) => m, "sweep");
+      group("掌面与触摸弧线", touchArcs, (m) => m, "touch");
+      group("外圈扫键", rim, (m) => m, "rim");
+      group("星头换手", swaps, (m) => m, "swap");
+      group("长星留尾与休息", tails, (m) => m, "tail");
+      group("双掌分侧接轨", palms, (m) => m, "palm");
+      group("提前消轨", contacts, (m) => m, "brush");
       group("内外键纵连", jacks, (m) => m, "jack");
       group("触摸接滑轨", feeds, (m) => m, "feed");
       group("WiFi 双手展开", fans, (m) => m, "wifi");
@@ -484,6 +560,9 @@ async function init() {
     data,
     change,
     drawLayers,
+    get brushes() {
+      return brushes;
+    },
   };
 }
 init().catch((e) => {

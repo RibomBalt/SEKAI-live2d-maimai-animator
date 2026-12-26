@@ -48,18 +48,26 @@ class ArmGeometry(Strict):
     forearm_length: PositiveFloat
     reach_depth: PositiveFloat
     stabilize_elbows: bool = Field(default=False, exclude_if=lambda v: not v)
+    palm_slides: bool = Field(default=False, exclude_if=lambda v: not v)
+    sleeve_drop: float = Field(default=0.0, ge=0, le=0.75, exclude_if=lambda v: not v)
+    touch_offset_px: tuple[float, float] = Field(
+        default=(0, 0), exclude_if=lambda v: not any(v)
+    )
 
 
-class Cabinet(Strict):
+class Cabinet(ArmGeometry):
     body_scale: PositiveFloat
     body_origin_y: int
     hand_scale: PositiveFloat
-    upper_length: PositiveFloat
-    forearm_length: PositiveFloat
-    reach_depth: PositiveFloat
-    stabilize_elbows: bool = Field(default=False, exclude_if=lambda v: not v)
     posture: bool = True
     articulation: bool = False
+
+
+class Preview(Strict):
+    """Visual settings only. The score and audio clocks stay fixed."""
+
+    note_speed: float = Field(default=2.4, ge=0.25, le=12)
+    note_size: float = Field(default=1.5, ge=0.25, le=3)
 
 
 class Config(Strict):
@@ -73,6 +81,7 @@ class Config(Strict):
     star_clock: Literal["chart"] = "chart"
     slide_mode: Literal["adaptive", "follow"] = "adaptive"
     expressions: bool = True
+    preview: Preview = Field(default_factory=Preview)
     cabinet: Cabinet | None = None
     arm_profiles: dict[str, ArmGeometry] = Field(default_factory=dict)
 

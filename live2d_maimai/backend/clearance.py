@@ -3,7 +3,7 @@
 from bisect import bisect_left, bisect_right
 from cmath import rect
 from itertools import pairwise
-from math import pi
+from math import pi, sin
 
 from .articulation import ease, smooth
 from .plan import (
@@ -91,6 +91,51 @@ def give_way(path, home, crossings):
     return list(lifts.items())
 
 
+def change_places(arms, paths):
+    """On a double star let one palm pass inside and one above the rim.
+
+    Only a direct exchange of two adjacent heads is eligible. Both release
+    the glass before they move and settle before the actual launches.
+    """
+    by_hand = []
+    for tasks in arms:
+        by_hand.append(
+            {
+                round(b.start, 7): (a, b)
+                for a, b in pairwise(tasks)
+                if b.note
+                and b.note.kind == "slide"
+                and a.stamp is not None
+                and a.start == a.end
+                and abs(a.stamp - b.note.head) < 1e-6
+                and 0.16 < b.start - a.end < 0.68
+                and 0.72 < abs(a.last - b.first) < 0.81
+            }
+        )
+    for key in by_hand[0].keys() & by_hand[1].keys():
+        (a, b), (c, d) = [arm[key] for arm in by_hand]
+        if abs(a.last - d.first) + abs(c.last - b.first) > 1e-6:
+            continue
+        start = max(a.end, c.end) + 0.018
+        end = min(b.start, d.start) - 0.010
+        midpoint = (a.last + c.last) / 2
+        # The player can release the outer button and sweep the other
+        # hand in front of the body. Keep a short approach to the glass.
+        direction = 1 if midpoint.real < 0 else -1
+        for path, origin in zip(paths, (a.last, c.last)):
+            for i, (t, _) in enumerate(path):
+                if not start < t < end:
+                    continue
+                u = ease((t - start) / (end - start))
+                z = midpoint * (1 - 0.21 * sin(pi * u) ** 2) + (
+                    origin - midpoint
+                ) * rect(1, direction * pi * u)
+                r = abs(z)
+                if r > 1:
+                    z *= (1 + 0.07 * (r - 1) / (0.07 + r - 1)) / r
+                path[i] = t, z
+
+
 def coordinate(arms, radius, *, stabilize_elbows=False):
     targets = [exposures(tasks, stabilize_elbows=stabilize_elbows) for tasks in arms]
 
@@ -105,6 +150,9 @@ def coordinate(arms, radius, *, stabilize_elbows=False):
         path = build(h, stops) if stops else initial[h].copy()
         lifts.append(give_way(path, home, crossings))
         paths.append(path)
+    if stabilize_elbows:
+        change_places(arms, paths)
+    for h, (tasks, path) in enumerate(zip(arms, paths)):
         fixed = targets[h]
         fields.append(
             {

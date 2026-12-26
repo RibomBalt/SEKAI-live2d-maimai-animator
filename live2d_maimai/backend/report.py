@@ -72,7 +72,7 @@ def playback(rows, root):
     yield from [
         (
             f"Chrome 运行 Cubism Core 并用 WebGL 2 回放。{passed} / {len(rows)} 份动作通过默认检查。"
-            f"计入帧间扫键、内外键纵连、WiFi 双手展开、错位划动和双弧交点换手后，**{total - misses:,} / {total:,} 个接触命中**。"
+            f"计入帧间扫键、掌面覆盖、内外键纵连、WiFi 双手展开、错位、留尾和交汇处换手后，**{total - misses:,} / {total:,} 个接触命中**。"
             f"最大位置误差 **{peak:.3f} px**，最大时间偏差 **{late:.3f} ms**，其中 {over} 个接触超过 8 ms 的目标。"
         ),
         "",
@@ -85,7 +85,7 @@ def playback(rows, root):
         ),
         f"- **快速交互**　共识别 {trills} 个快速往返三连击，其中 {alternated} 个使用左右手交替。长交互中的三连击允许重叠。",
         f"- **星星错位**　{retimed} 条轨迹推迟起划，保留完整路径和终点时刻。若按原谱滑轨时钟逐时检查，{follow} 条轨迹超出 24 px。起划延迟单列，未并入击打时间误差。",
-        f"- **帧间扫键**　仅看 60 FPS 视频帧会漏采 {fixed} 个接触。按两只手、24 px 容差和单帧最多移动一个相邻键弦长估算，至少 {bound} 个接触无法在固定帧上同时满足条件。{fixed_note}",
+        f"- **帧间扫键**　仅看 60 FPS 视频帧会漏采 {fixed} 个接触。单独按两处掌心、24 px 容差和单帧最多移动一个相邻键弦长估算，至少 {bound} 个接触无法在固定帧上同时满足条件。{fixed_note}",
         "",
         (
             "以上是本工具的判定结果。目标轨迹与时间窗取自谱面，实际手序和误差从磁盘动作回放测得。街机未参与计分。"
@@ -96,7 +96,7 @@ def playback(rows, root):
         "",
         (
             "瞬时击打允许偏差 ±1 帧。保持按 240 Hz 检查，滑轨按 480 Hz 检查，另含每个折点及首尾。"
-            "保持和滑轨固定用手，唯一允许换手的位置为同步镜像双弧的公共折点。WiFi 两边各计一条，中线误差仅作诊断。位置按采样点统计，时间按接触统计。"
+            "保持和每段滑轨固定用手，分掌交汇处可换手，长星休息段保留原断点。WiFi 两边各计一条，中线误差仅作诊断。位置按采样点统计，时间按接触统计。"
         ),
         "",
         "| 动作 | 接触 | 命中率 | 位置 P95 / 最大 (px) | 最大时间偏差 (ms) | 超过 8 ms | 固定帧漏采 | 报告 | 截图 |",
@@ -113,6 +113,110 @@ def playback(rows, root):
 
     if all(r.get("by_kind") for r in rows):
         yield from breakdown(rows)
+
+
+def handplay(rows, root):
+    """Explain physical contact and retain the centre-only diagnostics."""
+    scores = [r for r in rows if "hand_states" in r]
+    if not scores:
+        return
+    hits = [
+        h for r in scores for g in r["touch_strokes"] if g["wide"] for h in g["hits"]
+    ]
+    pairs = [r["rail_overlap"] for r in scores if r["rail_overlap"].get("samples")]
+    traces = [q for r in scores for q in r["palm_slides"]]
+    gestures = [e for r in scores for e in r["hand_states"]["gestures"]]
+    brushes = [q for r in scores for q in r.get("brushes", [])]
+    yield from [
+        "",
+        "## 掌面覆盖与离屏动作",
+        "",
+        (
+            "每只手在音频时间轴上单独记录离屏、触屏与敲击。用回放识别的触点反查手的状态，"
+            "再检查休息手势的抬手深度、手型混合和恢复。星头和滑轨可由不同的手完成。"
+        ),
+        "",
+        (
+            "普通点按与保持按掌心计。宽 Touch 和分掌滑轨按 1080p 手部纹理的实际可见范围计，"
+            "透明度至少为 50% 的像素参与，落在掌内记 0 px，掌外取到最近像素边缘的距离。"
+            "另用掌心对规划轨迹复测位置精度。"
+        ),
+        "",
+        (
+            f"- 掌心控制偏差最大为 {max(r['control_px']['maximum'] for r in scores):.3f} px。"
+            f"共检查 {len(hits)} 个宽 Touch 感应点，其中 {sum(h['center_px'] > 24 for h in hits)} 个距指定掌心超过 24 px。"
+        ),
+        (
+            f"- 分掌滑轨共检查 {sum(q['samples'] for q in pairs):,} 个时刻，"
+            f"其中 {sum(q['overlap'] for q in pairs)} 个时刻两掌纹理重叠。此项限于分掌轨迹的实际划动区间。"
+        ),
+        (
+            f"- {sum(bool(q['rest']) for q in traces)} 条长轨分为前划和补尾，双手空闲时插入 {len(gestures)} 次整理手套或擦汗动作。"
+            f"{len(brushes)} 条已启动轨道被其他触屏动作提前划去一段。"
+            f"越界或整条提前清除的记录有 {sum(len(r['hand_states']['early_clears']) for r in scores)} 条。"
+        ),
+        "",
+        "| 动作 | 掌心控制最大偏差 (px) | 宽 Touch 数 | 分掌轨迹 | 留尾轨迹 | 提前消轨 | 双手状态 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | --- |",
+    ]
+    for r in scores:
+        wide = sum(len(t["hits"]) for t in r["touch_strokes"] if t["wide"])
+        count = sum(t["paired"] for t in r["palm_slides"])
+        split = sum(bool(t["rest"]) for t in r["palm_slides"])
+        label = "通过" if r["hand_states"]["passed"] else "需复核"
+        yield (
+            f"| {r['song']} | {r['control_px']['maximum']:.3f} | {wide} | {count} | {split} | "
+            f"{len(r.get('brushes', []))} | [{label}](evidence/{r['song']}/report.json) |"
+        )
+    for r in scores:
+        song = r["song"]
+        folder = root / "evidence" / song
+
+        def current(name, row=r, path=folder):
+            f = path / (name + ".json")
+            if f.is_file():
+                proof = json.loads(f.read_text())
+                if proof.get("passed") and all(
+                    proof.get(k) == row[k]
+                    for k in ("chart_sha256", "motion_sha256", "song")
+                ):
+                    return proof
+
+        if h := current("handplay"):
+            pause = h["pause"]
+            kind = "整理手套" if pause["gesture"] == "glove" else "擦汗"
+            url = (
+                f"http://127.0.0.1:4173/?song={song}&inspect=tail&t={pause['release']}"
+            )
+            yield ""
+            yield f"### {song} 的长星"
+            yield ""
+            yield (
+                f"[前划结束]({url})在 {pause['release']:.3f} 秒，补尾从 {pause['resume']:.3f} 秒开始。"
+                f"两次划动间隔 {pause['resting_seconds']:.2f} 秒，断点相隔 {pause['restart_gap_px']:.3f} px。"
+                f"[{kind}与补尾](evidence/{song}/tail.jpg) · [逐段实测](evidence/{song}/handplay.json)"
+            )
+            if h.get("transfers"):
+                yield ""
+                yield f"[双 V 换手与 Touch 分工](evidence/{song}/roles.jpg)　对离屏换位和接轨另取 {h['separation']['samples']} 个样本，掌面重叠 {h['separation']['overlap']} 次。"
+                for t in h["transfers"]:
+                    yield ""
+                    yield (
+                        f"- {t['head']:.2f} 秒双 V 的 {t['touch_frames']} 个触屏画面中，"
+                        f"掌心横坐标反序 {t['crossed_frames']} 帧。随后 {t['touch_hand']} 接 Touch，"
+                        f"星星起划附近单帧最大位移 {t['approach_peak_px_per_frame']:.2f} px。"
+                    )
+        if proof := current("wonders"):
+            if not (folder / "wide-touch.jpg").is_file():
+                continue
+            yield ""
+            yield (
+                f"[宽 Touch](evidence/{song}/wide-touch.jpg) · [双扫与腰部动作](evidence/{song}/wheel.jpg) · "
+                f"[机台投影记录](evidence/{song}/wonders.json)"
+            )
+            if proof.get("sleeve_drop") and (folder / "sleeves.jpg").is_file():
+                yield ""
+                yield f"[短投影下的袖子对照](evidence/{song}/sleeves.jpg)"
 
 
 def breakdown(rows):
@@ -218,7 +322,7 @@ def motion(rows):
         yield ""
         yield (
             f"按动作文件的离面曲线单独复核 {count:,} 个接触，掌心到机台平面的最大距离为 {peak:.6f} px。"
-            "击打按实际命中时刻取值，保持和滑轨检查首尾及区间内所有离面关键点。"
+            "击打按实际命中时刻取值，保持和滑轨各段检查首尾及区间内所有离面关键点，长星中途允许抬手。"
         )
     yield from [
         "",
@@ -348,6 +452,21 @@ def launches(root, rows):
             draws.append(draw)
     if not draws:
         return
+    if all("palettes" in d for d in draws):
+        counts = [
+            sum(d["palettes"][tone] for d in draws)
+            for tone in ("normal", "each", "break")
+        ]
+        yield ""
+        yield (
+            f"星头、轨道和移动星标逐条核对。普通蓝色 {counts[0]} 条、双押金色 {counts[1]} 条、绝赞橙红色 {counts[2]} 条，含 WiFi 各分轨。"
+            f"轨道被提前擦过的时段另查 {sum(d['brush_samples'] for d in draws)} 次绘制，移动星标始终使用谱面时钟。"
+        )
+        for d in draws:
+            caption = f"evidence/{d['song']}/star-colors.jpg"
+            if (root / caption).exists():
+                yield ""
+                yield f"[三种星星配色对照]({caption})"
     yield from [
         "",
         (
@@ -389,7 +508,7 @@ def slide_index(root, rows, filename):
     yield ""
     yield (
         f"[逐条起划记录（CSV）]({filename})含 {len(entries):,} 条计分轨迹。"
-        "等待从谱面星头时刻算起，错位延迟从星星启动时刻算起。"
+        "等待从谱面星头时刻算起，错位延迟从星星启动时刻算起。`passes` 记录实际触屏区间，`handoffs` 列出分支交换时刻。"
         "R、L 分别表示角色右手和左手，起止时刻以音频起点为零。"
     )
     explicit = [r for r in entries if r["explicit_wait"]]
@@ -660,7 +779,7 @@ def joints(root, rows):
             "",
             (
                 f"落掌 {settled:,} 帧，偏离停靠点最多 {max(r['settled_px']['maximum'] for r in measured):.3f} px。"
-                f"另有 {raised:,} 帧抬手避让。计入避让帧，"
+                f"另有 {raised:,} 帧抬手，包括避让和休息手势。计入抬手帧，"
                 f"待机掌心到最近按键或触摸中心的最小距离为 {min(r['nearest_sensor_px'] for r in measured):.2f} px，"
                 f"两掌最小间距为 {min(r['minimum_palm_spacing_px'] for r in measured):.2f} px。"
             ),
@@ -821,11 +940,15 @@ def evidence(root, rows):
                 t["instant_hits_and_endpoints_difference_px"]["maximum"]
                 for t in songs.values()
             )
+            peak = max(
+                t["hit_and_path_difference_px"]["maximum"] for t in songs.values()
+            )
             yield from [
                 "",
                 (
                     f"关闭身体动作和表情后独立重算，{contacts:,} 个接触的手序及时间一致，"
                     f"击打和持续段首尾的掌心位置最大差值为 {difference:.3f} px。"
+                    f"计入所有实际保持与滑动采样，最大差值为 {peak:.3f} px。"
                     f"[身体联动对照](evidence/{posture.name})"
                 ),
             ]
@@ -899,7 +1022,7 @@ def evidence(root, rows):
 
 
 def pictures(root, videos):
-    rows = []
+    rows, colors = [], []
     for video in videos:
         song = video["song"]
         path = f"evidence/{song}/pictures.json"
@@ -913,6 +1036,7 @@ def pictures(root, videos):
             or data["chart_sha256"] != video["reference_chart_sha256"]
         ):
             continue
+        colors.extend(data.get("touch_hold_colors", []))
         elbow = data.get("max_elbow_rgb_mae")
         elbow_text = f"{elbow:.2f}" if elbow is not None else "—"
         rows.append(
@@ -935,6 +1059,17 @@ def pictures(root, videos):
             "| --- | ---: | ---: | ---: | ---: | ---: | --- |",
             *rows,
         ]
+        if colors:
+            matched = sum(bool(c["passed"]) for c in colors)
+            yield ""
+            yield (
+                f"在长按中点或零时长触摸的最近帧，从 MP4 解码画面读取上红、右黄、左蓝、下绿四个色块。"
+                f"共 {matched} / {len(colors)} 个 Touch Hold 的四色区分通过检查。"
+            )
+            ref = "evidence/7-wonders-d5-v2/touch-holds.jpg"
+            if (root / ref).exists() and any(v["song"].endswith("-v2") for v in videos):
+                yield ""
+                yield f"[独立谱面和手元的四色触摸长按]({ref})"
 
 
 def report(root=Path("artifacts")):
@@ -957,6 +1092,7 @@ def report(root=Path("artifacts")):
             lines += ["切换模型　" + " · ".join(others), ""]
         lines += [
             *playback(rows, root),
+            *handplay(rows, root),
             *compare_technique(root, rows),
             *technique(rows),
             *motion(rows),

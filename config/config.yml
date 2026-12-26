@@ -8,6 +8,13 @@ slide_mode: adaptive
 # The moving star starts only after the simai wait at the head BPM.
 star_clock: chart
 
+# TAPs, star heads, holds and TOUCH appear 1.28 / note_speed seconds early.
+# Speed is in ring radii per second. Size is relative to the old 64 px
+# sprites on a ring of radius 340 px. Neither setting alters scoring.
+preview:
+  note_speed: 2.4
+  note_size: 1.5
+
 # 1.6 m standing height = 2176 px. The cabinet is 0.5 m across.
 # The contact plane is closer to the lens than the body.
 cabinet:
@@ -23,12 +30,19 @@ cabinet:
 # Both unit costumes use the same deeper stance. Other rigs keep the
 # independently measured projection above unless explicitly configured.
 arm_profiles:
-  v2_15nene_unit: &unit_arm_geometry
+  15nene_unit: &unit_arm_geometry
     upper_length: 420
     forearm_length: 375
     reach_depth: 470
     stabilize_elbows: true
-  15nene_unit: *unit_arm_geometry
+    palm_slides: true
+    # Mirrored vertex offset from the broad contact patch, outward and up.
+    touch_offset_px: [14, 10]
+  v2_15nene_unit:
+    <<: *unit_arm_geometry
+    # Axial cloth depth as a fraction of upper arm length. The bell
+    # and shoulder cap stay together when the arm points at the camera.
+    sleeve_drop: 0.46
 
 # Model right hand (screen left), then model left hand.
 arms:

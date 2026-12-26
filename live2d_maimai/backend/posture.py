@@ -6,6 +6,7 @@ from math import ceil, cos, exp, pi
 
 from .articulation import smooth
 from .plan import frames
+from .sweeps import accents
 
 
 def low_reaches(paths, duration):
@@ -24,12 +25,49 @@ def low_reaches(paths, duration):
     return smooth(envelope, 8)
 
 
-def stage_motion(notes, duration, paths=()):
+def low_landings(notes, paths, length):
+    """Lean towards the midpoint when both palms finish at the lower rim.
+
+    Two rails ending on one sensor have separate palm centres. Their
+    midpoint is a better guide for the shoulders than the next tap.
+    When a slide ends beside the other hand, centre the torso between
+    them instead of already leaning away towards a future note.
+    """
+    support = [(0, 0)] * length
+    if len(paths) != 2 or not all(paths):
+        return support
+
+    def at(path, t):
+        j = bisect_left(path, t, key=lambda pair: pair[0])
+        if j == 0 or j == len(path):
+            return path[0 if not j else -1][1]
+        a, x = path[j - 1]
+        b, y = path[j]
+        return x + (y - x) * ((t - a) / (b - a))
+
+    ends = {n.end for n in notes if n.kind == "slide" and n.path[-1][1].imag > 0.85}
+    for t in sorted(ends):
+        a, b = (at(path, t) for path in paths)
+        if min(a.imag, b.imag) < 0.82 or abs(a.real - b.real) < 0.55:
+            continue
+        tilt = min(5.5, max(-5.5, 7 * (a.real + b.real)))
+        for i in range(max(0, int(t * 30) - 11), min(length, ceil(t * 30) + 11)):
+            dt = i / 30 - t
+            u = min(1, max(0, (abs(dt) - 0.03) / (0.33 if dt < 0 else 0.29)))
+            w = (1 + cos(pi * u)) / 2
+            if w > support[i][0]:
+                support[i] = w, tilt
+    return support
+
+
+def stage_motion(notes, duration, paths=(), *, turn=False):
     # Look ahead just under one beat. Each chord contributes its center of pressure.
     hits = [n for n in notes if n.kind not in ("slide", "wifi")]
     times = [n.start for n in hits]
     points = [n.path[0][1] for n in hits]
     down = low_reaches(paths, duration)
+    drive = accents(notes, duration) if turn else None
+    support = low_landings(notes, paths, len(down)) if turn else None
     pressure = 0j
     energy = 0
     lean = height = 0
@@ -54,9 +92,17 @@ def stage_motion(notes, duration, paths=()):
             -1.15 * energy - 3.35 * max(0, pressure.imag) - 0.8 * pulse - height
         )
         fade = max(0, min(1, t / 0.35, (duration - t) / 0.45))
-        records.append(
-            (t, fade * lean, fade * (height - 3.0 * down[k]), pressure, energy, pulse)
-        )
+        shift = lean
+        rise = height - 3.0 * down[k]
+        extra = ()
+        if drive:
+            tilt, descent, yaw = drive[k]
+            shift = max(-7, min(7, lean + tilt))
+            weight, aim = support[k]
+            shift += weight * (aim - shift)
+            rise = max(-9.65, min(0, rise - descent))
+            extra = (fade * max(-9.5, min(9.5, yaw)),)
+        records.append((t, fade * shift, fade * rise, pressure, energy, pulse, *extra))
     return records
 
 
@@ -86,7 +132,10 @@ def limit_crouch(stage, baseline, paths, arms):
     lifting the torso can make matters worse. Reduce the waist angle locally
     if the arm still cannot reach, then recheck the two hands together.
     """
-    for axis, caps in ((2, (0.5, 0.25, 0.0)), (1, (0.875, 0.75, 0.5, 0.0))):
+    axes = [(2, (0.5, 0.25, 0.0)), (1, (0.875, 0.75, 0.5, 0.0))]
+    if len(stage[0]) > 6:
+        axes.append((6, (0.5, 0.0)))
+    for axis, caps in axes:
         full = stage
         weight = [1.0] * len(stage)
         for cap in caps:
@@ -116,7 +165,11 @@ def at(records, t):
     a, x, y, *_ = records[i]
     b, u, v, *_ = records[i + 1]
     f = (t - a) / (b - a)
-    return x + f * (u - x), y + f * (v - y)
+    torso = x + f * (u - x), y + f * (v - y)
+    if len(records[i]) > 6:
+        yaw = records[i][6]
+        return (*torso, yaw + f * (records[i + 1][6] - yaw))
+    return torso
 
 
 def dense(points):

@@ -33,9 +33,9 @@ export function loadModel(buffer, arms) {
     return matches[0];
   });
   if (hands[0] === hands[1]) throw Error("Both arms use the same palm");
-  function palms() {
+  function palms(raised = []) {
     return hands.map((i, h) => {
-      if (d.opacities[i] < 0.99) throw Error("Palm mesh hidden");
+      if (!raised[h] && d.opacities[i] < 0.99) throw Error("Palm mesh hidden");
       const offset = 2 * arms[h].vertex;
       return Array.from(d.vertexPositions[i].subarray(offset, offset + 2));
     });
@@ -91,9 +91,14 @@ function measurePosture(model, set, palms, arms, ranges) {
   const lean = ranges.ParamBodyAngleZ,
     rise = ranges.ParamPositionY;
   if (lean[0] > -7 || lean[2] < 7 || rise[0] > -8.3) return null;
-  function pose(deg, dy) {
+  // The two shoulders move by different amounts in a torso turn. Fit
+  // each side in the joint yaw/lean space, before vertical translation.
+  const range = ranges.ParamBodyAngleX;
+  const turn = range && range[0] <= -10 && range[2] >= 10;
+  function pose(deg, dy, yaw = 0) {
     set("ParamBodyAngleZ", deg);
     set("ParamPositionY", dy);
+    if (turn) set("ParamBodyAngleX", yaw);
     return [
       [0.25, 0.4],
       [0.75, 0.4],
@@ -107,21 +112,26 @@ function measurePosture(model, set, palms, arms, ranges) {
   }
   const base = pose(0, 0);
   const shifted = pose(0, -5);
-  const stamps = Array.from({ length: 15 }, (_, i) => pose(i - 7, 0));
+  const stamps = (yaw) =>
+    Array.from({ length: 15 }, (_, i) => pose(i - 7, 0, yaw));
+  const table = turn
+    ? Array.from({ length: 11 }, (_, i) => stamps(2 * i - 10))
+    : [stamps(0)];
   return arms.map((_, h) => {
     const [[x, y], [u, v], [a, b]] = base.map((row) => row[h]);
     const det = (u - x) * (b - y) - (v - y) * (a - x);
     if (Math.abs(det) < 1e-7) return null;
-    const angles = stamps.map((items) =>
+    const affine = (items) =>
       [0, 1].flatMap((k) => {
         const [p, q, r] = items.map((item) => item[h][k]);
         const i = ((q - p) * (b - y) - (r - p) * (v - y)) / det;
         const j = ((u - x) * (r - p) - (a - x) * (q - p)) / det;
         return [i, j, p - i * x - j * y];
-      }),
-    );
+      });
+    const turns = table.map((row) => row.map(affine));
     return {
-      angles,
+      angles: turns[turn ? 5 : 0],
+      turns: turn ? turns : null,
       vertical: base[0][h].map((s, k) => (s - shifted[0][h][k]) / 5),
     };
   });

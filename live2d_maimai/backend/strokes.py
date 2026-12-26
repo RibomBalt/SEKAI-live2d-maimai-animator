@@ -1,0 +1,403 @@
+"""Separate the guide's authored clock, the covered rail and its hand path."""
+
+from dataclasses import dataclass, replace
+from itertools import pairwise
+from math import ceil
+
+from .chart import Note
+from .phrasing import beat
+
+
+@dataclass(frozen=True)
+class Trace:
+    source: Note
+    # The complete scored path, cut once at a shared point if the player rests.
+    passes: tuple[Note, ...]
+    # Actual trajectories, one side of a crossing at a time.
+    guides: tuple[Note, ...]
+    paired: bool = False
+    folds: tuple[float, ...] = ()
+    partner: Note | None = None
+
+    def combined(self, *, guide=False):
+        parts = self.guides if guide else self.passes
+        return replace(self.source, path=[p for part in parts for p in part.path])
+
+    @property
+    def rest(self):
+        if len(self.passes) == 2:
+            return self.passes[0].end, self.passes[1].start
+
+    @property
+    def physical(self):
+        return self.paired
+
+
+def piece(n, first, last, begin, end):
+    """Ease only the ends of a stroke. Keep the exact original polyline."""
+
+    def progress(u):
+        # A short, smooth acceleration, a long coast, then deceleration.
+        a = 0.18
+        if u < a:
+            return u * u / (2 * a * (1 - a))
+        if u > 1 - a:
+            return 1 - (1 - u) ** 2 / (2 * a * (1 - a))
+        return (u - a / 2) / (1 - a)
+
+    def inverse(s):
+        a = 0.18
+        if s < a / 2 / (1 - a):
+            return (s * 2 * a * (1 - a)) ** 0.5
+        if s > 1 - a / 2 / (1 - a):
+            return 1 - ((1 - s) * 2 * a * (1 - a)) ** 0.5
+        return s * (1 - a) + a / 2
+
+    path = [(begin, n.at(first)), (end, n.at(last))]
+    for t, z in n.path:
+        if first < t < last:
+            path.append(
+                (begin + (end - begin) * inverse((t - first) / (last - first)), z)
+            )
+    count = ceil((end - begin) * 160)
+    for i in range(1, count):
+        u = i / count
+        path.append(
+            (begin + (end - begin) * u, n.at(first + (last - first) * progress(u)))
+        )
+    return replace(n, path=sorted(path, key=lambda p: p[0]))
+
+
+def split(n):
+    """Leave about one key's arc on the cabinet until the final stroke."""
+    span = n.end - n.start
+    length = sum(abs(x - y) for (_, x), (_, y) in pairwise(n.path))
+    tail = min(0.34 * length, max(0.68, min(1.02, 0.23 * length)))
+    early = max(0.42, (length - tail) / 4.9)
+    late = max(0.29, tail / 2.65)
+    if span < 1.90 or length < 1.0 or span - early - late < 1.05:
+        return (n,)
+    cut = n.end - span * tail / length
+    return (
+        piece(n, n.start, cut, n.start, n.start + early),
+        piece(n, cut, n.end, n.end - late, n.end),
+    )
+
+
+def changes(a, b):
+    """Roots of x on two mirrored paths, including off-vertex meetings."""
+    times = sorted({t for n in (a, b) for t, z in n.path})
+    roots = []
+    for t, u in pairwise(times):
+        x, y = a.at(t).real, a.at(u).real
+        if abs(x) < 1e-8 and a.start < t and (not roots or abs(t - roots[-1]) > 1e-6):
+            roots.append(t)
+        elif x * y < 0 and min(abs(x), abs(y)) > 1e-8:
+            roots.append(t + (u - t) * x / (x - y))
+    return roots
+
+
+def paired(g, radius):
+    """Give each hand the nearest branch of symmetric, overlapping rails."""
+    a, b = g
+    if len(a.passes) != len(b.passes) or any(
+        abs(p.start - q.start) + abs(p.end - q.end) > 1e-5
+        for p, q in zip(a.passes, b.passes)
+    ):
+        return g
+    one, two = a.source, b.source
+    mirrored = abs(one.path[0][1].real) > 0.1 and all(
+        abs(z + two.at(t).conjugate()) < 1e-5 for t, z in one.path
+    )
+    shared = abs(one.path[0][1] - two.path[0][1]) < 1e-5
+    # A common initial segment needs the original tap position until
+    # the second hand has spread. Two instantly diverging branches do not.
+    probe = one.start + min(0.001, (one.end - one.start) / 2)
+    common_start = shared and abs(one.at(probe) - two.at(probe)) < 1e-6
+    joined = abs(one.path[-1][1] - two.path[-1][1]) < 1e-5
+    opposed = all(abs(z + two.at(t)) < 1e-5 for t, z in one.path)
+    if opposed and not any(abs(one.at(t)) < 0.04 for t in changes(one, two)):
+        opposed = False
+    if not (mirrored or opposed or shared or joined):
+        return g
+    if mirrored and not changes(one, two):
+        return g
+    # Pick one lateral order for the entire phrase. Vertical sections
+    # and tiny deviations at a shared sensor cannot flip the two hands.
+    span = max(
+        (
+            x.real - two.at(t).real
+            for t, x in one.path + [(t, one.at(t)) for t, z in two.path]
+        ),
+        key=abs,
+    )
+    sign0 = 1 if span >= 0 else -1
+    paths = [[], []]
+    swaps = []
+    for p, q in zip(a.passes, b.passes):
+        # Preserve corners and densely sample bends at the meeting.
+        steps = ceil((p.end - p.start) * 240)
+        times = {p.start + (p.end - p.start) * i / steps for i in range(1, steps)}
+        times.update(t for r in (p, q) for t, _ in r.path)
+        if mirrored or opposed:
+            roots = [t for t in changes(p, q) if mirrored or abs(p.at(t)) < 0.04]
+            swaps.extend(roots)
+            times.update(roots)
+        work = [[], []]
+        for t in sorted(times):
+            x, y = p.at(t), q.at(t)
+            if opposed:
+                # Two opposite loops can meet at the centre twice. Switch
+                # branches there, not when the hands are a diameter apart.
+                if sum(t > u for u in roots) % 2:
+                    x, y = y, x
+                fade = max(0, min(1, (0.54 - abs(x.imag)) / 0.26))
+                edge = abs(x.real)
+                margin = (127 if t < 0.5 * (p.start + p.end) else 54) / radius
+                outside = (
+                    max(margin, edge) + max(0, 0.09 - abs(edge - margin)) ** 2 / 0.36
+                )
+                sign = 1 if x.real > 0 else -1
+                if abs(x.real) < 1e-5:
+                    sign = (1 if one.path[0][1].real > 0 else -1) * (
+                        1 if t < 0.5 * (p.start + p.end) else -1
+                    )
+                x = complex(x.real + (sign * outside - x.real) * fade, x.imag)
+                y = -x
+                if t < 0.5 * (p.start + p.end):
+                    sag = 38j / radius * max(0.0, 1 - (abs(p.at(t)) / 0.54) ** 2) ** 2
+                    x += sag
+                    y += sag
+            elif mirrored:
+                # Round off the approach rather than reversing at a cusp.
+                sign = 1 if one.path[0][1].real > 0 else -1
+                bottom = max(0, min(1, (x.imag + 0.12) / 0.42))
+                margin = (101 + 44 * bottom) / radius
+                distance = abs(x.real)
+                width = 0.13
+                edge = max(margin, distance) + max(
+                    0, width - abs(distance - margin)
+                ) ** 2 / (4 * width)
+                if a.rest and p is a.passes[0]:
+                    # Preserve the original contact of a direct star tap.
+                    approach = min(1, (t - p.start) / 0.10)
+                    edge = distance + (edge - distance) * approach**2 * (
+                        3 - 2 * approach
+                    )
+                x = complex(sign * edge, x.imag)
+                y = complex(-sign * edge, y.imag)
+            else:
+                sign = sign0
+                middle = (x + y) / 2
+                height = max(0, min(1, (middle.imag + 0.20) / 0.45))
+                upper = min(1, max(0, (-middle.imag - 0.16) / 0.17))
+                upper *= min(1, max(0, (abs((x - y).imag) - abs((x - y).real)) / 0.058))
+                margin = (
+                    209
+                    - 10 * upper
+                    + 71 * height
+                    + 15 * max(0, 1 - (middle.imag / 0.19) ** 2) ** 2
+                ) / radius
+                if shared and joined:
+                    # At the low outside edge both forearms point across
+                    # the instrument. The same lateral spread opens a gap
+                    # between the fingers there. Ease the two palms inward.
+                    u = min(1, max(0, (abs(middle.real) - 0.62) / 0.20))
+                    margin -= 20 / radius * height * u * u * (3 - 2 * u)
+                vertical = abs((x - y).imag)
+                u = max(0, min(1, (vertical - 0.34) / 0.47))
+                margin *= 1 - u * u * (3 - 2 * u)
+                size = margin - sign * (x - y).real
+                amount = max(0, size) + max(0, 0.08 - abs(size)) ** 2 / 0.32
+                if not shared and p is a.passes[0]:
+                    # Distinct heads can be held through the entire wait.
+                    # Blend into the spread only after the guide launches.
+                    u = min(1, (t - p.start) / 0.018)
+                    amount *= u * u * (3 - 2 * u)
+                # Start a shared head with the nearer hand on its sensor.
+                # Balance the offsets as the two branches diverge.
+                share = 0.5
+                if shared and p is a.passes[0]:
+                    share = 0.5 * min(
+                        1.0, max(abs(x - y) * radius / 64, (t - p.start) / 0.11)
+                    )
+                left = 1 - share if one.path[0][1].real * sign < 0 else share
+                x += sign * amount * left
+                y -= sign * amount * (1 - left)
+                # Near the centre the two sets of fingertips face one
+                # another. Place the shared sensor under the fingertips.
+                cover = max(0, 1 - (abs(p.at(t) - q.at(t)) / 0.36) ** 2) ** 2
+                sag = (
+                    38j
+                    / radius
+                    * max(0, 1 - ((middle.imag - 0.04) / 0.35) ** 2) ** 2
+                    * cover
+                    * (2 * share if common_start else 1)
+                )
+                x += sag
+                y += sag
+                # A thumb covers less of the sensor below it than a
+                # fingertip does above it. Aim the higher hand slightly
+                # down and in as the two sensors diverge vertically.
+                dy = x.imag - y.imag
+                weight = min(1, amount * radius / 100) * min(1, abs(dy) * radius / 45)
+                # Keep the lateral separation: translate the pair instead
+                # of driving the higher palm into the opposing fingers.
+                width = abs((p.at(t) - q.at(t)).real)
+                fade = max(0, min(1, (0.235 - width) / 0.128)) if shared else 0
+                thumb = fade**2 * (3 - 2 * fade) * weight / radius
+                push = (1 if dy > 0 else -1) * sign * 8 * thumb
+                x += push + (14j * thumb if dy < 0 else 0)
+                y += push + (14j * thumb if dy > 0 else 0)
+            work[0].append((t, x))
+            work[1].append((t, y))
+        for i, n in enumerate((p, q)):
+            paths[i].append(replace(n, path=work[i]))
+    return tuple(
+        replace(
+            r,
+            guides=tuple(paths[i]),
+            paired=True,
+            folds=tuple(swaps),
+            partner=g[1 - i].source,
+        )
+        for i, r in enumerate(g)
+    )
+
+
+def delayed(traces, delay, radius):
+    # Apply a launch delay to the original geometry before offsetting the
+    # hands: the offset curve and the source rail have different lengths.
+    from .phrasing import shift
+
+    if not delay:
+        return traces
+    fresh = []
+    for trace in traces:
+        n = shift(trace.source, delay)
+        fresh.append(Trace(trace.source, (n,), (n,)))
+    return paired(fresh, radius) if len(fresh) == 2 else fresh
+
+
+def staggered(a, b, radius):
+    """Very long mirrored stars can have slightly different BPM clocks.
+
+    Synchronize the main stroke on the intersection of the two windows.
+    Preserve the two authored lead-ins and releases in the contact data.
+    """
+    begin, end = max(a.start, b.start), min(a.end, b.end)
+    aligned = []
+    for n in (a, b):
+        factor = (end - begin) / (n.end - n.start)
+        line = replace(n, path=[(begin + (t - n.start) * factor, z) for t, z in n.path])
+        parts = split(line)
+        if len(parts) != 2:
+            return ()
+        aligned.append(Trace(line, parts, parts))
+    if any(
+        abs(z + aligned[1].source.at(t).conjugate()) > 1e-5
+        for t, z in aligned[0].source.path
+    ):
+        return ()
+    coupled = paired(aligned, radius)
+    result = []
+    for original, partner, trace in zip((a, b), (b, a), coupled):
+        if not trace.paired:
+            return ()
+
+        def extend(strokes, n=original, finish=original.end):
+            head, tail = strokes
+            if head.start - n.start > 1e-7:
+                head = replace(head, path=[(n.start, head.path[0][1]), *head.path])
+            if finish - tail.end > 1e-7:
+                tail = replace(tail, path=[*tail.path, (finish, tail.path[-1][1])])
+            return head, tail
+
+        result.append(
+            replace(
+                trace,
+                source=original,
+                partner=partner,
+                passes=extend(trace.passes),
+                guides=extend(
+                    trace.guides,
+                    finish=partner.end if len(trace.folds) % 2 else original.end,
+                ),
+            )
+        )
+    return result
+
+
+def designs(notes, config):
+    """Enable palm play only for calibrated rigs and adaptive playback."""
+    if config.get("slide_mode") != "adaptive" or not (config.get("cabinet") or {}).get(
+        "palm_slides"
+    ):
+        return {}
+    grouped = {}
+    for n in notes:
+        if n.kind == "slide":
+            grouped.setdefault((beat(n.start), beat(n.end)), []).append(n)
+    result = {}
+    for (start, end), group in grouped.items():
+        if end - start < 1.9 and len(group) != 2:
+            continue
+        overlaps = [
+            n
+            for n in notes
+            if n not in group and n.start < end - 1e-6 and n.end > start + 1e-6
+        ]
+        if overlaps:
+            if len(group) != 1:
+                continue
+            if len(overlaps) == 1 and overlaps[0].kind == "slide":
+                alt = overlaps[0]
+                if (
+                    0 < alt.start - group[0].start < 0.05
+                    and abs(alt.end - group[0].end) < 0.001
+                ):
+                    for trace in staggered(group[0], alt, config["radius"]):
+                        result[id(trace.source)] = trace
+                continue
+            # A few isolated Touches can be covered by the free hand.
+            if (
+                any(n.kind != "touch" for n in overlaps)
+                or min(n.start for n in overlaps) - start < 0.6
+            ):
+                continue
+        traces = []
+        for n in group:
+            parts = split(n)
+            traces.append(Trace(n, parts, parts))
+        if len(traces) == 2:
+            traces = paired(traces, config["radius"])
+        for trace in traces:
+            if trace.rest or trace.paired:
+                result[id(trace.source)] = trace
+    return result
+
+
+def scheduled_paths(notes, timing, cfg):
+    from .phrasing import clearing_paths
+
+    selected = designs(notes, cfg)
+    return clearing_paths(notes, timing) | {
+        str(i): selected[id(n)].combined().export()["path"]
+        for i, n in enumerate(notes)
+        if id(n) in selected and selected[id(n)].rest
+    }
+
+
+def alternatives(notes, config, windows):
+    """Build the independent verifier's legal stroke clocks from maidata."""
+    grouped = {}
+    for trace in designs(notes, config).values():
+        grouped.setdefault(beat(trace.source.start), []).append(trace)
+    for t, group in grouped.items():
+        yield (
+            t,
+            {
+                offset: delayed(group, offset, config["radius"])
+                for offset in (0, *windows.get(t, ()))
+            },
+        )

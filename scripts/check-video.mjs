@@ -13,8 +13,51 @@ async function digest(file) {
   return hash.digest("hex");
 }
 
-function picks(song, audit, report) {
-  const frames = new Set([0, audit.frames - 1]);
+// The TOUCH HOLD body occupies little of the full frame. A gold-only
+// sprite can pass the global error metric, so inspect all four sectors.
+function holdColors(chart) {
+  const { center, radius, preview } = chart.config;
+  const offset = ((64 * (preview?.note_size ?? 1.5) * radius) / 340) * 0.21;
+  return chart.notes
+    .filter((n) => n.kind === "touch-hold")
+    .map((n) => {
+      const [a, x, y] = n.path[0];
+      const b = n.path.at(-1)[0];
+      return {
+        token: n.token,
+        frame: Math.round(30 * (a + b)),
+        x: center[0] + x * radius,
+        y: center[1] + y * radius,
+        offset,
+      };
+    });
+}
+
+function checkHold(rgb, { token, frame, x, y, offset }) {
+  const pixels = Buffer.from(rgb, "base64");
+  const samples = [
+    [0, -1],
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+  ].map(([u, v]) => {
+    const i = Math.floor((x + u * offset - 384) / 2);
+    const j = Math.floor((y + v * offset) / 2);
+    const p = (j * 576 + i) * 3;
+    return Array.from(pixels.subarray(p, p + 3));
+  });
+  const [red, yellow, blue, green] = samples;
+  const bright = (c, k) => c[k] > Math.max(...c.filter((_, i) => i !== k)) + 25;
+  const passed =
+    bright(red, 0) &&
+    Math.min(yellow[0], yellow[1]) > yellow[2] + 50 &&
+    bright(blue, 2) &&
+    bright(green, 1);
+  return { frame, token, red, yellow, blue, green, passed };
+}
+
+function picks(song, audit, report, holds) {
+  const frames = new Set([0, audit.frames - 1, ...holds.map((h) => h.frame)]);
   for (let k = 900; k < audit.frames; k += 900) {
     frames.add(k - 1);
     frames.add(k);
@@ -22,11 +65,50 @@ function picks(song, audit, report) {
   // Check fast travel, a sweep, a late stroke, a trill and a turn.
   // Sample both a beat of waiting and an explicit 872.1 ms wait around launch.
   // The center-to-button sweep spans two frames just before a dual slide.
-  if (song === "7-wonders-d5" || song === "7-wonders-d5-v2")
+  if (song === "7-wonders-d5" || song === "7-wonders-d5-v2") {
     for (const k of [300, 311, 321, 322, 330, 3524, 3525, 3526, 6690, 6960])
       frames.add(k);
-  if (song === "tsunagite-d6" || song === "tsunagite-d6-v2")
+    for (const t of [
+      51.65, 86.25, 86.43, 86.61, 86.79, 88.214, 88.57, 88.93, 89.107, 91.25,
+      91.43, 91.61, 91.79, 93.214, 93.57, 93.93, 94.107, 104.9, 105, 105.12,
+      105.74, 106.45, 110.15, 110.8, 112.6, 113.95, 115.04, 115.32, 143.7,
+      144.4, 144.65,
+    ])
+      frames.add(Math.round(t * 60));
+  }
+  for (const stroke of report.touch_strokes ?? []) {
+    if (!stroke.wide) continue;
+    for (
+      let k = Math.floor(stroke.start * 60);
+      k <= Math.ceil(stroke.end * 60);
+      k++
+    )
+      frames.add(k);
+  }
+  if (song === "tsunagite-d6" || song === "tsunagite-d6-v2") {
     for (const k of [336, 374, 420, 624, 650, 675, 676, 681]) frames.add(k);
+    // Each beat of the trill. Keep the intervening releases on the shared key.
+    for (let j = 0; j < 24; j++)
+      frames.add(Math.round(60 * (57.87956 + (j * 15) / 177.6)));
+    for (let i = 0; i < 6; i++) {
+      const t = 76.7984774 + (i * 120) / 177.6;
+      for (const dt of [0, 7.5 / 177.6, 15 / 177.6])
+        frames.add(Math.round(60 * (t + dt)));
+    }
+    for (const [a, b] of [
+      [58.8, 59.16],
+      [147.4, 147.75],
+      [148.08, 148.43],
+      [148.75, 149.1],
+    ])
+      for (let k = Math.floor(a * 60); k <= Math.ceil(b * 60); k++)
+        frames.add(k);
+    for (const t of [
+      71.3931, 72.0687, 74.7715, 76.7985, 76.8829, 78.91, 80.2613, 82.2039,
+      83.2174, 84.5687, 85.9201, 86.258,
+    ])
+      for (const delta of [-1, 0, 1]) frames.add(Math.round(t * 60) + delta);
+  }
   // Decode every repeated strike on its actual nearest presentation frame.
   // Keep the other hand's release visible in that very same exposure.
   for (const group of report.jacks ?? [])
@@ -41,6 +123,18 @@ function picks(song, audit, report) {
     for (let k = first; k <= last; k++) frames.add(k);
   }
   const moments = [
+    ...(report.palm_slides ?? []).flatMap((q) => [
+      ...q.handoffs,
+      ...q.passes.flatMap(([a, b]) => [a, (a + b) / 2, b]),
+    ]),
+    ...(report.hand_states?.gestures ?? []).flatMap(({ start: a, end: b }) => [
+      a,
+      (a + b) / 2,
+      b,
+    ]),
+    ...(report.brushes ?? []).map(
+      ({ events }) => Math.ceil(events[0][0] * 60) / 60,
+    ),
     report.slide_timing?.strokes.find((q) => q.handoff_s != null)?.handoff_s,
     report.low_reaches?.find((q) => q.own_side && q.key === "4")?.at,
     report.low_reaches?.find((q) => q.own_side && q.key === "5")?.at,
@@ -243,8 +337,17 @@ try {
       catalog.find((s) => s.id === song)?.verified,
       "Record needs fresh motion verification",
     );
-    const indices = picks(song, audit, report);
+    const files = JSON.parse(fs.readFileSync("tmp/catalog.json", "utf8"))[song]
+      .files;
+    const holds = holdColors(
+      JSON.parse(fs.readFileSync(files["chart.json"], "utf8")),
+    );
+    const indices = picks(song, audit, report, holds);
     const read = framesAt(src, indices);
+    const colors = holds.map((h) =>
+      checkHold(read(indices.indexOf(h.frame)), h),
+    );
+    for (const c of colors) if (!c.passed) console.warn(song, c);
     await page.goto(base + "/?song=" + encodeURIComponent(song));
     await page.waitForFunction(() => window.demo || window.failure);
     assert.equal(await page.evaluate(() => window.failure), undefined);
@@ -267,7 +370,8 @@ try {
       chart_sha256: report.chart_sha256,
       method:
         "MP4 pictures selected by decoded frame index vs new Cubism and chart renders at frame / 60. Center 1152 x 1080 at half size. Only foreground alpha >= 253. Mean absolute RGB differences in 0 to 255 for the foreground, within 112 full-size pixels of either palm, and separately around each available elbow. Neighbors with at least 36 px displacement must match worse in their own hand regions.",
-      passed: checks.every((c) => c.passed),
+      touch_hold_colors: colors,
+      passed: checks.every((c) => c.passed) && colors.every((c) => c.passed),
       max_rgb_mae: Math.max(...checks.map((q) => q.rgb_mae)),
       max_hand_rgb_mae: Math.max(...checks.map((q) => q.hand_rgb_mae)),
       max_elbow_rgb_mae: elbows.length

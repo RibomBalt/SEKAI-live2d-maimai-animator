@@ -1,11 +1,20 @@
 // Run after maimai batch and verify. The UI must work with an audio clock,
 // chart, model and editing modes, precise seeking and the real local HTTP server.
 import assert from "node:assert/strict";
+import {
+  stateAt,
+  brushEvents,
+  visibleFrom,
+} from "../live2d_maimai/frontend/track.js";
 import { launch } from "../live2d_maimai/frontend/chrome.mjs";
-import { serve } from "../live2d_maimai/frontend/server.mjs";
+import { previewOptions, serve } from "../live2d_maimai/frontend/server.mjs";
 
-import { armPose } from "../live2d_maimai/frontend/camera.js";
-import { railTime, timecode } from "../live2d_maimai/frontend/chart.js";
+import { armPose, sleeveAxis } from "../live2d_maimai/frontend/camera.js";
+import {
+  approach,
+  railTime,
+  timecode,
+} from "../live2d_maimai/frontend/chart.js";
 
 // An arm making an outer sweep must keep both bone lengths and a small
 // relative bend, even if a low reach forces the bearing to turn early.
@@ -49,12 +58,104 @@ for (const [a, b, depth, heading] of [
   assert.ok(Math.hypot(dx, dy) >= 0.04 * cam.forearm_length);
 }
 assert.throws(() => armPose(1100, 0, 370, cam, 50, 0, 0), /cannot reach/);
+// Exact pulses are independent of the nearest video exposure.
+const active = [
+  [0, 1, "off"],
+  [1, 1, "tap"],
+  [1, 2, "off"],
+  [2, 2.6, "touch", 1.5, "2-6"],
+  [2.6, 4, "off"],
+];
+assert.equal(stateAt(active, 1), "tap");
+assert.equal(stateAt(active, 1.004), "off");
+assert.equal(stateAt(active, 1.004, true), "tap");
+assert.equal(stateAt(active, 2.4), "touch");
+assert.equal(stateAt(active, 2.61), "off");
+const lane = {
+  start: 2,
+  end: 3,
+  token: "2-7",
+  head: 1.5,
+  sweep: [
+    [2, 0, 0],
+    [3, 1, 0],
+  ],
+};
+const overlaps = brushEvents(
+  lane,
+  { R: active, L: [[1, 2.5, "tap"]] },
+  60,
+  (t, h, [, x]) => {
+    assert.equal(h, "R");
+    assert.ok(t >= 2);
+    return x <= 0.3 || x > 0.9;
+  },
+);
+assert.deepEqual(overlaps, [[2, 2.3, "R"]]);
+lane.brushes = overlaps;
+assert.equal(visibleFrom(lane, 2.4), 2.4);
+assert.equal(visibleFrom(lane, 2.001), 2.3);
+assert.equal(visibleFrom(lane, 1.9), 1.9);
+assert.equal(railTime(lane, 2.001), 2.001);
+assert.equal(visibleFrom(lane, 2.001), 2.3);
+assert.deepEqual(
+  brushEvents({ ...lane, token: "2-6" }, { R: active }, 60, () => true),
+  [],
+);
+assert.deepEqual(
+  brushEvents(
+    lane,
+    {
+      L: [
+        [1, 2.8, "tap"],
+        [2.8, 3, "off"],
+      ],
+    },
+    60,
+    () => true,
+  ),
+  [],
+);
+// Expose a complete brush to the verifier instead of hiding the last pixel.
+assert.deepEqual(
+  brushEvents(lane, { R: [[1.1, 2.1, "touch"]] }, 60, () => true),
+  [[2, 3, "R"]],
+);
+
 const path = { start: 2, end: 5 };
 assert.equal(railTime(path, 1), 2);
 assert.equal(railTime(path, 3), 3);
 assert.equal(railTime(path, 5), 5);
 assert.equal(railTime(path, 1.7), 2);
 assert.equal(timecode(59.99999999999999), "1:00.000");
+for (const speed of [0.25, 2.4, 5, 12]) {
+  assert.equal(approach(1.29 / speed, speed).growth, 0);
+  assert.equal(approach(0.92 / speed, speed).radius, 0.24);
+  assert.ok(Math.abs(approach(0.38 / speed, speed).radius - 0.62) < 1e-10);
+  assert.deepEqual(approach(0, speed), { growth: 1, radius: 1 });
+}
+for (const args of [
+  ["--note-speed", "0"],
+  ["--note-size", "NaN"],
+  ["--note-size", "5"],
+])
+  assert.throws(() => previewOptions(args));
+const custom = previewOptions(["--note-size=1.9", "--note-speed", "3.75"]);
+assert.deepEqual(custom, { note_speed: 3.75, note_size: 1.9 });
+for (const v of [
+  [0, 0],
+  [0, -44],
+  [120, -20],
+  [-9, 18],
+  [0, 420],
+]) {
+  assert.deepEqual(sleeveAxis(v, 420, 0), v);
+  const axis = sleeveAxis(v, 420, 0.46);
+  assert.ok(axis.every(Number.isFinite));
+  assert.ok(Math.hypot(...axis) >= Math.max(180, Math.hypot(...v)) - 0.001);
+  assert.ok(Math.hypot(...axis) <= 420.001);
+}
+assert.deepEqual(sleeveAxis([420, 0], 420, 0.46), [420, 0]);
 
 const browser = await launch();
 const server = await serve();
@@ -64,6 +165,19 @@ try {
     viewport: { width: 1440, height: 900 },
   });
   const errors = [];
+  const modified = await serve(0, custom);
+  try {
+    await page.goto(
+      "http://127.0.0.1:" + modified.address().port + "/?view=chart",
+    );
+    await page.waitForFunction(() => window.demo || window.failure);
+    assert.deepEqual(
+      await page.evaluate(() => demo.data.config.preview),
+      custom,
+    );
+  } finally {
+    modified.close();
+  }
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("response", (r) => {
     if (r.status() >= 400) errors.push(r.url());
@@ -75,6 +189,61 @@ try {
   assert.equal(await page.evaluate(() => window.failure), undefined);
   assert.equal(await page.locator("#model").isVisible(), false);
   assert.equal(await page.locator("#wrists").isHidden(), true);
+  // The simultaneous variant used to replace the four colours with gold.
+  // Test actual canvas pixels in both camera scales, including zero holds.
+  const pads = await page.evaluate(async () => {
+    const { board } = await import("/chart.js");
+    const cfg = await (await fetch("/data/7-wonders-d5-v2/chart.json")).json();
+    const original = cfg.notes.find((n) => n.kind === "touch-hold");
+    const canvas = document.createElement("canvas");
+    canvas.width = 1920;
+    canvas.height = 1080;
+    const ctx = canvas.getContext("2d");
+    const { radius, center, preview } = cfg.config;
+    const checks = [];
+    for (const [flags, duration] of [
+      ["h", 1],
+      ["he", 1],
+      [original.flags, 0],
+    ]) {
+      const n = {
+        ...original,
+        flags,
+        head: 1,
+        path: [
+          [1, 0, 0],
+          [1 + duration, 0, 0],
+        ],
+      };
+      const draw = await board(canvas, { ...cfg, notes: [n] });
+      for (const overlay of [true, false]) {
+        const [cx, cy] = overlay ? center : [960, 540];
+        const r =
+          ((64 * preview.note_size * radius) / 340) *
+          0.21 *
+          (overlay ? 1 : 490 / (radius + 62));
+        for (const t of [0.93, 1, 1 + duration * 0.6, 1 + duration]) {
+          draw(t, [], overlay, false, true);
+          const pixels = [
+            [0, -1],
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+          ].map(([u, v]) =>
+            Array.from(ctx.getImageData(cx + u * r, cy + v * r, 1, 1).data),
+          );
+          checks.push(pixels);
+        }
+      }
+    }
+    return checks;
+  });
+  for (const [red, yellow, blue, green] of pads) {
+    assert.ok(red[0] > Math.max(red[1], red[2]) + 70);
+    assert.ok(Math.min(yellow[0], yellow[1]) > yellow[2] + 70);
+    assert.ok(blue[2] > Math.max(blue[0], blue[1]) + 35);
+    assert.ok(green[1] > Math.max(green[0], green[2]) + 35);
+  }
   const inspections = async (label) =>
     page
       .locator('#inspect optgroup[label^="' + label + '"] option')
@@ -82,6 +251,15 @@ try {
         nodes.map((n) => ({ label: n.label, time: n.value })),
       );
   const trills = await inspections("快速交互");
+  const arc = await inspections("掌面与触摸弧线");
+  assert.equal(arc.filter((a) => +a.time > 99.28 && +a.time < 99.92).length, 8);
+  assert.ok(arc.some((q) => /R\s+E8 \/ B8/.test(q.label)));
+  const rim = await inspections("外圈扫键");
+  assert.ok(
+    rim.some(
+      (q) => q.label.includes("R 8765 / L 1234") && Number(q.time) === 105,
+    ),
+  );
   assert.equal(trills.length, 115);
   assert.match(trills[0].label, /343.*LRL/);
   await page.selectOption("#inspect", trills[0].time);
@@ -93,7 +271,13 @@ try {
     ) < 1e-5,
   );
   const sweeps = await inspections("多点扫键");
-  assert.equal(sweeps.length, 15);
+  // Four B/E groups now fit beneath the two palms on one frame each.
+  assert.equal(sweeps.length, 11);
+  for (const t of [85.9821, 90.9821, 95.9821, 98.4821]) {
+    const touches = sweeps.filter((s) => Math.abs(Number(s.time) - t) < 0.001);
+    assert.equal(touches.length, 1);
+    assert.equal(touches[0].label.split(" / ").length, 4);
+  }
   const seven = sweeps.filter(
     (hit) => Math.abs(+hit.time - 104.4642857) < 0.017,
   );
@@ -197,6 +381,17 @@ try {
   const rests = await inspections("回框待机");
   assert.equal(rests[0].time, "0");
   assert.match(rests[0].label, /R 6–7.*L 2–3/);
+  const swaps = await inspections("星头换手");
+  assert.ok(swaps.some((item) => /R → L 7V52/.test(item.label)));
+  assert.ok(swaps.some((item) => /L → R 8V61/.test(item.label)));
+  const tails = await inspections("长星留尾与休息");
+  assert.ok(tails.some((item) => /整理手套/.test(item.label)));
+  assert.ok(tails.some((item) => /回到断点/.test(item.label)));
+  const brushes = await inspections("提前消轨");
+  assert.ok(
+    brushes.some((item) => Math.abs(Number(item.time) - 52.32143) < 0.0001),
+  );
+  assert.ok((await inspections("双掌分侧接轨")).length >= 2);
   const fans = await inspections("WiFi 双手展开");
   assert.equal(fans.length, 3);
   assert.match(fans[1].label, /1w5.*展开/);
@@ -390,7 +585,9 @@ try {
   const exchange = feeds.find((r) => r.label.includes("双弧交点 · 换手"));
   assert.ok(exchange);
   await page.selectOption("#inspect", { label: exchange.label });
-  assert.ok((await distance()) < 2);
+  // The trajectories meet, but the two rendered palms stay apart.
+  const spacing = await distance();
+  assert.ok(spacing > 190 && spacing < 225);
   assert.match(await page.textContent("#metrics"), /沿原侧返回/);
   const short = feeds.filter(
     (r) => Number(r.time) > 120.71 && Number(r.time) < 120.81,

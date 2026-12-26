@@ -1,0 +1,324 @@
+"""Find wheel gestures and drive the torso over whole phrases."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+from itertools import groupby, pairwise
+from math import ceil, cos, pi
+
+from .geometry import key
+from .phrasing import beat
+
+
+@dataclass(frozen=True)
+class Sweep:
+    start: float
+    end: float
+    keys: tuple[int, ...]
+    direction: int
+
+    @property
+    def travel(self):
+        return key(self.keys[-1]) - key(self.keys[0])
+
+
+def ring_groups(notes):
+    timed = sorted(
+        (n for n in notes if n.kind not in ("slide", "wifi")), key=lambda n: n.start
+    )
+    for time, group in groupby(timed, key=lambda n: beat(n.start)):
+        group = list(group)
+        if all(n.kind in ("tap", "star", "hold") for n in group):
+            yield time, tuple(int(n.token[0]) for n in group)
+        else:
+            yield time, ()
+
+
+def wheel_runs(groups):
+    """Trace adjacent keys in each direction. A hold on the opposite hand
+    can accompany a run. A direction change starts a new phrase.
+    """
+    candidates = []
+    for i, (t, keys) in enumerate(groups):
+        for k in keys:
+            for direction in (1, -1):
+                chain = [k]
+                while (j := i + len(chain)) < len(groups):
+                    stamp, group = groups[j]
+                    if stamp - groups[j - 1][0] > 0.08:
+                        break
+                    next_key = (chain[-1] - 1 + direction) % 8 + 1
+                    if next_key not in group:
+                        break
+                    chain.append(next_key)
+                if len(chain) >= 3:
+                    candidates.append((i, tuple(chain), direction))
+    used = set()
+    runs = []
+    for i, chain, direction in sorted(candidates, key=lambda c: -len(c[1])):
+        # Two descending lanes can converge onto one final button.
+        while chain and (i + len(chain) - 1, chain[-1]) in used:
+            chain = chain[:-1]
+        if len(chain) < 3:
+            continue
+        positions = set(enumerate(chain, i))
+        if positions & used:
+            continue
+        used |= positions
+        runs.append(
+            Sweep(groups[i][0], groups[i + len(chain) - 1][0], chain, direction)
+        )
+    return sorted(runs, key=lambda a: a.start)
+
+
+def accented_runs(notes):
+    """Separate sparse counter-rhythms from a steady, one-hand wheel.
+
+    A grace tap on the extra button can fall *between* two rim steps.
+    Remove it from the wheel search only. It stays in the assignment queue.
+    """
+    rows = list(ring_groups(notes))
+    groups = []
+    for i, (t, keys) in enumerate(rows):
+        if i >= 2 and i + 1 < len(rows) and len(keys) == 1:
+            prev, other = rows[i - 2]
+            a, _ = rows[i - 1]
+            b, _ = rows[i + 1]
+            if (
+                len(other) == 2
+                and keys[0] in other
+                and 0 < t - a < b - a
+                and abs((a - prev) - (b - a)) < 1e-5
+            ):
+                continue
+        groups.append((t, keys))
+    # A group of Touches may occupy the other hand at the final tap.
+    # Only consider the outer key there when extending an existing arc.
+    mixed = {beat(n.start): int(n.token[0]) for n in notes if n.kind == "tap"}
+    index = {t: i for i, (t, _) in enumerate(groups)}
+    last = None
+    for run in wheel_runs(groups):
+        i = index[run.start]
+        arc = groups[i : i + len(run.keys)]
+        doubles = sum(len(g) == 2 for _, g in arc)
+        # The last counter-beat often starts a short reverse sweep.
+        reverse = (
+            last
+            and run.start == last.end
+            and run.direction == -last.direction
+            and run.keys[0] != last.keys[-1]
+        )
+        if not reverse and (len(arc) < 9 or doubles < 2 or doubles * 3 > len(arc)):
+            continue
+        period = (run.end - run.start) / (len(arc) - 1)
+        if not 0.024 <= period <= 0.08 or any(
+            len(g) > 2 or abs(t - run.start - j * period) > 1e-5
+            for j, (t, g) in enumerate(arc)
+        ):
+            continue
+        row = [(t, k) for (t, _), k in zip(arc, run.keys)]
+        if i + len(arc) < len(groups):
+            t, group = groups[i + len(arc)]
+            end_key = (run.keys[-1] - 1 + run.direction) % 8 + 1
+            if (
+                not group
+                and mixed.get(t) == end_key
+                and abs(t - run.end - period) < 1e-5
+            ):
+                row.append((t, end_key))
+        last = run
+        yield row
+
+
+def rail_pickups(notes):
+    """Connect a rim slide to a repeated half-circle on its next beat."""
+    groups = list(ring_groups(notes))
+    index = {t: i for i, (t, _) in enumerate(groups)}
+    for n in notes:
+        if n.kind != "slide" or beat(n.start) not in index or len(n.path) < 3:
+            continue
+        if any(abs(abs(z) - 1) > 1e-5 for _, z in n.path):
+            continue
+        i = index[beat(n.start)]
+        arc = groups[i : i + 8]
+        if len(arc) < 8 or any(len(g) != 1 for _, g in arc):
+            continue
+        keys = [g[0] for _, g in arc]
+        step = (n.end - n.start) / 3
+        direction = 1 if (keys[1] - keys[0]) % 8 == 1 else -1
+        if (
+            not 0.024 <= step <= 0.08
+            or keys[:4] != keys[4:]
+            or any(abs(t - n.start - j * step) > 1e-5 for j, (t, g) in enumerate(arc))
+            or any(
+                abs(n.at(n.start + j * step) + key(k)) > 0.005
+                for j, k in enumerate(keys[:4])
+            )
+            or any((b - a - direction) % 8 for a, b in pairwise(keys[:4]))
+        ):
+            continue
+        # Keep moving through a final chord on the following beat.
+        if i + 8 < len(groups):
+            t, chord = groups[i + 8]
+            opposite = (keys[0] + 3) % 8 + 1
+            if abs(t - n.start - 8 * step) < 1e-5 and set(chord) == {keys[0], opposite}:
+                arc.append((t, (opposite,)))
+        yield n, [(t, g[0]) for t, g in arc]
+
+
+def rim_links(notes, runs):
+    """Destination -> preceding endpoint. Ownership stays a solver choice."""
+    links = defaultdict(dict)
+
+    def connect(rows):
+        for (ta, a), (tb, b) in pairwise(rows):
+            links[tb][key(b)] = ta, key(a)
+
+    for run in runs:
+        connect(run)
+    for rail, arc in rail_pickups(notes):
+        connect(arc[:4])
+        connect(arc[4:])
+        t, k = arc[4]
+        links[t][key(k)] = beat(rail.end), rail.path[-1][1]
+    return links
+
+
+def opposing(groups):
+    """Long ABAB sequences on two opposite buttons, including moving pairs."""
+    chains = []
+    for i in range(len(groups) - 2):
+        t, a = groups[i]
+        _, b = groups[i + 1]
+        end, c = groups[i + 2]
+        if (
+            len(a) == len(b) == 1
+            and a == c
+            and abs(a[0] - b[0]) == 4
+            and end - t < 0.26
+        ):
+            if chains and chains[-1][-1][0] >= t:
+                chains[-1].append(groups[i + 2])
+            else:
+                chains.append(list(groups[i : i + 3]))
+    return [run for run in chains if len(run) >= 4]
+
+
+def continuity(notes):
+    """Keep a sweep in its lane when it goes through the vertical axis."""
+    groups = list(ring_groups(notes))
+    links = set()
+    for (ta, a), (tb, b) in pairwise(groups):
+        if (
+            tb - ta < 0.08
+            and len(a) == len(b) == 2
+            and abs(a[0] - a[1]) == abs(b[0] - b[1]) == 4
+            and min(abs(key(a[0]) - key(k)) for k in b) < 1
+        ):
+            links.add(tb)
+    chains = opposing(groups)
+    for run in chains:
+        links.update(t for t, _ in run[2:])
+    for a, b in pairwise(chains):
+        if (
+            b[0][0] - a[-1][0] < 0.1
+            and min(abs(key(a[-1][1][0]) - key(k[1][0])) for k in b[:2]) < 1
+        ):
+            links.update(t for t, _ in b[:2])
+    # Keep each hand on its arc through a closing two-key hold, and
+    # through a one-handed continuation after the other lane ends.
+    final = {r[-1][0] for r in chains}
+    for i, ((ta, a), (tb, b)) in enumerate(pairwise(groups)):
+        if (
+            ta in final
+            and tb - ta < 0.1
+            and len(b) == 2
+            and abs(b[0] - b[1]) == 4
+            and min(abs(key(a[0]) - key(k)) for k in b) < 1
+        ):
+            links.add(tb)
+            if (
+                i + 2 < len(groups)
+                and groups[i + 2][0] - tb < 0.4
+                and set(groups[i + 2][1]) == set(b)
+            ):
+                links.add(groups[i + 2][0])
+        if (
+            ta in links
+            and len(b) == 1
+            and tb - ta < 0.08
+            and any(abs(key(b[0]) - key(k)) < 1 for k in a)
+        ):
+            links.add(tb)
+    return links
+
+
+def wave(t, peak, lead, tail):
+    phase = (t - peak) / (lead if t < peak else tail)
+    return (1 + cos(pi * phase)) / 2 if abs(phase) < 1 else 0.0
+
+
+def accents(notes, duration):
+    """Wind up, transfer weight through the sweep and release beyond it.
+    Return torso lean, additional descent and axial twist at 30 Hz.
+    """
+    count = ceil(duration * 30) + 1
+    lean = [0.0] * count
+    down = [0.0] * count
+    yaw = [0.0] * count
+    groups = list(ring_groups(notes))
+    coupled = defaultdict(list)
+    for run in wheel_runs(groups):
+        coupled[run.start].append(run)
+
+    for start, runs in coupled.items():
+        end = max(r.end for r in runs)
+        duration_s = end - start
+        pair = len(runs) == 2
+        total = sum(r.direction for r in runs)
+        fall = sum(r.travel for r in runs) / len(runs)
+        drop = pair and not total and fall.imag > 0.6
+        if not pair and len(runs[0].keys) < 4:
+            continue
+        for i in range(
+            max(0, int((start - 0.35) * 30)), min(count, ceil((end + 0.38) * 30))
+        ):
+            t = i / 30
+            if drop:
+                # Tilt the shoulder line parallel to the line joining the
+                # two hands, towards the high end of the common stroke.
+                axis = -fall.real / abs(fall)
+                w = wave(t, start + 0.4 * duration_s, 0.27, 0.32)
+                lean[i] += 6.8 * axis * w
+                yaw[i] -= 4.7 * axis * w
+                down[i] += 4.4 * wave(t, end + 0.032, 0.174, 0.225) - 1.25 * wave(
+                    t, start - 0.073, 0.154, 0.11
+                )
+            elif total:
+                sign = 1 if total > 0 else -1
+                strength = 1 if pair else 0.82
+                peak = wave(t, end + 0.016, 0.145 + duration_s * 0.5, 0.246)
+                wind = wave(t, start - 0.085, 0.21, 0.11 + duration_s * 0.46)
+                twist = sign * strength * (peak - 0.64 * wind)
+                lean[i] += 3.5 * twist
+                yaw[i] += 8.4 * twist
+                down[i] += max(0, fall.imag) * 1.36 * peak
+    for run in opposing(groups):
+        start, end = run[0][0], run[-1][0]
+        q = key(run[0][1][0])
+        # The high and low sides approach vertical, then cross. Repeating
+        # strikes stay on one body pulse rather than shaking every beat.
+        tilt = 2 * q.real * q.imag
+        for i in range(
+            max(0, int((start - 0.25) * 30)), min(count, ceil((end + 0.25) * 30))
+        ):
+            t = i / 30
+            w = wave(
+                t,
+                (start + end) / 2 - 0.035,
+                0.19 + (end - start) / 2,
+                0.19 + (end - start) / 2,
+            )
+            lean[i] += 4.6 * tilt * w
+            yaw[i] += 6.5 * tilt * w
+            down[i] += 1.0 * abs(q.imag) * w
+    return list(zip(lean, down, yaw))

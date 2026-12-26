@@ -113,7 +113,59 @@ def turns(notes):
             yield a, b, c, abs(x - z) < 1e-5
 
 
-def alternation(notes):
+def trill_bridges(notes):
+    """An ostinato continues when the moving voice reaches the same key.
+
+    Require a steady grid, one tap per subdivision and the same button on
+    alternate beats to both sides of the unison. A plain jack is independent.
+    """
+    rows = []
+    busy = -1
+    for t, group in groupby(notes, lambda n: beat(n.start)):
+        group = list(group)
+        solo = len(group) == 1 and group[0].kind == "tap" and t > busy
+        rows.append((t, group[0].token[0] if solo else None))
+        busy = max(busy, *(beat(n.end) for n in group))
+    for i, (t, key) in enumerate(rows):
+        if not key or i < 3 or rows[i - 1][1] == key:
+            continue
+        step = t - rows[i - 1][0]
+        if not 0.067 < step <= 0.125 or rows[i - 2][1] != key:
+            continue
+        end = i
+        while end < len(rows) and rows[end][1] == key:
+            end += 1
+        if (
+            end - i < 3
+            or (end - i) % 2 == 0
+            or end + 1 >= len(rows)
+            or rows[end + 1][1] != key
+            or any(
+                abs(rows[j][0] - t - (j - i) * step) > 1e-5 for j in range(i + 1, end)
+            )
+        ):
+            continue
+        lo, hi = i, end - 1
+        for direction in (-1, 1):
+            k = lo if direction < 0 else hi
+            while 0 <= k + direction < len(rows):
+                stamp, tap = rows[k + direction]
+                if (
+                    tap is None
+                    or abs(abs(stamp - rows[k][0]) - step) > 1e-5
+                    or ((k + direction - i) % 2 == 0 and tap != key)
+                ):
+                    break
+                k += direction
+            if direction < 0:
+                lo = k
+            else:
+                hi = k
+        if lo <= i - 3 and hi >= end + 1:
+            yield rows[lo : hi + 1]
+
+
+def alternation(notes, bridges=None):
     """Cost of playing successive taps with the same hand."""
     links = {}
     for a, b, c, repeat in turns(notes):
@@ -122,6 +174,9 @@ def alternation(notes):
             weight = 32 if repeat else 8
             if t not in links or links[t][1] < weight:
                 links[t] = (beat(before.start), weight)
+    for group in trill_bridges(notes) if bridges is None else bridges:
+        for (a, _), (b, _) in pairwise(group):
+            links[b] = (a, 120)
     return links
 
 
@@ -236,6 +291,17 @@ def windows(notes, mode):
             continue
         nearby = [n for n in strikes if t - 0.000001 <= n.start < t + limit + 0.000001]
         if not nearby:
+            # Explicit decimal waits can put the next stroke a few
+            # microseconds before its predecessor releases the very same
+            # key. Offer a short recovery so a single arm can join them.
+            if len(group) == 1 and any(
+                q.kind == "slide"
+                and q.start < t
+                and 1e-6 < q.end - t < 0.001
+                and abs(q.path[-1][1] - group[0].path[0][1]) < 1e-6
+                for q in notes
+            ):
+                variants[t] = [round(min(0.018, limit), 7)]
             continue
         occupied = any(n.start < t - 1e-6 and n.end > t + 1e-6 for n in notes)
         if (

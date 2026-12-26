@@ -3,8 +3,10 @@ from math import exp, sin
 from . import posture
 from .articulation import gesture
 from .clearance import coordinate
+from .hands import flourishes, look_down, timeline
 from .ik import Arm
 from .plan import arrange
+from .strokes import designs
 
 
 def simplify(points, tolerance):
@@ -28,12 +30,12 @@ def simplify(points, tolerance):
     return [points[i] for i in sorted(keep)]
 
 
-def curve(name, values, duration, ranges, tolerance=0.0008):
+def curve(name, values, duration, ranges, tolerance=0.00015):
     low, _, high = ranges[name]
     points = {}
     for t, v in values:
         if not low <= v <= high:
-            raise ValueError(f"{name} exceeds [{low},{high}]")
+            raise ValueError(f"{name}={v} at {t} exceeds [{low},{high}]")
         points[round(t, 7)] = round(v, 6)
     first, last = min(points), max(points)
     if first < 0 or last > duration + 1e-6:
@@ -108,7 +110,7 @@ def costume_motion(stage, faces):
 def expression(stage, duration):
     glance = 0j
     lag = 0.0
-    for t, _, _, pressure, energy, pulse in stage:
+    for t, _, _, pressure, energy, pulse, *turn in stage:
         fade = max(0, min(1, t, duration - t))
         glance += 0.29 * (pressure - glance)
         lag += 0.16 * (glance.real - lag)
@@ -118,7 +120,12 @@ def expression(stage, duration):
             t,
             {
                 "ParamAngleZ": fade * (2.8 * sin(2.5 * t) - 4.8 * glance.real),
-                "ParamAngleX": fade * (9.2 * glance.real + 2.7 * sin(1.67 * t)),
+                "ParamAngleX": fade
+                * (
+                    9.2 * glance.real
+                    + 2.7 * sin(1.67 * t)
+                    - 0.32 * (turn[0] if turn else 0)
+                ),
                 "ParamAngleY": -fade
                 * (2.4 + energy * 3.8 + 7.5 * glance.imag + 1.4 * pulse),
                 "ParamMouthForm": fade * (0.38 + 0.30 * energy),
@@ -139,7 +146,40 @@ def expression(stage, duration):
         )
 
 
-def generate(notes, duration, rig, config):
+def joint_keys(points, tasks, solve):
+    """Refine joint interpolation inside contact intervals only.
+
+    Every rail corner and every change of the 30 Hz torso curves is
+    already present in points. The target in between is a straight
+    segment in screen space, even with the hands resting on a hold.
+    """
+
+    def insert(t, a, x, u, b, y, depth=0):
+        if depth >= 7 or u - t < 2e-6:
+            return
+        mid = (t + u) / 2
+        z = (a + b) / 2
+        pose = solve(mid, z)
+        if max(abs(r - (p + q) / 2) for p, q, r in zip(x, y, pose)) <= 0.0006:
+            return
+        yield from insert(t, a, x, mid, z, pose, depth + 1)
+        yield mid, *pose
+        yield from insert(mid, z, pose, u, b, y, depth + 1)
+
+    spans = iter((q.start, q.end) for q in tasks if not q.idle and q.end > q.start)
+    span = next(spans, None)
+    last = None
+    for t, z in points:
+        pose = solve(t, z)
+        while span and t > span[1] + 1e-7:
+            span = next(spans, None)
+        if span and last and last[0] >= span[0] - 1e-7:
+            yield from insert(*last, t, z, pose)
+        yield t, *pose
+        last = t, z, pose
+
+
+def generate(notes, duration, rig, config, *, performance=None):
     duration = round(duration, 7)
     if min(n.start for n in notes) < 0 or max(n.end for n in notes) > duration:
         raise ValueError("Chart exceeds decoded audio interval")
@@ -152,18 +192,50 @@ def generate(notes, duration, rig, config):
         and rig.get("posture")
         and all(rig["posture"])
     )
-    arms, timing = arrange(notes, duration, config.slide_mode, radius=config.radius)
+    arms, timing = arrange(
+        notes,
+        duration,
+        config.slide_mode,
+        traces=designs(notes, config.model_dump()),
+        radius=config.radius,
+        touch_offset_px=config.cabinet.touch_offset_px if config.cabinet else (0, 0),
+    )
     paths, lifts = coordinate(
         arms,
         config.radius,
         stabilize_elbows=bool(config.cabinet and config.cabinet.stabilize_elbows),
     )
+    tracks = timeline(arms, duration)
+    gestures_enabled = bool(
+        depth
+        and config.cabinet
+        and config.cabinet.articulation
+        and config.cabinet.palm_slides
+        and config.slide_mode == "adaptive"
+        and all(f"ParamHand{h}{f}" in ranges for h in "RL" for f in "FGIJ")
+    )
+    forms, breaks = flourishes(tracks, paths, lifts, duration, gestures_enabled)
+    if performance is not None:
+        performance.update(hand_states=tracks, rest_gestures=breaks)
     solvers = [Arm(rig, h, config) for h in range(2)]
     stage = posture.stage_motion(notes, duration)
     if moving:
-        stage = posture.limit_crouch(
-            posture.stage_motion(notes, duration, paths), stage, paths, solvers
+        turning = (
+            all(arm.posture.get("turns") for arm in solvers)
+            and ranges["ParamPositionY"][0] <= -9.65
         )
+        stage = posture.limit_crouch(
+            posture.stage_motion(notes, duration, paths, turn=turning),
+            stage,
+            paths,
+            solvers,
+        )
+        if turning:
+            curves.append(
+                curve(
+                    "ParamBodyAngleX", ((p[0], p[6]) for p in stage), duration, ranges
+                )
+            )
         for i, name in enumerate(("ParamBodyAngleZ", "ParamPositionY"), 1):
             curves.append(curve(name, ((p[0], p[i]) for p in stage), duration, ranges))
     for h, (tasks, points) in enumerate(zip(arms, paths)):
@@ -185,13 +257,15 @@ def generate(notes, duration, rig, config):
                     values = [(t, v / 40) for t, v in values]
                     tolerance /= 40
                 curves.append(curve(name, values, duration, ranges, tolerance))
-        poses = []
-        for t, z in points:
+
+        def solve(t, z, arm=arm, h=h):
             u = arm.compensate(z, *posture.at(stage, t)) if moving else z
             try:
-                poses.append((t, *arm.solve(u)))
+                return arm.solve(u)
             except ValueError as error:
                 raise ValueError(f"hand {h} at {t:.5f} {z} {error}") from error
+
+        poses = list(joint_keys(points, tasks, solve))
         binding = config.arms[h]
         for j in [1, 2]:
             curves.append(
@@ -200,12 +274,23 @@ def generate(notes, duration, rig, config):
                     ((p[0], p[j]) for p in poses),
                     duration,
                     ranges,
-                    0.008,
+                    0.00025,
                 )
             )
+        changed = set()
+        for form, keys in forms[h].items():
+            name = f"ParamHand{'RL'[h]}{form}"
+            base = float(form == "I")
+            curves.append(
+                curve(name, [(0, base), *keys, (duration, base)], duration, ranges)
+            )
+            changed.add(name)
         for name, value in binding.fixed.items():
+            if name in changed:
+                continue
             curves.append(curve(name, [(0, value)], duration, ranges))
     faces = list(expression(stage, duration)) if config.expressions else []
+    look_down(faces, breaks)
     if faces and "ParamHairSideA" in ranges and "ParamHairBackA" in ranges:
         costume_motion(stage, faces)
     for name in faces[0][1] if faces else ():

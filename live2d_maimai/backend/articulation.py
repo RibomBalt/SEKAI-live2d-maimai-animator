@@ -273,7 +273,8 @@ def steady_elbows(clocks, poses, angles, bends, lift, cam, between=()):
             excess.append(0.45 * (speed - max(-16, min(16, speed))))
         excess.append(0.0)
         angles = [a + excess[i + 1] - excess[i] for i, a in enumerate(angles)]
-    return angles
+    # Preserve the Cubism bearing range through a fully foreshortened reach.
+    return [min(55, max(-145, a)) for a in angles]
 
 
 def gesture(tasks, points, side, duration, cfg, transform=None, retreats=()):
@@ -287,6 +288,7 @@ def gesture(tasks, points, side, duration, cfg, transform=None, retreats=()):
     starts = [q.start for q in tasks]
     pairs = [q for q in tasks if q.pad and q.first.imag < -0.6]
     pair_times = [q.start for q in pairs]
+    broad = [q for q in tasks if q.broad]
     for t in clocks:
         i = bisect_right(times, t)
         if not i or i == len(times):
@@ -315,6 +317,22 @@ def gesture(tasks, points, side, duration, cfg, transform=None, retreats=()):
                 weight = ease((0.18 - abs(tap.start - t)) / 0.10)
                 direction = -83 if tap.pad.startswith("A") else -95
                 aim += weight * (direction - aim)
+            for stroke in broad:
+                distance = max(0, stroke.start - t, t - stroke.end)
+                if distance > 0.25:
+                    continue
+                point = stroke.note.at(t)
+                w = ease((0.25 - distance) / 0.17)
+                towards = -69 + 49 * ease((point.imag + 0.12) / 0.42)
+                # Leave room between fingertips while preparing two
+                # adjacent low keys for a long mirrored sweep.
+                if (
+                    stroke.first.imag > 0.85
+                    and abs(stroke.first.real) < 0.4
+                    and stroke.end - stroke.start > 0.65
+                ):
+                    towards -= 25 * ease((0.24 - abs(t - stroke.start)) / 0.16)
+                aim += w * (towards - bend - aim)
             palm = origin + z * cfg.radius
             poses.append(
                 tuple(complex(sign * p.real, p.imag) for p in (palm, shoulder))
@@ -322,7 +340,8 @@ def gesture(tasks, points, side, duration, cfg, transform=None, retreats=()):
         heights.append(delta.imag * cfg.radius)
         bends.append(bend)
         resting = rest_weight(tasks, t, bisect_right(starts, t))
-        angles.append(aim + (-101 - aim) * resting)
+        still = resting * (1 - ease((1 - abs(z.real)) / 0.35))
+        angles.append(aim + (-101 - aim) * still)
 
     # A wide sweep rotates the forearm and palm together. Wrist flexion
     # changes more slowly and is encoded relative to the forearm.

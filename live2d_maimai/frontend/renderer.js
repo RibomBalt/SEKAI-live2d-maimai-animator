@@ -166,10 +166,20 @@ export function player(rig, motion, cfg) {
     ]),
   );
   if (cfg.cabinet?.posture) {
+    armIds.add("ParamBodyAngleX");
     armIds.add("ParamBodyAngleZ");
     armIds.add("ParamPositionY");
   }
-  const project = cfg.cabinet ? camera(rig, cfg) : null;
+  const forms = motion.Curves.map((c) => c.Id).filter((id) =>
+    /^ParamHand[RL][FGJ]$/.test(id),
+  );
+  // The open reference mesh may be hidden only when the hand is
+  // safely lifted. Keep that depth active in the arms-only replay.
+  for (const id of forms) {
+    armIds.add(id);
+    armIds.add("ParamArm" + id.at(-2) + "9");
+  }
+  const project = cfg.cabinet ? camera(rig, cfg, forms) : null;
   const { Curves, Version, Meta } = motion;
   if (
     Version !== 3 ||

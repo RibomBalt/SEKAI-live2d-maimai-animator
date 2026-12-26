@@ -1,3 +1,4 @@
+import { stateAt, visibleFrom } from "./track.js";
 const tau = 2 * Math.PI;
 const mint = "#82f8e2",
   coral = "#ff94b1",
@@ -27,12 +28,24 @@ function at(path, t) {
 export function railTime(n, t) {
   return Math.max(n.start, Math.min(n.end, t));
 }
+// The head first grows in place, then moves outwards at constant speed.
+// This phase never changes the chart time of a hit or a moving guide.
+export function approach(remaining, speed) {
+  const travel = remaining * speed;
+  return {
+    radius: Math.min(1, Math.max(0.24, 1 - travel)),
+    growth: Math.min(1, Math.max(0, (1.28 - travel) / 0.52)),
+  };
+}
 export async function board(canvas, data, cover) {
   const c = canvas.getContext("2d");
   const {
     center: [cx, cy],
     radius: r,
   } = data.config;
+  const speed = data.config.preview?.note_speed ?? 2.4;
+  const scale = ((data.config.preview?.note_size ?? 1.5) * r) / 340;
+  const lead = 1.28 / speed;
   const notes = data.notes;
   let cursor = 0;
   const icons = {};
@@ -44,6 +57,22 @@ export async function board(canvas, data, cover) {
     }
     return icons[name];
   }
+  // Group the approaching star with its own branches. An EACH may be
+  // declared on the head or arise at launch. BREAK takes precedence.
+  // This is display metadata only. Keep all per-note flags unchanged.
+  const paint = new Map();
+  const identity = (n) => n.head + "/" + n.token;
+  for (const n of notes) {
+    if (!["slide", "wifi", "star"].includes(n.kind)) continue;
+    const id = identity(n);
+    const rank = n.flags.includes("b") ? 2 : n.flags.includes("e") ? 1 : 0;
+    paint.set(id, Math.max(paint.get(id) ?? 0, rank));
+  }
+  const styles = [
+    ["", "#35b8ff"],
+    ["-each", "#ffd633"],
+    ["-break", "#ff6b3d"],
+  ];
   for (const [index, n] of notes.entries()) {
     n.start = n.path[0][0];
     n.end = n.path.at(-1)[0];
@@ -57,18 +86,16 @@ export async function board(canvas, data, cover) {
     n.touch = n.kind.startsWith("touch");
     n.each = n.flags.includes("e");
     n.break = n.flags.includes("b");
-    // Separate simultaneous stars already have gold heads. Distinguish
-    // the branches of a shared star with gold rails as well.
-    n.color = n.break
-      ? "#ff9353"
-      : n.each && (!n.slide || n.token.includes("*"))
-        ? gold
-        : n.slide
-          ? mint
-          : coral;
-    if (!n.slide) {
-      const type = n.kind === "star" ? "slide-head" : n.kind;
-      const ex = n.flags.includes("x");
+    const ex = n.flags.includes("x");
+    if (n.slide || n.kind === "star") {
+      const [suffix, color] = styles[paint.get(identity(n))];
+      n.color = color;
+      n.image = icon(
+        "slide-head" + suffix + (ex && suffix !== "-each" ? "-ex" : ""),
+      );
+      n.exRing = ex && suffix === "-each";
+    } else {
+      n.color = n.break ? "#ff9353" : n.each ? gold : coral;
       const suffix = n.break
         ? "-break" + (ex ? "-ex" : "")
         : ex
@@ -78,7 +105,7 @@ export async function board(canvas, data, cover) {
             : "";
       // All TOUCH HOLD faces use the four-colour sprite. The ring still
       // signals EACH, and the progress arc still shows the remaining time.
-      n.image = icon(type === "touch-hold" ? type : type + suffix);
+      n.image = icon(n.kind === "touch-hold" ? n.kind : n.kind + suffix);
     }
   }
   for (const key of ["tap", "hold", "slide-head", "touch"]) icon(key);
@@ -177,6 +204,19 @@ export async function board(canvas, data, cover) {
             "right",
           );
         }
+        if (data.hand_states && !joints) {
+          const mode = stateAt(data.hand_states["RL"[i]], t, true);
+          const label = { tap: "敲击", touch: "触屏", off: "离屏" }[mode];
+          text(
+            label,
+            1802,
+            536 + i * 60,
+            22,
+            mode === "off" ? "#b4bfd2" : i ? coral : mint,
+            700,
+            "right",
+          );
+        }
         circle(x + 10, 526 + i * 60, 9, i ? coral : mint);
         text(
           (i ? "L" : "R") + "     " + Math.round(px) + " , " + Math.round(py),
@@ -231,17 +271,18 @@ export async function board(canvas, data, cover) {
     // drawing the struck TAP for another 130 ms over the stationary star.
     if (n.kind === "star" && n.token.includes("[") && t >= n.head) return;
     const marker = n.slide ? railTime(n, t) : t;
-    const pending = n.slide && overlay ? t : marker;
+    const pending = n.slide && overlay ? visibleFrom(n, t) : marker;
     const route = n.slide && overlay ? n.sweep : n.path;
     const [x, y] = at(route, pending);
     const remain = n.start - t;
+    const { radius, growth } = approach(n.head - t, speed);
     const jack = n.strike && overlay;
     if (jack && remain < 0) return;
     c.save();
     c.globalAlpha = Math.min(
       0.93,
       (n.end - t + 0.135) * 7.4,
-      Math.max(0, (t - n.head + 0.76) * 5),
+      n.slide ? Math.max(0, (growth - 0.62) / 0.38) : 2 * growth,
     );
     if (n.slide) {
       c.globalAlpha *= 0.85;
@@ -282,28 +323,33 @@ export async function board(canvas, data, cover) {
         const [sx, sy] = at(n.path, marker);
         c.translate(sx * r, sy * r);
         c.rotate(n.head * 4 + (marker - n.start) * 6);
-        c.drawImage(icon("slide-head"), -26, -26, 52, 52);
+        const half = 26 * scale;
+        c.drawImage(n.image, -half, -half, 2 * half, 2 * half);
       }
     } else {
-      const distance = (s) =>
-        n.touch ? 1 : Math.min(1, Math.max(0.23, 1 - (s - t) * 1.04));
-      const d = distance(n.start),
+      const d = n.touch ? 1 : radius,
         u = x * r * d,
         v = y * r * d;
       if (n.end > n.start && !n.touch) {
-        const b = distance(n.end);
-        line(u, v, x * r * b, y * r * b, 28, "#ffffffdd");
-        line(u, v, x * r * b, y * r * b, 21, n.color);
+        const b = approach(n.end - t, speed).radius;
+        line(u, v, x * r * b, y * r * b, 28 * scale * growth, "#ffffffdd");
+        line(u, v, x * r * b, y * r * b, 21 * scale * growth, n.color);
       }
       if (n.touch) {
-        circle(u, v, 24 + Math.max(0, remain) * 48, n.color, 3);
+        circle(
+          u,
+          v,
+          scale * (24 + 18 * Math.max(0, remain / lead)),
+          n.color,
+          3,
+        );
       }
       if (n.end > n.start && remain <= 0 && t < n.end) {
         c.beginPath();
         c.arc(
           u,
           v,
-          31,
+          31 * scale,
           -Math.PI / 2,
           (tau * (n.end - t)) / (n.end - n.start) - Math.PI / 2,
         );
@@ -313,17 +359,18 @@ export async function board(canvas, data, cover) {
       }
       // Dense taps otherwise form an opaque column across both palms.
       if (jack) c.globalAlpha *= 0.26;
-      const size = (jack ? 39 : 64) * (0.53 + 0.47 * d);
+      const size = (jack ? 39 : 64) * scale * growth;
       c.translate(u, v);
       if (n.kind === "star") c.rotate(t * 4);
       if (n.kind === "hold") c.rotate(Math.atan2(y, x) + Math.PI / 2);
+      if (n.exRing) circle(0, 0, size * 0.46, "#fff4a2", 3);
       c.drawImage(n.image, -size / 2, -size / 2, size, size);
     }
     c.restore();
     if (t >= n.end && t < n.end + 0.13) {
       const f = (t - n.end) / 0.13;
       c.globalAlpha = 1 - f;
-      circle(x * r, y * r, 25 + 32 * f, n.color, 5);
+      circle(x * r, y * r, scale * 25 + 32 * f, n.color, 5);
       if (n.flags.includes("f"))
         for (let i = 0; i < 12; i++)
           circle(
@@ -407,7 +454,7 @@ export async function board(canvas, data, cover) {
       c.scale(zoom, zoom);
     } else c.translate(cx, cy);
     ring();
-    const active = notes.filter((n) => n.head - 0.76 <= t && n.end + 0.13 > t);
+    const active = notes.filter((n) => n.head - lead < t && n.end + 0.13 > t);
     for (const n of active) if (n.slide) drawNote(n, t, visible);
     for (const n of active.reverse()) if (!n.slide) drawNote(n, t, visible);
     if (visible) for (const n of active) if (n.strike) press(n, palms, t);
