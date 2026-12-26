@@ -84,7 +84,7 @@ def duration(spec, bpm):
     return wait, seconds
 
 
-PART = re.compile(r"(pp|qq|V[1-8]|[-<>^pqvszw])([1-8])(?:\[([\d.:#]+)\])?")
+PART = re.compile(r"(pp|qq|V[1-8]|[-<>^pqvszw])([1-8])(b?)(?:\[([\d.:#]+)\])?")
 
 
 def slide(start, branch, t, bpm, flags, token):
@@ -98,20 +98,22 @@ def slide(start, branch, t, bpm, flags, token):
             raise ValueError(token)
         parts.append(m.groups())
         rest = rest[m.end() :]
-    if not parts or not parts[-1][2]:
+    if not parts or not parts[-1][3]:
         raise ValueError(token)
-    if any(p[2] for p in parts[:-1]) and not all(p[2] for p in parts):
+    if any(p[3] for p in parts[:-1]) and not all(p[3] for p in parts):
         raise ValueError(token)
+    if any(p[2] for p in parts) and "b" not in flags:
+        flags += "b"
     # The token is shared by all branches. Only the first timed section
     # of this branch specifies its wait, even on a segmented slide.
-    explicit_wait = "##" in next(spec for _, _, spec in parts if spec)
+    explicit_wait = "##" in next(spec for _, _, _, spec in parts if spec)
     fan = parts[-1][0] == "w"
     for lane in (-1, 0, 1) if fan else (0,):
         points = []
         path = []
         i = start
         now = None
-        for kind, end, spec in parts:
+        for kind, end, _, spec in parts:
             j = int(end) + (lane if kind == "w" else 0)
             piece = segment(i, kind, j)
             points.extend(piece[bool(points) :])

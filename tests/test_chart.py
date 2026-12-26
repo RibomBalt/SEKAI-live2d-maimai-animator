@@ -266,3 +266,31 @@ def test_every_bundled_star_clock_against_exact_maidata_beats():
                 assert row[1:] == pytest.approx(reference[1:], rel=0, abs=1e-8)
             lanes += len(actual)
     assert (groups, explicit, lanes) == (511, 13, 531)
+
+
+@pytest.mark.parametrize(
+    "token,head_break,slide_break",
+    [
+        ("1b-4[8:1]", True, False),
+        ("4-1[16:3]b", False, True),
+        ("4-1b[16:3]", False, True),
+        ("1b-5b[8:1]", True, True),
+        ("1bw5b[8:1]", True, True),
+    ],
+)
+def test_slide_break_marker_on_head_body_and_both(token, head_break, slide_break):
+    notes = chart(token)
+    head, *bodies = notes
+    assert ("b" in head.flags) is head_break
+    assert bodies and all(("b" in n.flags) is slide_break for n in bodies)
+    assert all(n.head == head.head for n in bodies)
+    assert all(n.end > n.start for n in bodies)
+
+
+def test_each_slide_branch_keeps_its_own_break_flag():
+    head, first, second = chart("1-4b[4:1]*-6[8:1]b")
+    assert "b" not in head.flags
+    assert "e" in first.flags and "b" in first.flags
+    assert "e" in second.flags and "b" in second.flags
+    _, plain, marked = chart("4-1b[16:3]*>2[8:1]")
+    assert "b" in plain.flags and "b" not in marked.flags
