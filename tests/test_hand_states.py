@@ -203,3 +203,25 @@ def test_a_gesture_without_lift_or_recovery_is_rejected():
     motion = {"Curves": [{"Id": "ParamHandRF", "Segments": [0, 1]}]}
     [check] = gesture_checks(chart, motion, tracks)
     assert not check["passed"]
+
+
+def test_coincident_wifi_press_accepts_only_near_identical_physical_contacts():
+    from live2d_maimai.backend.verify import assess
+
+    [note] = score("8")
+    config = {"center": [0, 0], "radius": 340}
+    z = 340 * note.at(1)
+    tracks = {
+        "R": [[0, 1, "off"], [1, 2, "touch"]],
+        "L": [[0, 1, "off"], [1, 1, "tap"], [1, 2, "touch"]],
+    }
+
+    def observed(offset):
+        return assess([note], config, [1], {1: (z + 0.01, z + offset)})[1]
+
+    hits = observed(0.03)
+    assert hits[0]["hand"] == "R" and hits[0]["coincident_hand"] == "L"
+    assert not validate_tracks(tracks, 2, hits)
+    assert validate_tracks(tracks, 2, observed(1.0))
+    tracks["L"].pop(1)
+    assert validate_tracks(tracks, 2, hits)

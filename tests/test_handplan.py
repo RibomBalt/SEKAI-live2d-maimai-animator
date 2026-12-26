@@ -1,0 +1,289 @@
+"""Decompose a score, edit it, replay it, and diagnose conflicting instructions."""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from live2d_maimai.backend import handplan, motion
+from live2d_maimai.backend.chart import parse
+from live2d_maimai.backend.config import Config
+from live2d_maimai.backend.ik import model_file
+from live2d_maimai.backend.phrasing import shift
+from live2d_maimai.backend.plan import PoseError, ScheduleError
+from live2d_maimai.backend.verify import read_strokes, sample_times
+
+
+@pytest.fixture
+def config():
+    config = Config.read()
+    return config.for_model(model_file(config.model))
+
+
+def score(body, bpm=120, grid=4):
+    return parse(f"&title=试验\n&first=1\n&inote_5=({bpm}){{{grid}}}{body},E")
+
+
+def arrange(chart, config, locks=None):
+    meta, notes = chart
+    arms, timing = motion.schedule_score(notes, 10, config, locks)
+    return handplan.describe(notes, meta, arms, timing)
+
+
+def patch(path, chart, config, rows, **headers):
+    path.write_text(json.dumps({**headers, "notes": rows}))
+    meta, notes = chart
+    return handplan.load(path, notes, meta, config.model_dump())
+
+
+def test_edit_head_and_timing_without_editing_chart(tmp_path, config):
+    chart = score("1-5[2:1],,,3")
+    meta, notes = chart
+    original = [n.export() for n in notes]
+    inputs = [
+        {"index": 0, "hand": "L"},
+        {"index": 1, "hand": "R", "stroke_start": 1.58},
+    ]
+    locks = patch(tmp_path / "edit.json", chart, config, inputs)
+    plan = arrange(chart, config, locks)
+    head, slide, tail = plan["notes"]
+    assert head["hand"] == "L" and head["time"] == slide["head"] == 1
+    assert slide["hand"] == "R" and slide["time"] == 1.5
+    assert slide["info"]["passes"] == [[1.58, 2.5, "R"]]
+    assert tail["hand"] == "L" and tail["info"]["hit"] == 2.5
+    assert original == [n.export() for n in notes]
+
+    # The additional candidate clock must be rediscovered in playback.
+    cfg = config.model_dump()
+    variants = handplan.launches(notes, cfg, locks.extra)
+    assert variants == {1.5: [0.08]}
+    samples = sample_times(
+        notes,
+        {"duration": 5, "config": cfg, "manual_starts": locks.extra},
+        {"Curves": []},
+    )
+    rail = notes[1]
+    late = shift(rail, 0.08)
+    assert all(t in samples for t, _ in late.path)
+    for path, delay in [(rail, 0), (late, 0.08)]:
+
+        def gap(t, z, hand, path=path):
+            return 1000 if hand == 0 else abs(z - path.at(t))
+
+        measured = read_strokes(notes, cfg, gap, variants=variants)
+        assert measured[id(rail)][:2] == (delay, 1)
+    assert plan["title"] == meta["title"]
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "8-3[4:1]*q4[4:1]",
+        "1xw5[8:1],,,,,,,,1b,B1,C1f,B5",
+        "Chf[1:0]/B3/E3/B4/B5/B6/E7",
+        "1-5[8:1]/8-4[8:1]",
+        "1,2,3,4,5,6,7,8",
+        "1h[4:1]/1",
+        "1/1",
+        "1-5[1:6]",
+    ],
+)
+def test_plan_round_trip_each_source_event(tmp_path, pattern, config):
+    chart = score(pattern, 238, 32)
+    meta, notes = chart
+    plan = arrange(chart, config)
+    rows = plan["notes"]
+    assert [r["index"] for r in rows] == list(range(len(notes)))
+    path = tmp_path / "plans/plan.json"
+    handplan.write(path, plan)
+    assert json.loads(path.read_text()) == plan
+    assert len(
+        [line for line in path.read_text().splitlines() if '"index"' in line]
+    ) == len(notes)
+    locks = handplan.load(path, notes, meta, config.model_dump())
+    assert arrange(chart, config, locks) == plan
+    if "*" in pattern:
+        assert [r["kind"] for r in rows] == ["star", "slide", "slide"]
+        assert [r["branch"] for r in rows[1:]] == [1, 2]
+    if "w" in pattern:
+        wifi = [r for r in rows if r["kind"] == "wifi"]
+        assert {r["hand"] for r in wifi} == {"L", "R", "both"}
+        assert len({r["hand"] for r in rows[-3:]}) == 1
+    if pattern == "1-5[1:6]":
+        start, end = rows[1]["info"]["passes"]
+        assert start[1] < end[0] and start[2] == end[2]
+
+
+@pytest.mark.parametrize(
+    "rows,problem",
+    [
+        ([{"index": 4, "hand": "L"}], "超出"),
+        ([{"index": 0, "time": 1.1}], "time"),
+        ([{"index": 0, "token": "2"}], "token"),
+        ([{"index": 0, "stroke_start": 1.5}], "只有 slide"),
+        ([{"index": 1, "hand": "both"}], "WiFi"),
+        ([{"index": 1, "hand": "l"}], "无法读取"),
+        ([{"index": 1, "stroke_start": 1.4}], "实际起划"),
+        ([{"index": 1, "stroke_start": 2.5}], "实际起划"),
+        ([{"index": 0}, {"index": 0}], "重复"),
+        ([{"index": 1, "stroke_strat": 1.61}], "stroke_strat"),
+    ],
+)
+def test_fail_closed_on_bad_patch(tmp_path, config, rows, problem):
+    with pytest.raises(ValueError, match=problem):
+        patch(tmp_path / "p", score("1-5[2:1]"), config, rows)
+
+
+def test_identity_and_timing_constraints(tmp_path, config):
+    src = tmp_path / "edit"
+    chart = score("1-5[2:1]/8-4[2:1]")
+    for field in ({"chart_sha256": "other"}, {"difficulty": 1}):
+        with pytest.raises(ValueError):
+            patch(src, chart, config, [], **field)
+    times = [{"index": 2, "stroke_start": 1.6}, {"index": 3, "stroke_start": 1.7}]
+    with pytest.raises(ValueError, match="同时启动"):
+        patch(src, chart, config, times)
+    with pytest.raises(ValueError, match="follow"):
+        patch(src, chart, config.model_copy(update={"slide_mode": "follow"}), times[:1])
+    with pytest.raises(ValueError, match="越过"):
+        patch(
+            src,
+            score("1-5[2:1],3-7[2:1]"),
+            config,
+            [{"index": 1, "stroke_start": 2.01}],
+        )
+    with pytest.raises(ValueError, match="沿轨"):
+        patch(
+            src,
+            score("1xw5[8:1],,,,,,,,1b,B1,C1f,B5", 238, 32),
+            config,
+            [{"index": 2, "stroke_start": 1.28}],
+        )
+
+
+def test_conflict_identifies_both_holds_and_never_retries(tmp_path, config, capsys):
+    chart = score("3h[2:1]/7h[2:1]")
+    locks = patch(
+        tmp_path / "p", chart, config, [{"index": i, "hand": "R"} for i in (0, 1)]
+    )
+    with pytest.raises(ScheduleError, match=r"1\.000000s #0 3h.*R.*#1 7h.*R"):
+        motion.generate(chart[1], 4, None, config, locks=locks, max_attempts=8)
+    assert "重试" not in capsys.readouterr().err
+
+
+def test_retry_owner_and_leave_a_plan_on_manual_failure(monkeypatch, config):
+    meta, notes = score("1,3")
+    plans = []
+
+    def collect(arms, timing):
+        plans.append(handplan.describe(notes, meta, arms, timing))
+
+    def unreachable(*args):
+        if len(plans) == 1:
+            raise PoseError("RL".index(plans[-1]["notes"][0]["hand"]), 1, "reach")
+        return {"motion": True}
+
+    monkeypatch.setattr(motion, "animate", unreachable)
+    result, _ = motion.generate(notes, 5, None, config, on_plan=collect, max_attempts=2)
+    assert result == {"motion": True}
+    assert (
+        len(plans) == 2 and plans[0]["notes"][0]["hand"] != plans[1]["notes"][0]["hand"]
+    )
+    plans.clear()
+    with pytest.raises(ValueError, match=r"手动.*1\.000000s.*reach.*#0.*1"):
+        motion.generate(
+            notes,
+            5,
+            None,
+            config,
+            on_plan=collect,
+            locks=handplan.Locks(),
+            max_attempts=2,
+        )
+    assert len(plans) == 1
+
+
+def test_automatic_retry_has_a_hard_bound(monkeypatch, config):
+    _, notes = score("1,2,3")
+    attempts = []
+
+    def unreachable(*args):
+        attempts.append(args)
+        raise PoseError(1, 1, "reach")
+
+    monkeypatch.setattr(motion, "animate", unreachable)
+    with pytest.raises(ValueError, match="尝试 2 次"):
+        motion.generate(notes, 5, None, config, max_attempts=2)
+    assert len(attempts) == 2
+    with pytest.raises(ValueError, match="positive"):
+        motion.generate(notes, 5, None, config, max_attempts=0)
+
+
+def test_plan_cli_has_no_runtime_dependency_or_catalog_side_effect(tmp_path):
+    root = Path.cwd()
+    cmd = [
+        "maimai",
+        "--config",
+        root / "config/config.yml",
+        "plan",
+        root / "maimai-assets/adx/[DX] 7 Wonders.zip",
+        "--model",
+        root / "public/models/15nene/v2_15nene_unit",
+        "-d",
+        "4",
+        "-o",
+        "score.json",
+    ]
+
+    def run(*options):
+        return subprocess.run(
+            [*cmd, *options],
+            check=False,
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "CHROME": "/no/browser"},
+        )
+
+    assert run().returncode == 0
+    plan = (tmp_path / "score.json").read_bytes()
+    assert len(json.loads(plan)["notes"]) == 705
+    assert not (tmp_path / "tmp/catalog.json").exists()
+    assert run("--plan-in", "score.json").returncode == 2
+    assert (tmp_path / "score.json").read_bytes() == plan
+
+
+def test_template_for_impossible_row_and_shared_fan_press(tmp_path, config):
+    meta, notes = score("1h[1:1]/2h[1:1]/7h[1:1]")
+    template = handplan.template(notes, meta)
+    assert [q["index"] for q in template["notes"]] == [0, 1, 2]
+    assert not any("hand" in q for q in template["notes"])
+    with pytest.raises(ScheduleError):
+        arrange((meta, notes), config)
+    chart = score("8w4[8:1],8")
+    plan = arrange(chart, config)
+    tap = next(row for row in plan["notes"] if row["kind"] == "tap")
+    tap["hand"] = "L" if tap["hand"] == "R" else "R"
+    handplan.write(tmp_path / "w.json", plan)
+    meta, notes = chart
+    locks = handplan.load(tmp_path / "w.json", notes, meta, config.model_dump())
+    assert arrange(chart, config, locks) == plan
+
+
+@pytest.mark.parametrize(("start", "parts"), [(1.65, 2), (3.95, 1)])
+def test_manual_long_slide_recomputes_rest_and_overlay(tmp_path, config, start, parts):
+    from live2d_maimai.backend.strokes import scheduled_paths
+
+    chart = score("1-5[2:3]")
+    meta, notes = chart
+    locks = patch(tmp_path / "p", chart, config, [{"index": 1, "stroke_start": start}])
+    plan = arrange(chart, config, locks)
+    assert len(plan["notes"][1]["info"]["passes"]) == parts
+    handplan.write(tmp_path / "p", plan)
+    loaded = handplan.load(tmp_path / "p", notes, meta, config.model_dump())
+    assert loaded.starts == locks.starts and arrange(chart, config, loaded) == plan
+    preview = scheduled_paths(notes, list(locks.starts.items()), config.model_dump())
+    assert preview["1"][0][0] == pytest.approx(start)
+    assert preview["1"][-1][0] == pytest.approx(notes[1].end)

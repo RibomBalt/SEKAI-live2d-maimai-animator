@@ -1,9 +1,11 @@
-from . import dynamics, palms, posture
+import sys
+
+from . import dynamics, handplan, palms, posture
 from .articulation import bake_projection, gesture
 from .clearance import coordinate
 from .hands import flourishes, look_down, timeline
 from .ik import Arm
-from .plan import arrange
+from .plan import PoseError, ScheduleError, arrange
 from .strokes import designs
 from .unit import UnitArm, sample
 
@@ -34,7 +36,10 @@ def curve(name, values, duration, ranges, tolerance=0.00015):
     points = {}
     for t, v in values:
         if not low <= v <= high:
-            raise ValueError(f"{name}={v} at {t} exceeds [{low},{high}]")
+            reason = f"{name}={v} at {t} exceeds [{low},{high}]"
+            if name.startswith(("ParamArmR", "ParamArmL")):
+                raise PoseError("RL".index(name[len("ParamArm")]), t, reason)
+            raise ValueError(reason)
         points[round(t, 7)] = round(v, 6)
     first, last = min(points), max(points)
     if first < 0 or last > duration + 1e-6:
@@ -187,10 +192,116 @@ def joint_keys(points, tasks, solve):
         last = t, z, pose
 
 
-def generate(notes, duration, rig, config, *, performance=None):
-    duration = round(duration, 7)
-    if min(n.start for n in notes) < 0 or max(n.end for n in notes) > duration:
+def schedule_score(notes, duration, config, locks=None, *, beam=12):
+    """Complete the chart decomposition without requiring a pose solver."""
+    if (
+        min(n.start for n in notes) < 0
+        or max(n.end for n in notes) > round(duration, 7) + 1e-7
+    ):
         raise ValueError("Chart exceeds decoded audio interval")
+    return arrange(
+        notes,
+        round(duration, 7),
+        config.slide_mode,
+        traces=designs(notes, config.model_dump()),
+        radius=config.radius,
+        touch_offset_px=config.cabinet.touch_offset_px if config.cabinet else (0, 0),
+        hands=locks.hands if locks else None,
+        starts=locks.starts if locks else None,
+        beam=beam,
+    )
+
+
+def alternatives(arms, failure):
+    """Try the owner of the failed pose, then its closest neighbours."""
+    jobs = [q for q in arms[failure.side] if q.events]
+    t = failure.time
+    closest = sorted(jobs, key=lambda q: max(0, q.start - t, t - q.end))
+    for job in closest[:4]:
+        if job is not closest[0] and max(0, job.start - t, t - job.end) > 0.50:
+            break
+        yield job.events
+
+
+def generate(
+    notes,
+    duration,
+    rig,
+    config,
+    *,
+    performance=None,
+    locks=None,
+    on_plan=None,
+    max_attempts=3,
+):
+    """Resolve a schedule first. Never retry or override a supplied plan."""
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be positive")
+    manual = locks is not None
+    limit = 1 if manual else max_attempts
+    candidates = []
+    seen = set()
+    beam = 12
+    pose_failure = None
+    for attempt in range(1, limit + 1):
+        try:
+            arms, timing = schedule_score(notes, duration, config, locks, beam=beam)
+        except ScheduleError as error:
+            if manual:
+                raise
+            failure = str(error)
+        else:
+            if on_plan:
+                on_plan(arms, timing)
+            try:
+                motion = animate(
+                    notes, round(duration, 7), rig, config, arms, performance
+                )
+                if performance is not None and locks and locks.extra:
+                    performance["manual_starts"] = locks.extra
+                return motion, timing
+            except PoseError as error:
+                nearby = list(alternatives(arms, error))
+                labels = ", ".join(
+                    handplan.label(notes, i) for group in nearby[:2] for i in group
+                )
+                failure = f"{error}。附近音符 {labels}"
+                if manual:
+                    raise ValueError(f"手动手序冲突，{failure}") from error
+                pose_failure = failure
+                fixes = []
+                for group in nearby:
+                    # Alternative constraints are local. Never swap every
+                    # hit in the song, or silently shift the chart clock.
+                    forced = dict(locks.hands) if locks else {}
+                    forced.update(dict.fromkeys(group, 1 - error.side))
+                    key = tuple(sorted(forced.items()))
+                    if key not in seen:
+                        seen.add(key)
+                        fixes.append(handplan.Locks(hands=forced))
+                # A later failure can be a different passage. Keep the
+                # earlier repair while trying to fix this one first.
+                candidates[:0] = fixes
+        if attempt < limit:
+            if candidates:
+                locks = candidates.pop(0)
+                change = "，".join(f"#{i} → {'RL'[h]}" for i, h in locks.hands.items())
+            else:
+                # A narrow beam may have discarded an earlier free hand.
+                if beam >= 96:
+                    break
+                beam *= 2
+                locks = None
+                change = f"保留 {beam} 条候选手序"
+            print(
+                f"手序重试 {attempt + 1}/{limit}，{failure}。尝试{change}",
+                file=sys.stderr,
+                flush=True,
+            )
+    raise ValueError(f"自动手序尝试 {attempt} 次仍有冲突，{pose_failure or failure}")
+
+
+def animate(notes, duration, rig, config, arms, performance=None):
     curves = []
     ranges = rig["ranges"]
     depth = all(ranges.get(f"ParamArm{hand}9") == [-1, 0, 1] for hand in "RL")
@@ -199,14 +310,6 @@ def generate(notes, duration, rig, config, *, performance=None):
         and config.cabinet.posture
         and rig.get("posture")
         and all(rig["posture"])
-    )
-    arms, timing = arrange(
-        notes,
-        duration,
-        config.slide_mode,
-        traces=designs(notes, config.model_dump()),
-        radius=config.radius,
-        touch_offset_px=config.cabinet.touch_offset_px if config.cabinet else (0, 0),
     )
     native = bool(config.cabinet and config.cabinet.native)
     if native and config.dynamics:
@@ -326,7 +429,7 @@ def generate(notes, duration, rig, config, *, performance=None):
                     return (*pose, fingers) if drives else pose
                 return arm.solve(u)
             except ValueError as error:
-                raise ValueError(f"hand {h} at {t:.5f} {z} {error}") from error
+                raise PoseError(h, t, error) from error
 
         poses = list(joint_keys(points, tasks, solve))
         binding = config.arms[h]
@@ -387,4 +490,4 @@ def generate(notes, duration, rig, config, *, performance=None):
         "FadeInTime": 0,
         "FadeOutTime": 0,
     }
-    return {"Version": 3, "Meta": meta, "Curves": curves, "UserData": []}, timing
+    return {"Version": 3, "Meta": meta, "Curves": curves, "UserData": []}

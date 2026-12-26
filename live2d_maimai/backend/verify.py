@@ -12,7 +12,7 @@ from pathlib import Path
 from statistics import fmean
 from tempfile import TemporaryDirectory
 
-from . import palms
+from . import handplan, palms
 from .chart import parse
 from .contact_states import active_intervals, audit_states, height, lift_curves
 from .geometry import point
@@ -26,7 +26,6 @@ from .phrasing import (
     meeting,
     shift,
     turns,
-    windows,
 )
 from .strokes import alternatives, designs, scheduled_paths
 from .sweeps import wheel_runs
@@ -61,13 +60,14 @@ def stroke_side(hand, t, swap):
     return 1 - hand if swap is not None and t > swap else hand
 
 
-def read_strokes(notes, config, distance):
+def read_strokes(notes, config, distance, *, variants=None):
     """Find the best legal hand clock directly from the model playback.
 
     Evaluate the unshifted path as a separate diagnostic. Both hands must
     agree on the launch of a coupled rail and may not share one hand.
     """
-    variants = windows(notes, config.get("slide_mode", "follow"))
+    if variants is None:
+        variants = handplan.launches(notes, config)
     launches = {}
     for n in notes:
         if n.kind in RAILS and (n.kind != "wifi" or n.lane):
@@ -561,12 +561,13 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
     return groups, fixed
 
 
-def match_traces(notes, config, distance, headings=None):
+def match_traces(notes, config, distance, headings=None, *, variants=None):
     """Identify a whole hand and one launch per coupled group. Use no
     exported assignments or clearing times to select a clock.
     """
     mapping = {}
-    variants = windows(notes, config.get("slide_mode", "follow"))
+    if variants is None:
+        variants = handplan.launches(notes, config)
     indices = {id(n): i for i, n in enumerate(notes)}
     for t, choices in alternatives(notes, config, variants):
         candidates = []
@@ -633,7 +634,9 @@ def strike_order(hit):
     return 3, error, dt
 
 
-def assess(notes, config, times, samples, surfaces=None, *, motion=None):
+def assess(
+    notes, config, times, samples, surfaces=None, *, motion=None, manual_starts=()
+):
     center = complex(*config["center"])
     radius = config["radius"]
     pads = jack_strikes(notes)
@@ -641,14 +644,15 @@ def assess(notes, config, times, samples, surfaces=None, *, motion=None):
     def distance(t, z, hand):
         return abs(center + radius * z - samples[t][hand])
 
-    strokes = read_strokes(notes, config, distance)
+    variants = handplan.launches(notes, config, manual_starts)
+    strokes = read_strokes(notes, config, distance, variants=variants)
     camera = config.get("cabinet") or {}
     headings = (
         palms.replay_angles(motion)
         if motion and camera.get("native") and camera.get("articulation")
         else None
     )
-    styled = match_traces(notes, config, distance, headings)
+    styled = match_traces(notes, config, distance, headings, variants=variants)
     gaps = {(i, u): gap for i, u, gap in (surfaces or {}).get("rails", [])}
     broad = []
 
@@ -791,6 +795,18 @@ def assess(notes, config, times, samples, surfaces=None, *, motion=None):
             "ms": 1000 * delay,
             "frame_px": frame_error,
         }
+        if (
+            n.kind in ("tap", "star")
+            and not pad
+            and start == end
+            and err <= 0.08
+            and (other := distance(t, n.path[0][1], 1 - hand)) <= 0.08
+        ):
+            # Both palms can coincide at an opening fan. Their order
+            # within Cubism's subpixel fitting error does not identify
+            # the pressing hand. Record both independent observations.
+            record["coincident_hand"] = "RL"[1 - hand]
+            record["coincident_px"] = other
         if n.kind == "wifi" and not n.lane:
             middle.append(record)
             continue
@@ -1075,7 +1091,7 @@ def sample_times(notes, chart, motion):
         [n for n in notes if id(n) not in carried], chart["config"].get("radius", 340)
     ):
         times.update(checkpoints(stroke.guide))
-    variants = windows(notes, chart["config"].get("slide_mode", "follow"))
+    variants = handplan.launches(notes, chart["config"], chart.get("manual_starts"))
     for _, choices in alternatives(notes, chart["config"], variants):
         for traces in choices.values():
             for trace in traces:
@@ -1149,7 +1165,13 @@ def _measure(sid, entry, cache):
     }
     surfaces = result.pop("surfaces", None)
     stats, records = assess(
-        notes, chart["config"], times, samples, surfaces, motion=motion
+        notes,
+        chart["config"],
+        times,
+        samples,
+        surfaces,
+        motion=motion,
+        manual_starts=chart.get("manual_starts"),
     )
     poses = dict(result.pop("lower"))
     # The overlay must clear the same geometry as the independently measured

@@ -5,7 +5,14 @@ from cmath import rect
 from itertools import pairwise
 from math import acos, atan2, ceil, cos, degrees, pi, radians, sin, sqrt
 
-from .plan import REST_GAP, rebound, repeated_strike, rest_span, wait_for_slide
+from .plan import (
+    REST_GAP,
+    PoseError,
+    rebound,
+    repeated_strike,
+    rest_span,
+    wait_for_slide,
+)
 
 
 def smooth(values, radius):
@@ -512,14 +519,17 @@ def bake_projection(points, arm, config, transform, channels):
         origin = complex(960, cam.body_origin_y) + cam.body_scale * complex(x, -y)
         delta = complex(*config.center) + z * config.radius - origin
         delta = complex(arm.sign * delta.real, delta.imag)
-        s, angle = project_forearm(
-            delta,
-            curves[9](t),
-            radians(2.5 * curves[8](t) - 45),
-            radians(curves[7](t)),
-            hand,
-            cam,
-        )
+        try:
+            s, angle = project_forearm(
+                delta,
+                curves[9](t),
+                radians(2.5 * curves[8](t) - 45),
+                radians(curves[7](t)),
+                hand,
+                cam,
+            )
+        except ValueError as error:
+            raise PoseError(arm.side, t, error) from error
         length.append((t, min(10, 10 * s / cam.forearm_length)))
         heading.append((t, (degrees(angle) + 45) / 2.5))
     return length, heading, curves

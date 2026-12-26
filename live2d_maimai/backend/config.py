@@ -107,14 +107,23 @@ class Config(Strict):
             raise ValueError("Duplicate joint or fixed parameter")
         return self
 
+    def for_model(self, model):
+        """The scheduler only needs the model's palm calibration, without WebGL."""
+        if (
+            self.cabinet
+            and model
+            and (profile := self.arm_profiles.get(model.parent.name))
+        ):
+            return self.model_copy(
+                update={"cabinet": self.cabinet.model_copy(update=dict(profile))}
+            )
+        return self
+
     def for_rig(self, rig, model=None):
         """Keep the optional camera channels only on compatible costumes."""
-        cam = self.cabinet
+        cam = self.for_model(model).cabinet
         if not cam:
             return self
-        # Resolve by the actual loaded directory, including --model overrides.
-        if model and (profile := self.arm_profiles.get(model.parent.name)):
-            cam = cam.model_copy(update=dict(profile))
         # A few costumes use a compact range for one bearing or lack a
         # depth channel. Both forearms can still turn with their hands.
         ranges = rig["ranges"]

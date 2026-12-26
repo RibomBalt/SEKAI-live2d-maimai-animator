@@ -10,14 +10,21 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parents[1] / "frontend"
 
 
-def probe(model, config):
-    profile = json.dumps(config.model_dump(include={"arms"})["arms"])
+def model_file(model):
     model = Path(model)
     if model.is_dir():
         files = list(model.glob("*.model3.json"))
         if len(files) != 1:
             raise ValueError("Specify one model3.json")
         model = files[0]
+    if not model.is_file():
+        raise ValueError(f"找不到模型文件 {model}")
+    return model
+
+
+def probe(model, config):
+    profile = json.dumps(config.model_dump(include={"arms"})["arms"])
+    model = model_file(model)
     refs = json.loads(model.read_text())["FileReferences"]
     moc = model.parent / refs["Moc"]
     digest = hashlib.sha256(

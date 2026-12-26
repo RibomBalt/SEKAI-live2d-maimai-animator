@@ -4,14 +4,16 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from pydantic import ValidationError
 
+from .backend import handplan
 from .backend.bundle import audio_duration, unpack
 from .backend.chart import difficulties, fields, parse
 from .backend.config import Config, Preview
-from .backend.ik import probe, reachability
-from .backend.motion import generate
+from .backend.ik import model_file, probe, reachability
+from .backend.motion import generate, schedule_score
 from .backend.phrasing import jack_pads
 from .backend.strokes import scheduled_paths
 
@@ -31,11 +33,83 @@ def save(path, data):
     )
 
 
-def build(source, config, model, rig, difficulty=None, output=None, all_levels=False):
-    source = Path(source)
-    base = NAMES.get(
+def source_id(source):
+    return NAMES.get(
         source.stem, hashlib.sha256(str(source.resolve()).encode()).hexdigest()[:12]
     )
+
+
+def song_id(base, level, model):
+    sid = f"{base}-d{level}"
+    if model is None:
+        sid += "-chart"
+    elif model.parent.name == "v2_15nene_unit":
+        sid += "-v2"
+    elif model.parent.name != "15nene_unit":
+        sid += "-" + hashlib.sha256(str(model.resolve()).encode()).hexdigest()[:8]
+    return sid
+
+
+def plan_path(sid, source, target):
+    folder = OUT / "evidence" / sid
+    default = folder / "plan.json"
+    if source and default.resolve() == source.resolve():
+        default = folder / "resolved-plan.json"
+    return target or default
+
+
+def protect(outputs, *inputs):
+    used = {path.resolve() for path in (*inputs, CAT) if path}
+    for path in outputs:
+        dest = path.resolve()
+        if dest in used or path.is_dir():
+            raise ValueError(
+                f"输入、手序、动作和预览文件应使用不同路径，冲突位置 {path}"
+            )
+        used.add(dest)
+
+
+def plan_only(args, config):
+    model = model_file(args.model or config.model)
+    config = config.for_model(model)
+    CAT.parent.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=CAT.parent) as cache:
+        text = unpack(args.source, Path(cache))
+        duration = audio_duration(Path(cache) / "track.mp3")
+    meta, notes = parse(text, args.difficulty)
+    sid = song_id(source_id(args.source), meta["difficulty"], model)
+    target = plan_path(sid, args.plan_in, args.output)
+    if args.template and not args.output:
+        target = target.with_name("template.json")
+    protect(
+        [target], args.plan_in, OUT / f"{sid}.motion3.json", OUT / f"{sid}.chart.json"
+    )
+    if args.template:
+        data = handplan.template(notes, meta)
+    else:
+        locks = (
+            handplan.load(args.plan_in, notes, meta, config.model_dump())
+            if args.plan_in
+            else None
+        )
+        arms, timing = schedule_score(notes, duration, config, locks)
+        data = handplan.describe(notes, meta, arms, timing)
+    handplan.write(target, data)
+    print(f"{sid}  {len(notes)} records  {target}")
+
+
+def build(
+    source,
+    config,
+    model,
+    rig,
+    difficulty=None,
+    output=None,
+    all_levels=False,
+    **options,
+):
+    source = Path(source)
+    base = source_id(source)
     media = OUT / "media" / base
     text = unpack(source, media)
     duration = audio_duration(media / "track.mp3")
@@ -46,17 +120,27 @@ def build(source, config, model, rig, difficulty=None, output=None, all_levels=F
         raise ValueError("No playable inote")
     for level in levels:
         meta, notes = parse(text, level)
-        publish(meta, notes, config, model, rig, duration, media, base, output)
+        publish(
+            meta, notes, config, model, rig, duration, media, base, output, **options
+        )
 
 
-def publish(meta, notes, config, model, rig, duration, media, base, output):
-    sid = f"{base}-d{meta['difficulty']}"
-    if model is None:
-        sid += "-chart"
-    elif model.parent.name == "v2_15nene_unit":
-        sid += "-v2"
-    elif model.parent.name != "15nene_unit":
-        sid += "-" + hashlib.sha256(str(model.resolve()).encode()).hexdigest()[:8]
+def publish(
+    meta,
+    notes,
+    config,
+    model,
+    rig,
+    duration,
+    media,
+    base,
+    output,
+    *,
+    plan_in=None,
+    plan_out=None,
+    max_attempts=3,
+):
+    sid = song_id(base, meta["difficulty"], model)
     chart = OUT / f"{sid}.chart.json"
     if model is None:
         chart = output or chart
@@ -68,9 +152,27 @@ def publish(meta, notes, config, model, rig, duration, media, base, output):
     performance = {}
     files = {"chart.json": chart, "track.mp3": media / "track.mp3"}
     if model is not None:
-        if chart.resolve() == output.resolve():
-            raise ValueError("Motion and preview paths must differ")
-        motion, timing = generate(notes, duration, rig, config, performance=performance)
+        target = plan_path(sid, plan_in, plan_out)
+        protect(
+            [chart, output, target],
+            plan_in,
+            *(media / f for f in ("maidata.txt", "track.mp3", "bg.png")),
+        )
+        locks = handplan.load(plan_in, notes, meta, cfg) if plan_in else None
+
+        def export_plan(arms, timing):
+            handplan.write(target, handplan.describe(notes, meta, arms, timing))
+
+        motion, timing = generate(
+            notes,
+            duration,
+            rig,
+            config,
+            performance=performance,
+            locks=locks,
+            on_plan=export_plan,
+            max_attempts=max_attempts,
+        )
         save(output, motion)
         refs = json.loads(model.read_text())["FileReferences"]
         files["motion.json"] = output
@@ -120,6 +222,7 @@ def main():
     sub = ap.add_subparsers(dest="action", required=True)
     commands = {
         "generate": "生成 motion3 和同步预览",
+        "plan": "仅拆解谱面，导出手序 JSON，不运行姿态求解",
         "chart": "仅生成谱面预览，不加载模型",
         "batch": "处理 maimai-assets/adx 下全部 zip",
         "probe": "测量手部可达性",
@@ -137,10 +240,36 @@ def main():
             cmd.add_argument("--all-difficulties", action="store_true")
         if name == "probe":
             cmd.add_argument("--all-models", action="store_true")
-        if name in ("generate", "chart"):
+        if name in ("generate", "chart", "plan"):
             cmd.add_argument("source", type=Path)
             cmd.add_argument("-d", "--difficulty", type=int)
             cmd.add_argument("-o", "--output", type=Path)
+        if name in ("generate", "plan"):
+            inputs = cmd.add_mutually_exclusive_group() if name == "plan" else cmd
+            inputs.add_argument(
+                "--plan-in",
+                type=Path,
+                help="导入完整或局部手序，保留指定项，冲突时报错",
+            )
+            if name == "plan":
+                inputs.add_argument(
+                    "--template",
+                    action="store_true",
+                    help="仅列出源音符，在尚无可行手序时用于局部指定",
+                )
+        if name == "generate":
+            cmd.add_argument(
+                "--plan-out",
+                type=Path,
+                help="保存实际手序，默认 artifacts/evidence/<ID>/plan.json",
+            )
+        if name in ("generate", "batch"):
+            cmd.add_argument(
+                "--max-attempts",
+                type=positive,
+                default=3,
+                help="自动模式最大总尝试次数（含首次，默认 3），指定手序后只尝试一次",
+            )
     sub.add_parser("report", help="汇总当前匹配的验收报告")
     verify = sub.add_parser("verify", help="浏览器回放与逐判定误差检查")
     verify.add_argument(
@@ -202,11 +331,35 @@ def main():
             help="进度输出到标准错误，默认终端单行、重定向逐行",
         )
     args = ap.parse_args()
-    if getattr(args, "output", None) and any(
-        args.output.resolve().is_relative_to(Path(folder).resolve())
-        for folder in ("public", "maimai-assets")
-    ):
-        ap.error("Original assets are read-only")
+    try:
+        run(ap, args)
+    except (ValueError, OSError) as error:
+        ap.error(str(error))
+
+
+def run(ap, args):
+    outputs = [getattr(args, key, None) for key in ("output", "plan_out")]
+    outputs = [p for p in outputs if p]
+    for path in outputs:
+        if any(
+            path.resolve().is_relative_to(Path(folder).resolve())
+            for folder in ("public", "maimai-assets")
+        ):
+            ap.error("Original assets are read-only")
+    if outputs and hasattr(args, "source"):
+        protect(
+            outputs,
+            args.source,
+            args.config,
+            getattr(args, "plan_in", None),
+            getattr(args, "model", None),
+        )
+        if args.source.is_dir() and any(
+            path.name in ("maidata.txt", "track.mp3", "bg.png")
+            and path.resolve().is_relative_to(args.source.resolve())
+            for path in outputs
+        ):
+            ap.error("Original assets are read-only")
     if args.action == "audit":
         from .backend.audit import audit
 
@@ -254,6 +407,9 @@ def main():
         verify_all(args.songs, args.strict_frames, args.strict_slides)
         return
     config = Config.read(args.config)
+    if args.action == "plan":
+        plan_only(args, config)
+        return
     if args.action in ("generate", "batch", "chart"):
         overrides = {
             name: getattr(args, name)
@@ -293,6 +449,23 @@ def main():
     config = config.for_rig(rig, model)
     if args.action == "batch":
         for source in sorted(Path("maimai-assets/adx").glob("*.zip")):
-            build(source, config, model, rig, all_levels=args.all_difficulties)
+            build(
+                source,
+                config,
+                model,
+                rig,
+                all_levels=args.all_difficulties,
+                max_attempts=args.max_attempts,
+            )
     else:
-        build(args.source, config, model, rig, args.difficulty, args.output)
+        build(
+            args.source,
+            config,
+            model,
+            rig,
+            args.difficulty,
+            args.output,
+            plan_in=args.plan_in,
+            plan_out=args.plan_out,
+            max_attempts=args.max_attempts,
+        )

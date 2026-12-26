@@ -69,9 +69,13 @@ def validate_tracks(tracks, duration, hits):
     for hit in hits:
         mode = "tap" if hit["kind"] in ("star", "tap", "hold") else "touch"
         for h, a, b in active_intervals(hit):
+            candidates = [h]
+            if hit["kind"] in ("tap", "star") and "coincident_hand" in hit:
+                candidates.append(hit["coincident_hand"])
             if not any(
                 t <= a + EPSILON and u >= b - EPSILON and action == mode
-                for t, u, action, *_ in tracks.get(h, ())
+                for side in candidates
+                for t, u, action, *_ in tracks.get(side, ())
             ):
                 failures.append([h, a, b, mode, hit["token"]])
     return failures

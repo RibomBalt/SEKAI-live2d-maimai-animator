@@ -124,8 +124,13 @@ def touch_strokes(notes, radius):
         i += 1
 
 
-def touch_jobs(notes, radius):
+def touch_jobs(notes, radius, *, sources=None):
     strokes = list(touch_strokes(notes, radius))
+    if sources is not None:
+        for stroke in strokes:
+            sources[id(stroke.guide)] = tuple(
+                i for n in stroke.sensors for i in sources[id(n)]
+            )
     covered = {id(n) for stroke in strokes for n in stroke.sensors}
     return sorted(
         [n for n in notes if id(n) not in covered] + [s.guide for s in strokes],

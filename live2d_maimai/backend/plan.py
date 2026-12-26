@@ -57,10 +57,12 @@ class Task:
     ownership: tuple = ()
     attack: float = 0
     rail: Note | None = None
+    # Indices in the source chart, including any sensors sharing this contact.
+    events: tuple[int, ...] = ()
 
     @classmethod
-    def from_note(cls, n):
-        return cls(n.start, n.end, n.path[0][1], n.path[-1][1], n)
+    def from_note(cls, n, events=()):
+        return cls(n.start, n.end, n.path[0][1], n.path[-1][1], n, events=events)
 
     @classmethod
     def tap(cls, t, p, stamp=None):
@@ -114,25 +116,41 @@ def travel(before, after, side):
     )
 
 
-def separate(items):
+def separate(items, hands=None):
     # Co-located tap and slide starts share one contact.
     sustained = [q for q in items if q.end > q.start]
     if len(sustained) > 2:
         raise ValueError("More than two sustained contacts")
     taps = []
     for q in items:
-        if q.start == q.end and not any(
-            abs(q.first - p.first) < 1e-6 for p in taps + sustained
-        ):
+        if q.start != q.end:
+            continue
+        # One physical strike can take a duplicated head or launch a
+        # rail. Attribute it to exactly one of the co-located tasks.
+        matches = [p for p in taps + sustained if abs(p.first - q.first) < 1e-6]
+        if not matches:
             taps.append(q)
-    for q in sustained:
-        onsets = [
-            z for z in items if z.start == z.end and abs(q.first - z.first) < 1e-6
-        ]
-        if onsets:
-            q.stamp = q.start
-            if all(z.note and z.note.kind.startswith("touch") for z in onsets):
-                q.action = "touch"
+            continue
+        if hands and len(matches) > 1:
+            # At a common branch origin either palm can take the single
+            # tap. Prefer a compatible locked branch, then an open one.
+            required = {hands[i] for i in q.events if i in hands}
+            if required:
+
+                def rank(p, required=required):
+                    fixed = {hands[i] for i in p.events if i in hands}
+                    return 0 if fixed == required else (2 if fixed else 1)
+
+                matches.sort(key=rank)
+        match = matches[0]
+        match.events += q.events
+        if match.end > match.start:
+            first = match.stamp is None
+            match.stamp = match.start
+            if first and q.note and q.note.kind.startswith("touch"):
+                match.action = "touch"
+            if not q.note or not q.note.kind.startswith("touch"):
+                match.action = "tap"
     return taps, sustained
 
 
@@ -222,8 +240,11 @@ def routes(
     offsets=(0j, 0j),
     turning=False,
     wheel=None,
+    *,
+    hands=None,
+    beam=12,
 ):
-    taps, sustained = separate(items)
+    taps, sustained = separate(items, hands)
 
     costs = {}
 
@@ -287,6 +308,7 @@ def routes(
                         times = [lo, hi]
             for when, z, idx in zip(times, points, order):
                 job = Task.tap(when, z, t)
+                job.events = taps[idx].events
                 if taps[idx].note and taps[idx].note.kind.startswith("touch"):
                     job.action = "touch"
                 if strike_pad:
@@ -334,7 +356,18 @@ def routes(
     # Keep only the cheapest history for each endpoint pair.
     states_by_last = {(q.end, q.last): q for state in states for q in state.last}
     candidates = {}
+
+    def allowed(hand, order, anchor):
+        assigned = [taps[i] for i in order]
+        if anchor is not None:
+            assigned.append(sustained[anchor])
+        return all(hands.get(i, hand) == hand for q in assigned for i in q.events)
+
     for plan in sequences(taps, sustained):
+        if hands and not all(
+            allowed(h, *route_spec) for h, route_spec in enumerate(plan)
+        ):
+            continue
         if strike_pad and not plan[strike_pad.side][0]:
             continue
         for state in states:
@@ -397,7 +430,39 @@ def routes(
                 key = tuple((q.end, q.last) for q in last), strike
                 if key not in candidates or candidates[key].cost > cost:
                     candidates[key] = State(cost, last, state, tuple(added), strike)
-    return sorted(candidates.values(), key=lambda s: s.cost)[:12]
+    return sorted(candidates.values(), key=lambda s: s.cost)[:beam]
+
+
+class PoseError(ValueError):
+    """Only a specific bad arm pose can request rescheduling."""
+
+    def __init__(self, side, time, reason):
+        super().__init__(f"{'RL'[side]} 手在 {time:.6f}s 无法到达，{reason}")
+        self.side = side
+        self.time = time
+
+
+class ScheduleError(ValueError):
+    """An infeasible group, with enough score context for an edit."""
+
+    def __init__(self, t, notes, jobs, states, hands, reason="Contact collision"):
+        self.time = t
+
+        def label(i):
+            owner = "RL"[hands[i]] if hands and i in hands else "?"
+            return f"#{i} {notes[i].token} ({notes[i].kind}, {owner})"
+
+        ids = dict.fromkeys(i for q in jobs for i in q.events)
+        context = ", ".join(map(label, ids))
+        if states:
+            for h, q in enumerate(states[0].last):
+                if q.events and q.end > t - 0.001:
+                    context += (
+                        f" | {'RL'[h]} "
+                        + ", ".join(map(label, q.events))
+                        + f" 到 {q.end:.6f}s"
+                    )
+        super().__init__(f"{reason} at {t:.6f}s {context}")
 
 
 def schedule(notes, duration, slide_mode="adaptive"):
@@ -412,6 +477,9 @@ def arrange(
     radius=340,
     touch_offset_px=(0, 0),
     traces=None,
+    hands=None,
+    starts=None,
+    beam=12,
 ):
     """Schedule hands and expose the selected stroke intervals to the preview."""
     if traces is None and slide_mode == "adaptive":
@@ -420,6 +488,7 @@ def arrange(
         # Direct callers use the default hand geometry. The generator
         # explicitly supplies {} for rigs without contact calibration.
         traces = {id(q.source): q for q in covering(notes, radius)}
+    sources = {id(n): (i,) for i, n in enumerate(notes)}
     jobs = [n for n in notes if n.kind != "wifi" or n.lane]
     jobs.sort(key=lambda n: beat(n.start))
     trills = list(trill_bridges(jobs))
@@ -440,8 +509,13 @@ def arrange(
     for trace in (traces or {}).values():
         if trace.sensors:
             carried.update(id(n) for n in trace.sensors)
+            sources[id(trace.source)] += tuple(
+                i for n in trace.sensors for i in sources[id(n)]
+            )
             variants.pop(beat(trace.source.start), None)
-    jobs = touch_jobs([n for n in jobs if id(n) not in carried], radius)
+    jobs = touch_jobs(
+        [n for n in jobs if id(n) not in carried], radius, sources=sources
+    )
     pieces = {}
     from .strokes import delayed
 
@@ -452,7 +526,14 @@ def arrange(
     while i < len(jobs):
         t = beat(jobs[i].start)
         offsets = [0, *variants.get(t, ())]
-        end = beat(t + max(offsets))
+        if starts and t in starts:
+            # Keep the same grouping window on a round trip, even when
+            # the selected option launched immediately.
+            window = max(max(offsets), starts[t])
+            offsets = [starts[t]]
+        else:
+            window = max(offsets)
+        end = beat(t + window)
         j = i + 1
         while j < len(jobs) and beat(jobs[j].start) <= end:
             j += 1
@@ -477,11 +558,24 @@ def arrange(
                 compression = min(7, max(0, delay / remaining - 0.30))
                 penalty = 1.2 * (delay / offsets[-1]) ** 2 + 10 * compression
             current = states
+            origins = {
+                id(target): sources[id(source)]
+                for target, source in zip(local, jobs[i:j])
+            }
             for time, group in groupby(
                 sorted(local, key=lambda n: beat(n.start)), key=lambda n: beat(n.start)
             ):
+                row = list(group)
+                tasks = [
+                    Task.from_note(n, origins[id(source)])
+                    for n, source in zip(stay_on_side(row), row)
+                ]
+                previous = current
+                if sum(q.end > q.start for q in tasks) > 2:
+                    current = []
+                    break
                 current = routes(
-                    [Task.from_note(n) for n in stay_on_side(list(group))],
+                    tasks,
                     time,
                     current,
                     duration,
@@ -491,6 +585,8 @@ def arrange(
                     shifts,
                     time in turns or time in wheels,
                     wheels.get(time),
+                    hands=hands,
+                    beam=beam,
                 )
                 if not current:
                     break
@@ -500,13 +596,20 @@ def arrange(
                     state.stroke = (t, delay)
                 options.append(state)
         if not options:
-            raise ValueError(f"Contact collision at {t:.6f}s")
+            reason = (
+                "More than two sustained contacts"
+                if sum(q.end > q.start for q in tasks) > 2
+                else "Contact collision"
+            )
+            if strike := pads.get(time):
+                reason += f" (纵连 {strike.pad} 要求 {'RL'[strike.side]} 手)"
+            raise ScheduleError(time, notes, tasks, previous, hands, reason)
         # Don't let nearly identical start-time variations crowd out a hand.
         best = {}
         for state in sorted(options, key=lambda s: s.cost):
             key = tuple((q.end, q.last) for q in state.last), state.strike
             best.setdefault(key, state)
-        states = list(best.values())[:12]
+        states = list(best.values())[:beam]
         i = j
     arms = [[], []]
     timing = []
@@ -548,7 +651,7 @@ def arrange(
                         ownership.append((a, b, original.head, original.token))
                     expanded.append(
                         replace(
-                            Task.from_note(guide),
+                            Task.from_note(guide, task.events),
                             broad=trace.paired,
                             rail=trace.passes[j]
                             if trace.paired and guide.kind == "slide"

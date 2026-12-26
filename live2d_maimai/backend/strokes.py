@@ -317,7 +317,8 @@ def delayed(traces, delay, radius):
     fresh = []
     for trace in traces:
         n = shift(trace.source, delay)
-        fresh.append(Trace(trace.source, (n,), (n,)))
+        parts = split(n) if trace.rest else (n,)
+        fresh.append(Trace(trace.source, parts, parts))
     return paired(fresh, radius) if len(fresh) == 2 else fresh
 
 
@@ -426,7 +427,12 @@ def designs(notes, config):
 def scheduled_paths(notes, timing, cfg):
     from .phrasing import clearing_paths
 
-    selected = designs(notes, cfg)
+    delays = dict(timing)
+    selected = {
+        id(trace.source): trace
+        for t, choices in alternatives(notes, cfg, {t: [delay] for t, delay in timing})
+        for trace in choices[delays.get(t, 0)]
+    }
     return clearing_paths(notes, timing) | {
         str(i): selected[id(n)].combined().export()["path"]
         for i, n in enumerate(notes)
