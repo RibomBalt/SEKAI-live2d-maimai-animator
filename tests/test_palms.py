@@ -1,0 +1,55 @@
+"""The contact solver may move the centre of a palm, never the scored rail."""
+
+from math import isclose
+
+import pytest
+
+from live2d_maimai.backend.chart import parse
+from live2d_maimai.backend.palms import adjust, outline, pull, separating_axis
+from live2d_maimai.backend.strokes import designs
+
+CFG = {"slide_mode": "adaptive", "radius": 340, "cabinet": {"palm_slides": True}}
+
+
+@pytest.mark.parametrize("angle", [-70, -51, -28])
+def test_mirror_meets_at_the_thumb_or_fingertips(angle):
+    notes = parse("&first=1\n&inote_5=(238){8}1-5[8:1]/8-4[8:1],E")[1]
+    source = [n.export() for n in notes]
+    pair = sorted(
+        designs(notes, CFG).values(), key=lambda q: q.guides[0].path[0][1].real
+    )
+    raw = [q.guides[0] for q in pair]
+    adjusted = adjust(
+        raw, [q.passes[0] for q in pair], [lambda _: angle] * 2, 340, 1830
+    )
+    clock = pair[0].folds[0]
+    shapes, pads = zip(*(outline(h, angle, 1) for h in (0, 1)))
+    p = [q.at(clock) * 340 for q in adjusted]
+    _, deficit = separating_axis(shapes, p[1] - p[0])
+    assert deficit <= 1
+    assert all(abs(pull(-v, discs)) <= 8 for v, discs in zip(p, pads))
+    assert isclose(p[0].real, -p[1].real) and isclose(
+        p[0].imag, p[1].imag, abs_tol=1e-8
+    )
+    for a, b in zip(raw, adjusted):
+        assert a.path[0] == b.path[0] and a.path[-1] == b.path[-1]
+        assert [t for t, _ in a.path] == [t for t, _ in b.path]
+    assert source == [n.export() for n in notes]
+
+
+@pytest.mark.parametrize("token", ["3>6[4:1]*p6[4:1]", "6<3[4:1]*q3[4:1]"])
+def test_concentric_arc_preserves_inside_and_outside_branches(token):
+    notes = parse(f"&first=1\n&inote_5=(186){{8}}{token},E")[1]
+    traces = designs(notes, CFG)
+    assert len(traces) == 2
+    a, b = traces.values()
+    for trace in (a, b):
+        [rail] = trace.passes
+        [guide] = trace.guides
+        # Neither hand is forced onto the opposite side of its rail as
+        # the arc changes from left/right to above/below and back.
+        for progress in (0.3, 0.5, 0.7):
+            t = rail.start + progress * (rail.end - rail.start)
+            assert 340 * abs(rail.at(t) - guide.at(t)) < 35
+    assert a.guides[0].path[0] == a.source.path[0]
+    assert b.guides[0].path[0] != b.source.path[0]

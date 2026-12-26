@@ -6,7 +6,7 @@ import pytest
 
 from live2d_maimai.backend.chart import parse
 from live2d_maimai.backend.hands import timeline
-from live2d_maimai.backend.plan import arrange, schedule
+from live2d_maimai.backend.plan import arrange, schedule, wait_for_slide
 from live2d_maimai.backend.strokes import designs, scheduled_paths
 from live2d_maimai.backend.verify import measure_touch, surface_requests
 
@@ -100,3 +100,11 @@ def test_touch_gap_is_measured_on_carrier_even_if_other_hand_is_closer():
 def test_a_touch_off_the_rail_or_during_wait_keeps_its_own_job():
     assert not designs(chart("1-5[8:1],C1,,,,,,,,,A3"), CFG)
     assert not designs(chart("1-5[8:1],,,,,,,,,,C1h[8:1]"), CFG)
+
+
+def test_mirrored_slide_keeps_both_heads_stationary_until_launch():
+    notes = chart("2/7,,,,1x-5[8:1]/8x-4[8:1]")
+    arms, _ = arrange(notes, 4, traces=designs(notes, CFG))
+    for arm in arms:
+        i = next(i for i, q in enumerate(arm) if q.broad)
+        assert wait_for_slide(arm[i - 1], arm[i])

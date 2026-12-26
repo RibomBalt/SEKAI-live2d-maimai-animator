@@ -12,6 +12,7 @@ from pathlib import Path
 from statistics import fmean
 from tempfile import TemporaryDirectory
 
+from . import palms
 from .chart import parse
 from .contact_states import active_intervals, audit_states, height, lift_curves
 from .geometry import point
@@ -560,7 +561,7 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
     return groups, fixed
 
 
-def match_traces(notes, config, distance):
+def match_traces(notes, config, distance, headings=None):
     """Identify a whole hand and one launch per coupled group. Use no
     exported assignments or clearing times to select a clock.
     """
@@ -585,7 +586,30 @@ def match_traces(notes, config, distance):
                 errors = [r[h] for r, h in zip(peaks, hands)]
                 candidates.append((max(errors), delay, hands, errors))
         _, delay, hands, errors = min(candidates)
-        for err, h, trace in zip(errors, hands, choices[delay]):
+        # The paired guide is a control diagnostic only. Score each
+        # original target independently with the WebGL contact masks.
+        selected = choices[delay]
+        if (
+            headings
+            and len(selected) == 2
+            and all(q.paired and q.source.kind == "slide" for q in selected)
+        ):
+            right, left = [selected[hands.index(h)] for h in (0, 1)]
+            for i, (a, b) in enumerate(zip(right.guides, left.guides)):
+                if abs(a.start - b.start) > 1e-5:
+                    continue
+                guides = palms.adjust(
+                    (a, b),
+                    (right.passes[i], left.passes[i]),
+                    headings,
+                    config["radius"],
+                    config["cabinet"]["hand_scale"],
+                )
+                for h, guide in enumerate(guides):
+                    j = hands.index(h)
+                    err = max(distance(u, guide.at(u), h) for u in checkpoints(guide))
+                    errors[j] = max(errors[j], err) if i else err
+        for err, h, trace in zip(errors, hands, selected):
             mapping[id(trace.source)] = (
                 indices[id(trace.source)],
                 trace,
@@ -609,7 +633,7 @@ def strike_order(hit):
     return 3, error, dt
 
 
-def assess(notes, config, times, samples, surfaces=None):
+def assess(notes, config, times, samples, surfaces=None, *, motion=None):
     center = complex(*config["center"])
     radius = config["radius"]
     pads = jack_strikes(notes)
@@ -618,7 +642,13 @@ def assess(notes, config, times, samples, surfaces=None):
         return abs(center + radius * z - samples[t][hand])
 
     strokes = read_strokes(notes, config, distance)
-    styled = match_traces(notes, config, distance)
+    camera = config.get("cabinet") or {}
+    headings = (
+        palms.replay_angles(motion)
+        if motion and camera.get("native") and camera.get("articulation")
+        else None
+    )
+    styled = match_traces(notes, config, distance, headings)
     gaps = {(i, u): gap for i, u, gap in (surfaces or {}).get("rails", [])}
     broad = []
 
@@ -1118,7 +1148,9 @@ def _measure(sid, entry, cache):
         for t, (a, b, c, d) in zip(times, result.pop("samples"), strict=True)
     }
     surfaces = result.pop("surfaces", None)
-    stats, records = assess(notes, chart["config"], times, samples, surfaces)
+    stats, records = assess(
+        notes, chart["config"], times, samples, surfaces, motion=motion
+    )
     poses = dict(result.pop("lower"))
     # The overlay must clear the same geometry as the independently measured
     # palm strokes. Never consult this rendering hint to find a hit.

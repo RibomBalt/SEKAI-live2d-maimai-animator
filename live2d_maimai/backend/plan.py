@@ -7,7 +7,7 @@ from itertools import combinations, groupby, pairwise, permutations
 from math import ceil, floor, pi, sin
 
 from .chart import Note
-from .geometry import RADII, STEP
+from .geometry import RADII, STEP, point
 from .phrasing import (
     RAILS,
     alternation,
@@ -56,6 +56,7 @@ class Task:
     unison: bool = False
     ownership: tuple = ()
     attack: float = 0
+    rail: Note | None = None
 
     @classmethod
     def from_note(cls, n):
@@ -314,6 +315,18 @@ def routes(
                 time, location = wheel[job.first]
                 if abs(prior.end - time) > 1e-6 or abs(prior.last - location) > 1e-6:
                     score += 165
+            # If this palm just pressed a split head, prefer the branch
+            # that actually starts there. The free palm can open up.
+            if (
+                prior.stamp is not None
+                and job.note
+                and job.note.kind == "slide"
+                and abs(prior.stamp - job.note.head) < 1e-6
+                and job.note.token[0] in "12345678"
+                and abs(prior.last - point(job.note.token[0])) < 1e-6
+                and abs(prior.last - job.first) > 0.20
+            ):
+                score += 45
             score += travel(prior, job, hand)
             prior = job
         return score, tuple(result)
@@ -537,6 +550,9 @@ def arrange(
                         replace(
                             Task.from_note(guide),
                             broad=trace.paired,
+                            rail=trace.passes[j]
+                            if trace.paired and guide.kind == "slide"
+                            else None,
                             ownership=tuple(ownership),
                             stamp=task.stamp if j == 0 else None,
                             action=task.action,

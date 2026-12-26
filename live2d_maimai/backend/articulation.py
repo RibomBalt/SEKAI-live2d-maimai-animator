@@ -406,12 +406,8 @@ def gesture(
                 w = ease((0.25 - distance) / 0.17)
                 towards = -69 + 49 * ease((point.imag + 0.12) / 0.42)
                 # Leave room between fingertips while preparing two
-                # adjacent low keys for a long mirrored sweep.
-                if (
-                    stroke.first.imag > 0.85
-                    and abs(stroke.first.real) < 0.4
-                    and stroke.end - stroke.start > 0.65
-                ):
+                # adjacent low keys for a mirrored sweep.
+                if stroke.first.imag > 0.85 and abs(stroke.first.real) < 0.4:
                     towards -= 25 * ease((0.24 - abs(t - stroke.start)) / 0.16)
                 aim += w * (towards - bend - aim)
             palm = origin + z * cfg.radius

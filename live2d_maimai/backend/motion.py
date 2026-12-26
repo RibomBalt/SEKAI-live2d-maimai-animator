@@ -1,4 +1,4 @@
-from . import dynamics, posture
+from . import dynamics, palms, posture
 from .articulation import bake_projection, gesture
 from .clearance import coordinate
 from .hands import flourishes, look_down, timeline
@@ -267,10 +267,11 @@ def generate(notes, duration, rig, config, *, performance=None):
             )
         for i, name in enumerate(("ParamBodyAngleZ", "ParamPositionY"), 1):
             curves.append(curve(name, ((p[0], p[i]) for p in stage), duration, ranges))
-    for h, (tasks, points) in enumerate(zip(arms, paths)):
-        arm = solvers[h]
-        controls = None
-        if config.cabinet and config.cabinet.articulation:
+    articulated = config.cabinet and config.cabinet.articulation
+    bearings = []
+    if articulated:
+        for h, (tasks, points) in enumerate(zip(arms, paths)):
+            arm = solvers[h]
             body = (
                 (lambda t, arm=arm: arm.body_transform(*posture.at(stage, t)))
                 if moving
@@ -288,6 +289,14 @@ def generate(notes, duration, rig, config, *, performance=None):
                     drives[h] if drives else None,
                 )
             )
+            bearings.append((axes, body))
+        if native:
+            palms.steer(arms, paths, [a for a, _ in bearings], config)
+    for h, (tasks, points) in enumerate(zip(arms, paths)):
+        arm = solvers[h]
+        controls = None
+        if articulated:
+            axes, body = bearings[h]
             if native:
                 axes[7], axes[8], controls = bake_projection(
                     points, arm, config, body, axes

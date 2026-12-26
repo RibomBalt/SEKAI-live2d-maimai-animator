@@ -129,6 +129,19 @@ def paired(g, radius):
         key=abs,
     )
     sign0 = 1 if span >= 0 else -1
+    # Concentric arcs can reverse their lateral order with more than
+    # a palm of vertical space. Follow the rotating separation vector
+    # instead of exchanging arms across that open space.
+    nested = (
+        shared
+        and joined
+        and min((z - two.at(t)).real * sign0 for t, z in one.path) < -0.22
+        and all(
+            abs(z - two.at(t)) > 0.12
+            for t, z in one.path
+            if 0.12 < (t - one.start) / (one.end - one.start) < 0.88
+        )
+    )
     paths = [[], []]
     swaps = []
     for p, q in zip(a.passes, b.passes):
@@ -141,6 +154,10 @@ def paired(g, radius):
             swaps.extend(roots)
             times.update(roots)
         work = [[], []]
+        if nested:
+            outer = sum(abs(z - w) for (_, z), (_, w) in pairwise(p.path)) > sum(
+                abs(z - w) for (_, z), (_, w) in pairwise(q.path)
+            )
         for t in sorted(times):
             x, y = p.at(t), q.at(t)
             if opposed:
@@ -165,6 +182,26 @@ def paired(g, radius):
                     sag = 38j / radius * max(0.0, 1 - (abs(p.at(t)) / 0.54) ** 2) ** 2
                     x += sag
                     y += sag
+            elif nested:
+                v = x - y
+                u = (t - p.start) / (p.end - p.start)
+                k = p.start + max(0.006, min(0.994, u)) * (p.end - p.start)
+                chord = p.at(k) - q.at(k)
+                direction = chord / abs(chord) if abs(chord) > 1e-8 else sign0
+                width = (
+                    210
+                    + 74
+                    * abs(direction.real) ** 4
+                    * max(0, min(1, 0.46 + (x + y).imag * 0.48))
+                ) / radius
+                amount = max(0, width - abs(v))
+                taper = min(1, 5 * min(u, 1 - u))
+                alpha = 0.5 * taper * taper * (3 - 2 * taper)
+                share = alpha if outer else 1 - alpha
+                x += amount * direction * share
+                y -= amount * direction * (1 - share)
+                x /= max(1, abs(x))
+                y /= max(1, abs(y))
             elif mirrored:
                 # Round off the approach rather than reversing at a cusp.
                 sign = 1 if one.path[0][1].real > 0 else -1
@@ -175,9 +212,11 @@ def paired(g, radius):
                 edge = max(margin, distance) + max(
                     0, width - abs(distance - margin)
                 ) ** 2 / (4 * width)
-                if a.rest and p is a.passes[0]:
-                    # Preserve the original contact of a direct star tap.
-                    approach = min(1, (t - p.start) / 0.10)
+                if p is a.passes[0]:
+                    # Even a subpixel offset at launch breaks the stationary
+                    # wait between a star tap and the same hand's slide.
+                    blend = min(0.10, 0.16 * (p.end - p.start))
+                    approach = min(1, (t - p.start) / blend)
                     edge = distance + (edge - distance) * approach**2 * (
                         3 - 2 * approach
                     )
@@ -233,6 +272,10 @@ def paired(g, radius):
                     * cover
                     * (2 * share if shared and p is a.passes[0] else 1)
                 )
+                if joined:
+                    # Bring the finger pads over a common low endpoint.
+                    inward = min(1, (t - p.start) / 0.06)
+                    sag += 20j / radius * cover * height * inward * (2 * share)
                 x += sag
                 y += sag
                 # A thumb covers less of the sensor below it than a
