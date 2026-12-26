@@ -37,6 +37,32 @@ export function approach(remaining, speed) {
     growth: Math.min(1, Math.max(0, (1.28 - travel) / 0.52)),
   };
 }
+// Bake the luminous EX rim once per sprite. Padding keeps the blur outside
+// the SVG viewport, including when the star spins or the hold changes size.
+// The centre and nominal diameter stay identical to the unprotected note.
+const padding = 0.3;
+function protectedSprite(image) {
+  const tile = document.createElement("canvas");
+  const edge = 200,
+    margin = edge * padding;
+  tile.width = tile.height = edge + 2 * margin;
+  const ctx = tile.getContext("2d");
+  ctx.save();
+  ctx.shadowOffsetX = tile.width;
+  for (const [tint, blur] of [
+    ["#ffb000", 43],
+    ["#ffd83c", 25],
+    ["#ffed7b", 13],
+    ["#fffde1", 6],
+  ]) {
+    ctx.shadowColor = tint;
+    ctx.shadowBlur = blur;
+    ctx.drawImage(image, margin - tile.width, margin, edge, edge);
+  }
+  ctx.restore();
+  ctx.drawImage(image, margin, margin, edge, edge);
+  return tile;
+}
 export async function board(canvas, data, cover) {
   const c = canvas.getContext("2d");
   const {
@@ -86,22 +112,22 @@ export async function board(canvas, data, cover) {
     n.touch = n.kind.startsWith("touch");
     n.each = n.flags.includes("e");
     n.break = n.flags.includes("b");
-    const ex = n.flags.includes("x");
+    const ex = !n.slide && !n.touch && n.flags.includes("x");
+    n.ex = ex;
     if (n.slide || n.kind === "star") {
       const [suffix, color] = styles[paint.get(identity(n))];
       n.color = color;
       n.image = icon(
         "slide-head" + suffix + (ex && suffix !== "-each" ? "-ex" : ""),
       );
-      n.exRing = ex && suffix === "-each";
     } else {
       n.color = n.break ? "#ff9353" : n.each ? gold : coral;
       const suffix = n.break
         ? "-break" + (ex ? "-ex" : "")
-        : ex
-          ? "-ex"
-          : n.each
-            ? "-each"
+        : n.each
+          ? "-each"
+          : ex
+            ? "-ex"
             : "";
       // All TOUCH HOLD faces use the four-colour sprite. The ring still
       // signals EACH, and the progress arc still shows the remaining time.
@@ -110,6 +136,11 @@ export async function board(canvas, data, cover) {
   }
   for (const key of ["tap", "hold", "slide-head", "touch"]) icon(key);
   await Promise.all(Object.values(icons).map((img) => img.decode()));
+  const glows = new Map();
+  for (const n of notes) {
+    if (n.ex && !glows.has(n.image))
+      glows.set(n.image, protectedSprite(n.image));
+  }
   function circle(x, y, r, color, line = 0) {
     c.beginPath();
     c.arc(x, y, r, 0, tau);
@@ -332,6 +363,14 @@ export async function board(canvas, data, cover) {
         v = y * r * d;
       if (n.end > n.start && !n.touch) {
         const b = approach(n.end - t, speed).radius;
+        if (n.ex) {
+          for (const [width, tint] of [
+            [43, "#ffb41542"],
+            [37, "#ffdf6090"],
+            [32, "#fff8ba"],
+          ])
+            line(u, v, x * r * b, y * r * b, width * scale * growth, tint);
+        }
         line(u, v, x * r * b, y * r * b, 28 * scale * growth, "#ffffffdd");
         line(u, v, x * r * b, y * r * b, 21 * scale * growth, n.color);
       }
@@ -363,8 +402,14 @@ export async function board(canvas, data, cover) {
       c.translate(u, v);
       if (n.kind === "star") c.rotate(t * 4);
       if (n.kind === "hold") c.rotate(Math.atan2(y, x) + Math.PI / 2);
-      if (n.exRing) circle(0, 0, size * 0.46, "#fff4a2", 3);
-      c.drawImage(n.image, -size / 2, -size / 2, size, size);
+      const edge = n.ex ? size * (1 + 2 * padding) : size;
+      c.drawImage(
+        n.ex ? glows.get(n.image) : n.image,
+        -edge / 2,
+        -edge / 2,
+        edge,
+        edge,
+      );
     }
     c.restore();
     if (t >= n.end && t < n.end + 0.13) {
