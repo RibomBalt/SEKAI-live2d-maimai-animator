@@ -526,6 +526,8 @@ def arrange(
     while i < len(jobs):
         t = beat(jobs[i].start)
         offsets = [0, *variants.get(t, ())]
+        if starts and len(offsets) > 1 and starts.get(beat(t + offsets[-1])):
+            offsets = [0]
         if starts and t in starts:
             # Keep the same grouping window on a round trip, even when
             # the selected option launched immediately.
@@ -539,13 +541,19 @@ def arrange(
             j += 1
         options = []
         for delay in offsets:
-            local = [shift(n, delay) if n.kind in RAILS else n for n in jobs[i:j]]
+            local = [
+                shift(n, delay) if n.kind in RAILS and beat(n.start) == t else n
+                for n in jobs[i:j]
+            ]
             chosen = [k for k in range(i, j) if traces and id(jobs[k]) in traces]
-            if chosen:
+            for launch, indices in groupby(chosen, key=lambda k: beat(jobs[k].start)):
+                keys = list(indices)
                 alternatives = delayed(
-                    [traces[id(jobs[k])] for k in chosen], delay, radius
+                    [traces[id(jobs[k])] for k in keys],
+                    delay if launch == t else 0,
+                    radius,
                 )
-                for k, trace in zip(chosen, alternatives):
+                for k, trace in zip(keys, alternatives):
                     guide = trace.combined(guide=True)
                     pieces[id(guide)] = (guide, trace)
                     local[k - i] = guide

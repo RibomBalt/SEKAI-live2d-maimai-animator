@@ -287,3 +287,21 @@ def test_manual_long_slide_recomputes_rest_and_overlay(tmp_path, config, start, 
     preview = scheduled_paths(notes, list(locks.starts.items()), config.model_dump())
     assert preview["1"][0][0] == pytest.approx(start)
     assert preview["1"][-1][0] == pytest.approx(notes[1].end)
+
+
+def test_decimal_wait_meets_simultaneous_press_without_early_hit(tmp_path, config):
+    body = "4-8[2.2857##0.1429],5-1[2.25##0.1429]" + "," * 63 + "4b/5b"
+    meta, notes = chart = score(body, 210, 32)
+    before = [n.export() for n in notes]
+    plan = arrange(chart, config)
+    a, b = [n for n in plan["notes"] if n["kind"] == "slide"]
+    x, y = [n for n in plan["notes"] if n["kind"] == "tap"]
+    assert x["hand"] == a["hand"] != b["hand"] == y["hand"]
+    for row in (x, y, a, b):
+        hit = row["stroke_start"] if "stroke_start" in row else row["info"]["hit"]
+        assert abs(hit - x["time"]) < 1e-7
+    assert 1e-5 < b["time"] - a["time"] < 2e-5
+    handplan.write(tmp_path / "p", plan)
+    locks = handplan.load(tmp_path / "p", notes, meta, config.model_dump())
+    assert arrange(chart, config, locks) == plan
+    assert before == [n.export() for n in notes]

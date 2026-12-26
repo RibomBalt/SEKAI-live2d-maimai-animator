@@ -276,6 +276,28 @@ def windows(notes, mode):
     stamps = list(launches)
     for t, next_t in pairwise([*stamps, float("inf")]):
         group = launches[t]
+        # Simai waits written to four decimal places can launch one
+        # branch a few microseconds before the matching two-key press.
+        # Offer that press as an exact common launch. Do not retime
+        # either chart rail or move the other branch past its own key.
+        if (
+            0 < next_t - t <= 0.0000501
+            and len(group) == len(launches[next_t]) == 1
+            and "##" in group[0].token
+            and all(
+                q.kind == "slide"
+                and q.end - q.start < 1.9
+                and any(
+                    s.kind in ("star", "tap")
+                    and beat(s.start) == next_t
+                    and abs(s.path[0][1] - q.path[0][1]) < 1e-6
+                    for s in strikes
+                )
+                for q in (group[0], launches[next_t][0])
+            )
+        ):
+            variants[t] = [beat(next_t - t)]
+            continue
         limit = next_t - t - 0.001
         for n in group:
             span = n.end - n.start

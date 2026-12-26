@@ -105,10 +105,8 @@ def validate_delay(notes, t, delay, config, traces):
             f"实际起划须在 {t:.7f}s 至 {min(n.end for n in group):.7f}s 之间，且早于终点"
         )
     if any(
-        beat(n.start) > t and beat(n.start) <= beat(t + delay)
-        for n in notes
-        if n.kind in RAILS
-    ):
+        t < beat(n.start) <= beat(t + delay) for n in notes if n.kind in RAILS
+    ) and delay not in windows(notes, config.get("slide_mode")).get(t, ()):
         raise ValueError("起划时间越过下一组滑轨启动点")
     for n in group:
         if tr := traces.get(id(n)):
@@ -189,6 +187,10 @@ def load(path, notes, meta, config):
             raise ValueError(f"{label(notes, owners[t])} {error}") from error
         if delay and delay not in automatic.get(t, ()):
             locks.extra.append((t, delay))
+        if delay and locks.starts.get(beat(t + delay)):
+            raise ValueError(
+                f"{label(notes, owners[t])} 已与下一组同时起划，下一组须保留原时刻"
+            )
     return locks
 
 

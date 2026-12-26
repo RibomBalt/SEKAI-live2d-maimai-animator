@@ -67,3 +67,19 @@ def test_mirrored_crossing_uses_fingers_in_centre_and_thumb_at_rim(height, angle
     assert separating_axis(shapes, palms[1] - palms[0])[1] <= 1
     for z, discs in zip(palms, pads):
         assert abs(pull(target - z, discs)) < 6
+
+
+@pytest.mark.parametrize("key", range(1, 9))
+def test_opposite_circles_exchange_once_at_far_rim(key):
+    # A tilted symmetry axis can cross x=0 far from the other hand.
+    score = f"&first=1\n&inote_5=(210){{8}}{key}b<{key}[4:7]*>{key}[4:7],E"
+    notes = parse(score)[1]
+    a, b = designs(notes, CFG).values()
+    middle = (a.source.start + a.source.end) / 2
+    assert a.folds == b.folds == pytest.approx([middle])
+    assert abs(a.source.at(middle) - b.source.at(middle)) < 1e-6
+    for t in [middle - 0.5, middle + 0.5]:
+        for first, second in [(a, b), (b, a)]:
+            measured = first.guides[0].at(t)
+            rail = first if t < middle else second
+            assert 340 * abs(measured - rail.source.at(t)) < 1

@@ -98,6 +98,28 @@ def changes(a, b):
     return roots
 
 
+def crossings(a, b):
+    """Exact simultaneous crossings, including inside two linear segments."""
+    times = sorted({t for n in (a, b) for t, _ in n.path})
+    roots = []
+    for t, u in pairwise(times):
+        z = a.at(t) - b.at(t)
+        w = a.at(u) - b.at(u)
+        if z.real * w.real > 0 or abs(z.real - w.real) < 1e-9:
+            continue
+        r = t + (u - t) * z.real / (z.real - w.real)
+        if (
+            a.start + 1e-6 < r < a.end - 1e-6
+            and abs(a.at(r) - b.at(r)) < 1e-5
+            and (a.at(r - 1e-6) - b.at(r - 1e-6)).real
+            * (a.at(r + 1e-6) - b.at(r + 1e-6)).real
+            < 0
+            and (not roots or r - roots[-1] > 1e-6)
+        ):
+            roots.append(r)
+    return roots
+
+
 def paired(g, radius):
     """Give each hand the nearest branch of symmetric, overlapping rails."""
     a, b = g
@@ -129,6 +151,25 @@ def paired(g, radius):
         key=abs,
     )
     sign0 = 1 if span >= 0 else -1
+    # Opposite full circles reflect around the diameter through the
+    # common key. Follow each side until the palms meet on the far rim.
+    axis = one.path[0][1]
+    radial = (
+        shared
+        and joined
+        and any(abs(z.real - two.at(t).real) > 0.1 for t, z in one.path)
+        and all(
+            abs(one.at(t) - axis**2 * two.at(t).conjugate()) < 1e-5
+            for path in (one.path, two.path)
+            for t, _ in path
+        )
+    )
+    if radial:
+        sign0 = next(
+            1 if z.real > two.at(t).real else -1
+            for t, z in one.path
+            if abs((z - two.at(t)).real) > 1e-5
+        )
     # Concentric arcs can reverse their lateral order with more than
     # a palm of vertical space. Follow the rotating separation vector
     # instead of exchanging arms across that open space.
@@ -153,6 +194,10 @@ def paired(g, radius):
             roots = [t for t in changes(p, q) if mirrored or abs(p.at(t)) < 0.04]
             swaps.extend(roots)
             times.update(roots)
+        elif radial:
+            roots = crossings(p, q)
+            swaps.extend(roots)
+            times.update(roots)
         work = [[], []]
         if nested:
             outer = sum(abs(z - w) for (_, z), (_, w) in pairwise(p.path)) > sum(
@@ -160,6 +205,8 @@ def paired(g, radius):
             )
         for t in sorted(times):
             x, y = p.at(t), q.at(t)
+            if radial and sum(t > u for u in swaps) % 2:
+                x, y = y, x
             if opposed:
                 # Two opposite loops can meet at the centre twice. Switch
                 # branches there, not when the hands are a diameter apart.
