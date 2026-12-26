@@ -1,0 +1,54 @@
+"""A shared star tap, the preceding rail and both arriving palms have different roles."""
+
+import pytest
+
+from live2d_maimai.backend.chart import parse
+from live2d_maimai.backend.geometry import key
+from live2d_maimai.backend.hands import timeline
+from live2d_maimai.backend.phrasing import beat, windows
+from live2d_maimai.backend.plan import arrange
+from live2d_maimai.backend.strokes import designs
+
+CFG = {"slide_mode": "adaptive", "radius": 340, "cabinet": {"palm_slides": True}}
+
+
+@pytest.mark.parametrize("pair", ["3>6[4:1]*p6[4:1]", "6<3[4:1]*q3[4:1]"])
+def test_arrive_at_shared_origin_once(pair):
+    key_id = int(pair[0])
+    prior = "6>3[4:1]" if key_id == 3 else "3<6[4:1]"
+    notes = parse(f"&first=1\n&inote_5=(186){{4}}{prior},{pair},,,E")[1]
+    heads = [n for n in notes if n.kind == "star" and n.token == pair]
+    branches = [n for n in notes if n.kind == "slide" and n.token == pair]
+    assert len(heads) == 1 and len(branches) == 2
+    t = branches[0].start
+    traces = designs(notes, CFG)
+    arms, timing = arrange(notes, 4, traces=traces)
+    assert beat(t) not in dict(timing)
+    events = timeline(arms, 4)
+    assert (
+        sum(
+            row[2] == "tap" and abs(row[0] - heads[0].start) < 1e-6
+            for group in events.values()
+            for row in group
+        )
+        == 1
+    )
+    targets = [q.first for arm in arms for q in arm if abs(q.start - t) < 1e-7]
+    assert len(targets) == 2
+    assert min(abs(z - key(key_id)) for z in targets) < 1e-9
+    assert abs(targets[0] - targets[1]) * 340 > 100
+
+
+def test_separate_end_and_double_launch_require_a_transfer():
+    notes = parse("&first=1\n&inote_5=(115){8}8<5b[8:1],1-5-8[8:1]*-4-8[8:1]b,,,,E")[1]
+    before = [n.export() for n in notes]
+    t = beat(notes[-1].start)
+    arms, timing = arrange(notes, 5, traces=designs(notes, CFG))
+    dt = dict(timing)[t]
+    assert 0.012 < dt < 0.10
+    assert windows(notes, "follow") == {}
+    assert all(
+        any(abs(q.start - t - dt) < 1e-6 and q.end == notes[-1].end for q in arm)
+        for arm in arms
+    )
+    assert before == [n.export() for n in notes]

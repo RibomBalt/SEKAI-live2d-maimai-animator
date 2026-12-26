@@ -110,10 +110,6 @@ def paired(g, radius):
         abs(z + two.at(t).conjugate()) < 1e-5 for t, z in one.path
     )
     shared = abs(one.path[0][1] - two.path[0][1]) < 1e-5
-    # A common initial segment needs the original tap position until
-    # the second hand has spread. Two instantly diverging branches do not.
-    probe = one.start + min(0.001, (one.end - one.start) / 2)
-    common_start = shared and abs(one.at(probe) - two.at(probe)) < 1e-6
     joined = abs(one.path[-1][1] - two.path[-1][1]) < 1e-5
     opposed = all(abs(z + two.at(t)) < 1e-5 for t, z in one.path)
     if opposed and not any(abs(one.at(t)) < 0.04 for t in changes(one, two)):
@@ -214,7 +210,9 @@ def paired(g, radius):
                     # Blend into the spread only after the guide launches.
                     u = min(1, (t - p.start) / 0.018)
                     amount *= u * u * (3 - 2 * u)
-                # Start a shared head with the nearer hand on its sensor.
+                # Keep the shared origin exact, including its height.
+                # It can be the last point of the preceding rail, even
+                # when these two new branches diverge immediately.
                 # Balance the offsets as the two branches diverge.
                 share = 0.5
                 if shared and p is a.passes[0]:
@@ -232,7 +230,7 @@ def paired(g, radius):
                     / radius
                     * max(0, 1 - ((middle.imag - 0.04) / 0.35) ** 2) ** 2
                     * cover
-                    * (2 * share if common_start else 1)
+                    * (2 * share if shared and p is a.passes[0] else 1)
                 )
                 x += sag
                 y += sag

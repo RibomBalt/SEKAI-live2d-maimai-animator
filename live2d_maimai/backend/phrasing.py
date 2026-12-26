@@ -291,6 +291,23 @@ def windows(notes, mode):
             continue
         nearby = [n for n in strikes if t - 0.000001 <= n.start < t + limit + 0.000001]
         if not nearby:
+            # If the incoming hand finishes away from both branches, a
+            # shared head does not magically supply a second hand at launch.
+            # Offer a short transfer, within the same stroke speed budget.
+            # A coincident endpoint can be connected without any delay.
+            if len(group) == 2:
+                release = max(
+                    (
+                        min(abs(q.path[-1][1] - r.path[0][1]) for r in group)
+                        for q in notes
+                        if q.start < t - 1e-6
+                        and abs(q.end - t) < 1e-6
+                        and (q.kind != "wifi" or q.lane)
+                    ),
+                    default=0,
+                )
+                if release > 1e-5:
+                    variants[t] = [round(min(limit, max(0.024, release / 18)), 7)]
             # Explicit decimal waits can put the next stroke a few
             # microseconds before its predecessor releases the very same
             # key. Offer a short recovery so a single arm can join them.
