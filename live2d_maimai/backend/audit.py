@@ -104,14 +104,18 @@ def audit(song, *, native=False):
             "-select_streams",
             "v:0",
             "-show_entries",
-            "packet=pts_time",
+            "packet=pts_time,flags",
             "-of",
             "csv=p=0",
             video,
         ],
         text=True,
     )
-    pts = sorted(float(line) for line in timing.splitlines() if line)
+    packets = sorted(
+        (float(t), flags)
+        for t, flags in (line.split(",", 1) for line in timing.splitlines() if line)
+    )
+    pts = [t for t, _ in packets]
     maximum = max(abs(t - i / 60) for i, t in enumerate(pts))
     tracks = json.loads(
         subprocess.check_output(
@@ -131,7 +135,7 @@ def audit(song, *, native=False):
     v = streams["video"]
     checks = alignment(pcm(audio), pcm(video))
     ok = (
-        len(pts) == ceil(duration * 60)
+        len(pts) == ceil(duration * 60 - 1e-8)
         and maximum < 1e-5
         and (v["width"], v["height"], v["r_frame_rate"], v["codec_name"])
         == (1920, 1080, "60/1", "h264")
@@ -165,6 +169,8 @@ def audit(song, *, native=False):
         "passed": ok,
         "duration_s": duration,
         "frames": len(pts),
+        # Every independent chunk starts on a keyframe, including a short tail.
+        "keyframes": [i for i, (_, flags) in enumerate(packets) if "K" in flags],
         "max_pts_error_ms": maximum * 1000,
         "streams": tracks,
         "audio_alignment": checks,

@@ -1,4 +1,3 @@
-import { exportVideo } from "./video.mjs";
 import { launch } from "./chrome.mjs";
 import { serve } from "./server.mjs";
 import fs from "node:fs";
@@ -46,31 +45,20 @@ try {
     );
     fs.writeFileSync(dest, JSON.stringify(result));
   }
-  if (["check", "shot", "video"].includes(mode)) {
+  if (["check", "shot"].includes(mode)) {
     const server = await serve();
     try {
       await page.goto(
         "http://127.0.0.1:" +
           server.address().port +
           "/?song=" +
-          encodeURIComponent(source) +
-          (mode === "video" && process.argv[7] === "native"
-            ? "&rig=native"
-            : ""),
+          encodeURIComponent(source),
       );
       await page.waitForFunction(() => window.demo || window.failure, null, {
         timeout: 60000,
       });
       const err = await page.evaluate(() => window.failure);
       if (err) throw Error(err);
-      if (mode === "video")
-        await exportVideo(
-          page,
-          source,
-          dest,
-          Number(process.argv[5] ?? 0),
-          Number(process.argv[6] ?? Infinity),
-        );
       if (mode === "check") {
         const request = JSON.parse(fs.readFileSync(dest, "utf8"));
         await page.addStyleTag({

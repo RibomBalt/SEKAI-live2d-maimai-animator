@@ -58,7 +58,12 @@ function checkHold(rgb, { token, frame, x, y, offset }) {
 
 function picks(song, audit, report, holds) {
   const frames = new Set([0, audit.frames - 1, ...holds.map((h) => h.frame)]);
-  for (let k = 900; k < audit.frames; k += 900) {
+  // A separately encoded chunk always begins on a keyframe. Keep the
+  // original fixed stride for audits written before variable chunks.
+  const seams =
+    audit.keyframes ??
+    Array.from({ length: Math.ceil(audit.frames / 900) }, (_, i) => i * 900);
+  for (const k of seams) {
     frames.add(k - 1);
     frames.add(k);
   }

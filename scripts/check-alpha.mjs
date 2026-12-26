@@ -6,8 +6,10 @@ import fs from "node:fs";
 import { launch } from "../live2d_maimai/frontend/chrome.mjs";
 import { serve } from "../live2d_maimai/frontend/server.mjs";
 
-const [song, layer = "model", clip] = process.argv.slice(2);
-const stem = `artifacts/evidence/${song}/alpha-${layer}${clip === "--clip" ? "-clip" : ""}`;
+const [song, layer = "model", ...options] = process.argv.slice(2);
+const native = options.includes("--native"),
+  clip = options.includes("--clip");
+const stem = `artifacts/evidence/${song}/alpha-${native ? "native-" : ""}${layer}${clip ? "-clip" : ""}`;
 const report = JSON.parse(fs.readFileSync(stem + ".json", "utf8"));
 const outputs = Object.entries(report.outputs);
 const frames = report.frames;
@@ -50,6 +52,7 @@ try {
       server.address().port +
       "/?song=" +
       encodeURIComponent(song) +
+      (native ? "&rig=native" : "") +
       (layer === "chart" ? "&view=chart" : ""),
   );
   await page.waitForFunction(() => window.demo || window.failure);
@@ -66,7 +69,7 @@ try {
     outputs.map(([, o]) => o.path),
   );
   const result = await page.evaluate(
-    async ({ layer, start, frames, keys }) => {
+    async ({ layer, start, frames, keys, seam }) => {
       const width = 1920,
         height = 1080;
       const canvas = (w = width, h = height) => {
@@ -120,7 +123,7 @@ try {
           Math.floor(frames * 0.5),
           Math.floor(frames * 0.8),
           frames - 1,
-          ...(frames > 901 ? [899, 900, 901] : []),
+          ...(seam ? [seam - 1, seam, Math.min(frames - 1, seam + 1)] : []),
         ]),
       ].sort((a, b) => a - b);
       const picture = canvas(480 * (1 + Object.keys(candidates).length), 852);
@@ -240,7 +243,13 @@ try {
         image: picture.canvas.toDataURL("image/jpeg", 0.96).split(",")[1],
       };
     },
-    { layer, start: report.start, frames, keys: outputs.map(([key]) => key) },
+    {
+      layer,
+      start: report.start,
+      frames,
+      seam: report.windows[1]?.[0],
+      keys: outputs.map(([key]) => key),
+    },
   );
   const { image, ...data } = result;
   fs.writeFileSync(stem + "-check.jpg", Buffer.from(image, "base64"));
@@ -255,8 +264,11 @@ try {
   }
   fs.writeFileSync(
     stem + "-check.json",
-    JSON.stringify({ song, layer, frames, decoded: true, ...data }, null, 2) +
-      "\n",
+    JSON.stringify(
+      { song, layer, native, frames, decoded: true, ...data },
+      null,
+      2,
+    ) + "\n",
   );
 } finally {
   await browser.close();

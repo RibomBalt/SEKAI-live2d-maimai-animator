@@ -107,6 +107,13 @@ def publish(meta, notes, config, model, rig, duration, media, base, output):
     return sid
 
 
+def positive(value):
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError("请提供正整数")
+    return number
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", type=Path, default=Path("config/config.yml"))
@@ -160,9 +167,6 @@ def main():
     alpha.add_argument("--start", type=float, default=0)
     alpha.add_argument("--seconds", type=float)
     alpha.add_argument("--estimate", action="store_true")
-    alpha.add_argument(
-        "--keep-cache", action="store_true", help="成功后保留可复用的编码分段"
-    )
     alpha.add_argument("-o", "--output", type=Path, help="输出路径前缀，无扩展名")
     video = sub.add_parser("video", help="离线生成指定曲目的 MP4")
     video.add_argument("song")
@@ -175,9 +179,28 @@ def main():
             action="store_true",
             help="仅使用原生模型参数和全局取景，关闭机台投影",
         )
-    video.add_argument(
-        "--keep-cache", action="store_true", help="成功后保留可复用的编码分段"
-    )
+    for exporter in (alpha, video):
+        exporter.add_argument(
+            "--keep-cache", action="store_true", help="成功后保留可复用的编码分段"
+        )
+        exporter.add_argument(
+            "-j",
+            "--jobs",
+            type=positive,
+            help="同时渲染的分段数，默认按 CPU 选择 1 或 2",
+        )
+        exporter.add_argument(
+            "--chunk-seconds",
+            type=positive,
+            default=15,
+            help="分段时长，正整数秒，默认 15",
+        )
+        exporter.add_argument(
+            "--progress",
+            choices=["auto", "plain", "off"],
+            default="auto",
+            help="进度输出到标准错误，默认终端单行、重定向逐行",
+        )
     args = ap.parse_args()
     if getattr(args, "output", None) and any(
         args.output.resolve().is_relative_to(Path(folder).resolve())
@@ -191,32 +214,34 @@ def main():
         if not all(checks):
             raise SystemExit(1)
         return
-    if args.action == "alpha":
-        from .backend.alpha import render
+    if args.action in ("alpha", "video"):
+        from .backend import alpha, video
 
-        render(
-            args.song,
-            args.layer,
-            args.format,
-            args.start,
-            args.seconds,
-            args.output,
-            args.estimate,
-            args.keep_cache,
-            native=args.native,
-        )
-        return
-    if args.action == "video":
-        from .backend.video import export
-
-        export(
-            args.song,
-            args.output,
-            args.start,
-            args.seconds,
-            args.keep_cache,
-            native=args.native,
-        )
+        options = {
+            "keep_cache": args.keep_cache,
+            "native": args.native,
+            "jobs": args.jobs,
+            "chunk_seconds": args.chunk_seconds,
+            "progress": args.progress,
+        }
+        try:
+            if args.action == "alpha":
+                alpha.render(
+                    args.song,
+                    args.layer,
+                    args.format,
+                    args.start,
+                    args.seconds,
+                    args.output,
+                    args.estimate,
+                    **options,
+                )
+            else:
+                video.export(
+                    args.song, args.output, args.start, args.seconds, **options
+                )
+        except KeyboardInterrupt:
+            ap.exit(130, "已中断导出，可用相同参数续跑。\n")
         return
     if args.action == "report":
         from .backend.report import report
