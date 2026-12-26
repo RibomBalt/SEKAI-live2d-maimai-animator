@@ -206,7 +206,10 @@ def mirrored(points, targets, angles, scale):
         u = min(1, max(0, (gap - 38) / 65))
         # Use a fingertip through the centre. Near the upper rim
         # a vertical thumb already covers the narrowest approach.
-        thumb = min(1, max(0, (-y - 58) / 6))
+        # Switch earlier at an upper-rim crossing. At mid-screen the
+        # same bearing still needs the reach of the fingertips.
+        upper = min(1, max(0, (-z[0].imag / scale - 150) / 100))
+        thumb = min(1, max(0, (-y - 61 + 3 * upper) / (7 - upper)))
         sag *= u * u * (3 - 2 * u) * (1 - thumb * thumb * (3 - 2 * thumb))
         growth = max(margin - edge, 0) - min(
             max(0, edge - margin), max(0, edge - distance - 72)

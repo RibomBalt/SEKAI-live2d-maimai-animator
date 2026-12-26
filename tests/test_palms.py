@@ -5,7 +5,7 @@ from math import isclose
 import pytest
 
 from live2d_maimai.backend.chart import parse
-from live2d_maimai.backend.palms import adjust, outline, pull, separating_axis
+from live2d_maimai.backend.palms import adjust, mirrored, outline, pull, separating_axis
 from live2d_maimai.backend.strokes import designs
 
 CFG = {"slide_mode": "adaptive", "radius": 340, "cabinet": {"palm_slides": True}}
@@ -53,3 +53,17 @@ def test_concentric_arc_preserves_inside_and_outside_branches(token):
             assert 340 * abs(rail.at(t) - guide.at(t)) < 35
     assert a.guides[0].path[0] == a.source.path[0]
     assert b.guides[0].path[0] != b.source.path[0]
+
+
+@pytest.mark.parametrize(("height", "angle"), [(0, -62), (-340, -65)])
+def test_mirrored_crossing_uses_fingers_in_centre_and_thumb_at_rim(height, angle):
+    # At a similar wrist pitch, the 11103 centre crossing and the 798
+    # upper crossing require different parts of the hand to stay in contact.
+    target = height * 1j
+    start = target - 72, target + 72
+    [delta] = mirrored([start], [(target, target)], [(angle, angle)], 1)
+    palms = [z + d for z, d in zip(start, delta)]
+    shapes, pads = zip(*(outline(h, angle, 1) for h in (0, 1)))
+    assert separating_axis(shapes, palms[1] - palms[0])[1] <= 1
+    for z, discs in zip(palms, pads):
+        assert abs(pull(target - z, discs)) < 6
