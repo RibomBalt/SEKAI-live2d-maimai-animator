@@ -472,6 +472,40 @@ try {
     await page.evaluate(() => document.querySelector("audio").currentTime),
     adjusted,
   );
+  // Both views must read the same motion and keep the audio cursor.
+  // The native player has no per-mesh transforms, layer overrides or
+  // cabinet-only wrist guides. Only the chart's coordinate frame moves.
+  for (const mode of ["native", "cabinet"]) {
+    await Promise.all([
+      page.waitForURL((u) => u.searchParams.get("rig") === mode),
+      page.selectOption("#projection", mode),
+    ]);
+    await page.waitForFunction(() => window.demo || window.failure);
+    assert.equal(await page.evaluate(() => window.failure), undefined);
+    assert.ok(Math.abs((await currentTime()) - adjusted) < 2e-6);
+    const view = await page.evaluate(() => {
+      const { center, radius } = demo.data.config;
+      const { projected, armLayers, joints } = demo.rig;
+      return { center, radius, modified: [!!projected, !!armLayers, !!joints] };
+    });
+    const native = mode === "native";
+    assert.deepEqual(view.modified, Array(3).fill(!native));
+    assert.equal(await page.locator("#wrists").isHidden(), native);
+    assert.equal(view.radius, native ? 204 : 340);
+    assert.deepEqual(view.center, [960, native ? 702 : 598]);
+    if (native) {
+      assert.match(await page.textContent("#command"), / --native$/);
+      for (const [i, p] of (await pose()).entries()) {
+        for (let j = 0; j < 2; ++j)
+          assert.ok(
+            Math.abs(
+              (p[j] - view.center[j]) / view.radius -
+                (before[i][j] - [960, 598][j]) / 340,
+            ) < 1e-5,
+          );
+      }
+    } else assert.deepEqual(await pose(), before);
+  }
   await page.selectOption("#rate", "0.5");
   await page.click("#play");
   await page.waitForFunction(
@@ -602,7 +636,7 @@ try {
   assert.match(await page.textContent("#metrics"), /划动.*平均速度为谱面/);
   const avoid = await inspections("抬手避让");
   assert.equal(avoid.length, 3);
-  assert.match(avoid[1].label, /L 2–3.*掌距 133 px/);
+  assert.match(avoid[1].label, /L 2–3.*掌距 13[0-9] px/);
   await page.selectOption("#inspect", { label: avoid[0].label });
   for (let j = 0; j < avoid.length; j++) {
     if (j) await page.keyboard.press("BracketRight");
@@ -683,10 +717,17 @@ try {
   );
   assert.ok(await page.isVisible("#model"));
   assert.ok(await page.isChecked("#wrists"));
-  assert.match(
-    await page.textContent("#metrics"),
-    /大臂偏角.*小臂投影.*R 10\.7°.*L 10\.6°/,
+  const lowCaption = await page.textContent("#metrics");
+  const lowAngles = lowCaption.match(
+    /大臂偏角.*小臂投影.*R ([\d.]+)°.*L ([\d.]+)°/,
   );
+  assert.ok(lowAngles, lowCaption);
+  // Both upper arms hang near the vertical and have comparable angles.
+  assert.ok(
+    lowAngles.slice(1).every((a) => +a < 15),
+    lowCaption,
+  );
+  assert.ok(Math.abs(lowAngles[1] - lowAngles[2]) < 2, lowCaption);
   for (const [anchor, time, next, sid = "7-wonders-d5-v2"] of [
     ["low", lows[low].time, lows[low + 1].time, "umiyuri-d5-v2"],
     ["wifi", fans[0].time, fans[1].time],

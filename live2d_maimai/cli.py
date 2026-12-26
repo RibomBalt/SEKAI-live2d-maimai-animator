@@ -169,6 +169,12 @@ def main():
     video.add_argument("-o", "--output", type=Path)
     video.add_argument("--start", type=float, default=0)
     video.add_argument("--seconds", type=float)
+    for exporter in (alpha, video, audit):
+        exporter.add_argument(
+            "--native",
+            action="store_true",
+            help="仅使用原生模型参数和全局取景，关闭机台投影",
+        )
     video.add_argument(
         "--keep-cache", action="store_true", help="成功后保留可复用的编码分段"
     )
@@ -181,7 +187,7 @@ def main():
     if args.action == "audit":
         from .backend.audit import audit
 
-        checks = [audit(sid) for sid in args.songs]
+        checks = [audit(sid, native=args.native) for sid in args.songs]
         if not all(checks):
             raise SystemExit(1)
         return
@@ -197,12 +203,20 @@ def main():
             args.output,
             args.estimate,
             args.keep_cache,
+            native=args.native,
         )
         return
     if args.action == "video":
         from .backend.video import export
 
-        export(args.song, args.output, args.start, args.seconds, args.keep_cache)
+        export(
+            args.song,
+            args.output,
+            args.start,
+            args.seconds,
+            args.keep_cache,
+            native=args.native,
+        )
         return
     if args.action == "report":
         from .backend.report import report

@@ -19,28 +19,6 @@ function angle([x, y]) {
 function at(v, i) {
   return [v[i * 2], v[i * 2 + 1]];
 }
-// Least-squares intersection of the perpendicular bisectors of the rotated
-// mesh vertices. This locates joints without depending on costume-specific ids.
-function pivot(v, w) {
-  let xx = 0,
-    yy = 0,
-    xy = 0,
-    ux = 0,
-    uy = 0;
-  for (let i = 0; i < v.length; i += 2) {
-    let dx = w[i] - v[i],
-      dy = w[i + 1] - v[i + 1],
-      d = (dx * (w[i] + v[i]) + dy * (w[i + 1] + v[i + 1])) / 2;
-    xx += dx * dx;
-    yy += dy * dy;
-    xy += dx * dy;
-    ux += d * dx;
-    uy += d * dy;
-  }
-  const det = xx * yy - xy * xy;
-  if (Math.abs(det) < 1e-12) throw Error("Cannot calibrate joint pivot");
-  return [(ux * yy - uy * xy) / det, (uy * xx - ux * xy) / det];
-}
 // The palm is fixed. For a forearm bearing f, its wrist C is a hand length
 // back along f + bend. The elbow must lie both on the upper-arm sphere
 // and on the circle swept out by the forearm at this screen bearing.
@@ -125,6 +103,53 @@ export function sleeveAxis([x, y], upper, fraction) {
   const axis = [x, y + gravity * (y < 0 ? 1 + y / length : 1)];
   return mul(unit(axis), Math.hypot(length, depth));
 }
+
+function ease(t) {
+  t = Math.max(0, Math.min(1, t));
+  return t * t * (3 - 2 * t);
+}
+// In a foreshortened view the wide bell still hangs down. Draw its cap,
+// hem and stencil on one axis, then blend the hidden end of the arm into
+// this same frame. The elbow cap retains its round end and meets the
+// forearm at the baked joint B, even when B projects over the shoulder.
+function projectSleeve(S, E, A, B, C, cam) {
+  const v = sub(B, A),
+    l = norm(v);
+  const axis = sleeveAxis(v, cam.upper_length, cam.sleeve_drop);
+  const fold = ease(1 - l / (cam.upper_length * 0.61));
+  const root = plus(A, mul(unit(axis), -0.062 * cam.upper_length * fold));
+  const tip = plus(root, mul(axis, 1 - 0.215 * fold));
+  const fabric = bone(S, E, root, tip, -cam.body_scale);
+  const upper = sub(E, S),
+    span = norm(upper);
+  const [u, w] = mul(upper, 1 / (span * span));
+  const tipDirection = unit(
+    plus(
+      mul(v, 1 - fold),
+      mul(unit(sub(B, C)), fold * cam.upper_length * 0.64),
+    ),
+  );
+  const length = l + fold * (cam.body_scale * span - l);
+  const cap = bone(
+    S,
+    E,
+    sub(B, mul(tipDirection, length)),
+    B,
+    -cam.body_scale * (1 - 0.07 * fold),
+  );
+  // On this costume the cut edge is at 39–50% of the upper arm and
+  // the elbow trim begins at 93%. Let only the portion in between flex.
+  function skin(q) {
+    const t = (q[0] - S[0]) * u + (q[1] - S[1]) * w;
+    if (t >= 0.93) return cap(q);
+    const a = cap(q),
+      b = fabric(q);
+    const k = ease((0.93 - t) / 0.37);
+    return plus(a, mul(sub(b, a), k));
+  }
+  return { fabric, skin };
+}
+
 // Fit the current rigid transform of the upper arm, including waist motion.
 function follow(base, now, point) {
   let sx = 0,
@@ -156,7 +181,7 @@ function follow(base, now, point) {
 }
 
 export function camera(rig, cfg, forms = []) {
-  const { model: m } = rig,
+  const { model: m, pivot } = rig,
     d = m.drawables,
     p = m.parameters;
   const original = p.values.slice();
@@ -168,11 +193,15 @@ export function camera(rig, cfg, forms = []) {
     return d.vertexPositions.map((v) => v.slice());
   }
   const rest = snapshot(),
+    visible = d.opacities.map((v, i) => (d.dynamicFlags[i] & 1 ? v : 0)),
     cam = cfg.cabinet,
     bodyScale = cam.body_scale,
     bodyY = cam.body_origin_y;
   const body = ([x, y]) => [960 + x * bodyScale, bodyY - y * bodyScale],
     front = ([x, y]) => [960 + x * cfg.scale, cfg.origin_y - y * cfg.scale];
+  // A clipping source can have zero visible opacity. It still writes to
+  // the stencil and must follow the limb whose outline it cuts out.
+  const masks = new Set(d.masks.flatMap((ids) => Array.from(ids)));
   const pos = d.vertexPositions.slice();
   rig.armLayers = [];
   const raised = [false, false];
@@ -200,23 +229,30 @@ export function camera(rig, cfg, forms = []) {
     const P = at(base, arm.vertex);
     // Discover only the additional closed-hand meshes used in this motion.
     // They share the hand transform of the open contact mesh.
-    const alternatives = new Set(),
-      open = d.opacities.slice();
+    m.update();
+    const alternatives = new Set();
     for (const k of forms.filter((id) =>
       id.startsWith("ParamHand" + "RL"[h]),
     )) {
       const j = p.ids.indexOf(k),
         old = p.values[j];
       rig.set(k, 1);
-      m.update();
+      const shape = snapshot(),
+        flexed = turned(keys[2], -30);
       for (let i = 0; i < d.count; i++)
-        if (open[i] < 0.01 && d.opacities[i] > 0.01) alternatives.add(i);
+        if (
+          visible[i] < 0.01 &&
+          d.opacities[i] > 0.01 &&
+          d.dynamicFlags[i] & 1 &&
+          shape[i].some((v, j) => Math.abs(v - flexed[i][j]) > 0.003)
+        )
+          alternatives.add(i);
       rig.set(k, old);
       m.update();
     }
     const groups = [[], [], []];
     for (let i = 0; i < d.count; i++) {
-      if (d.opacities[i] < 0.01 && !alternatives.has(i)) continue;
+      if (visible[i] < 0.01 && !alternatives.has(i) && !masks.has(i)) continue;
       const [a, b, c, back] = [...delta, reverse].map((t) =>
         Math.max(...rest[i].map((x, j) => Math.abs(x - t[i][j]))),
       );
@@ -243,7 +279,8 @@ export function camera(rig, cfg, forms = []) {
           norm(sub(at(rest[i], k), p)),
         ),
       );
-    const score = (i) => distance(i, S) + distance(i, E);
+    const score = (i) =>
+      visible[i] > 0.01 ? distance(i, S) + distance(i, E) : Infinity;
     const upper = groups[0].slice().sort((a, b) => score(a) - score(b))[0];
     // The cap and bell stop short of the elbow. The skin and elbow trim
     // extend to the joint. Classify on the neutral mesh, once per costume.
@@ -259,17 +296,51 @@ export function camera(rig, cfg, forms = []) {
         if (far < 0.9 * norm(axis) ** 2) cloth.add(i);
       }
     }
-    rig.armLayers.push({ groups, upper });
-    const [bendIndex, bearingIndex, depthIndex] = [7, 8, 9].map((j) =>
+    rig.armLayers.push({ groups, upper, covered: cloth.has(upper) });
+    const [wristIndex, upperIndex, lowerIndex] = [3, 4, 5].map((j) =>
       p.ids.indexOf("ParamArm" + "RL"[h] + j),
     );
-    if (cam.articulation && Math.min(bendIndex, bearingIndex) < 0)
+    // A shortened native arm has a different bind shape. Follow its
+    // shoulder cap with that shape, without stretching the torso.
+    const bind = rest[upper].slice();
+    let contracted,
+      end,
+      enlargement = 0;
+    if (cam.native) {
+      const atLimit = turned(p.ids[upperIndex], 40);
+      contracted = atLimit[upper];
+      end = plus(E, sub(at(atLimit[palm], arm.vertex), P));
+      const close = turned(p.ids[lowerIndex], 20)[palm];
+      // At large foreshortening the unit switches the glove trim to
+      // another mesh. Hidden vertices can still describe a previous
+      // pose, so identify it from opacity while this arm alone is short.
+      for (let i = 0; i < d.count; i++)
+        if (
+          visible[i] < 0.01 &&
+          d.opacities[i] > 0.01 &&
+          d.dynamicFlags[i] & 1
+        ) {
+          groups[1].push(i);
+          pos[i] = new Float32Array(rest[i].length);
+        }
+      const span = (v) => norm(sub(at(v, 0), at(v, 30)));
+      enlargement = (span(close) / span(base) - 1) / 20;
+      m.update();
+    }
+    const [axis7, bearingIndex, depthIndex] = [7, 8, 9].map((j) =>
+      p.ids.indexOf("ParamArm" + "RL"[h] + j),
+    );
+    if (cam.articulation && Math.min(axis7, bearingIndex) < 0)
       throw Error("Missing arm articulation channels");
     return () => {
+      const fold = cam.native ? p.values[upperIndex] / 40 : 0;
+      if (cam.native)
+        for (let i = 0; i < bind.length; i++)
+          bind[i] = rest[upper][i] + fold * (contracted[i] - rest[upper][i]);
       const raw = d.vertexPositions[palm],
         Q = at(raw, arm.vertex),
         D = front(Q),
-        shoulder = follow(rest[upper], d.vertexPositions[upper], S),
+        shoulder = follow(bind, d.vertexPositions[upper], S),
         A = body(shoulder);
       let dot = 0,
         cross = 0;
@@ -282,16 +353,27 @@ export function camera(rig, cfg, forms = []) {
         cross += u * y - v * x;
       }
       const r = Math.atan2(cross, dot);
-      const elbow = plus(Q, rotate(sub(E, P), r)),
-        wrist = plus(Q, rotate(sub(W, P), r));
+      const nativeSize = cam.native
+        ? 1 + enlargement * p.values[lowerIndex]
+        : 1;
+      const elbow = cam.native
+          ? follow(
+              bind,
+              d.vertexPositions[upper],
+              plus(E, mul(sub(end, E), fold)),
+            )
+          : plus(Q, rotate(sub(E, P), r)),
+        wrist = plus(Q, rotate(mul(sub(W, P), nativeSize), r));
       const side = h ? -1 : 1;
       // Aim in mirrored coordinates so both hands share the same convention.
       const a = side * (D[0] - A[0]),
         b = D[1] - A[1];
       const original = angle([side * (Q[0] - wrist[0]), wrist[1] - Q[1]]);
-      const bend = cam.articulation
-        ? (p.values[bendIndex] * Math.PI) / 180
-        : -0.08;
+      const bend = cam.native
+        ? ((-9 - p.values[wristIndex]) * Math.PI) / 180
+        : cam.articulation
+          ? (p.values[axis7] * Math.PI) / 180
+          : -0.08;
       const bearing = cam.articulation
         ? (((100 / p.maximumValues[bearingIndex]) * p.values[bearingIndex] -
             45) *
@@ -309,20 +391,33 @@ export function camera(rig, cfg, forms = []) {
         lift > 0.08 * cam.reach_depth &&
         [...alternatives].some((i) => d.opacities[i] > 0.001);
       const size = cam.hand_scale / (1 + lift / 1150);
-      const solution = armPose(
-        a,
-        b,
-        cam.reach_depth - lift,
-        cam,
-        norm(sub(wrist, Q)) * size,
-        bearing,
-        bend,
-      );
-      const B = [A[0] + side * solution.x, A[1] + solution.y];
-      const rot = (solution.handAngle - original) * side;
+      // New unit motions carry a baked forearm vector. Only old motion
+      // files and other costumes need the legacy runtime solver.
+      const solution = cam.native
+        ? null
+        : armPose(
+            a,
+            b,
+            cam.reach_depth - lift,
+            cam,
+            norm(sub(wrist, Q)) * size,
+            bearing,
+            bend,
+          );
+      const rot = ((solution?.handAngle ?? bearing + bend) - original) * side;
       const hand = (q) =>
-        plus(D, rotate(mul([q[0] - Q[0], Q[1] - q[1]], size), rot));
+        plus(
+          D,
+          rotate(mul([q[0] - Q[0], Q[1] - q[1]], size / nativeSize), rot),
+        );
       const C = hand(wrist);
+      const length = (cam.forearm_length * p.values[axis7]) / 10;
+      const B = solution
+        ? [A[0] + side * solution.x, A[1] + solution.y]
+        : [
+            C[0] - side * length * Math.cos(bearing),
+            C[1] - length * Math.sin(bearing),
+          ];
       rig.joints[h] = {
         shoulder: A,
         elbow: B,
@@ -330,25 +425,22 @@ export function camera(rig, cfg, forms = []) {
         angle: angle(sub(D, C)),
         forearm: angle(sub(C, B)),
         length: norm(sub(C, B)),
-        elbowClearance: lift + solution.forearmDepth,
+        elbowClearance:
+          lift +
+          (solution?.forearmDepth ??
+            Math.sqrt(Math.max(0, cam.forearm_length ** 2 - length ** 2))),
       };
+      const sleeve = cloth.size
+        ? projectSleeve(shoulder, elbow, A, B, C, cam)
+        : null;
       const maps = [
-        bone(shoulder, elbow, A, B, -bodyScale),
+        sleeve?.skin ?? bone(shoulder, elbow, A, B, -bodyScale),
         bone(elbow, wrist, B, C, -0.5 * (size + bodyScale)),
         hand,
       ];
-      const sleeve = cloth.size
-        ? bone(
-            shoulder,
-            elbow,
-            A,
-            plus(A, sleeveAxis(sub(B, A), cam.upper_length, cam.sleeve_drop)),
-            -bodyScale,
-          )
-        : null;
       for (let k = 0; k < 3; k++)
         for (const i of groups[k]) {
-          const project = cloth.has(i) ? sleeve : maps[k];
+          const project = cloth.has(i) ? sleeve.fabric : maps[k];
           const vs = d.vertexPositions[i],
             buf = pos[i];
           for (let j = 0; j < vs.length; j += 2) {

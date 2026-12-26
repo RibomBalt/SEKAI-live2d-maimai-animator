@@ -3,7 +3,7 @@
 from bisect import bisect_right
 from cmath import rect
 from itertools import pairwise
-from math import acos, atan2, ceil, cos, degrees, pi, radians, sqrt
+from math import acos, atan2, ceil, cos, degrees, pi, radians, sin, sqrt
 
 from .plan import REST_GAP, rebound, repeated_strike, rest_span, wait_for_slide
 
@@ -30,7 +30,7 @@ def bearing(x, y):
 
     The relaxed elbow rests below and outside its shoulder. Bring it in
     on a cross-body reach and under a wide strike. This reference controls
-    direction only. The camera solves the actual length and depth.
+    direction only. The final projection sets the actual length and depth.
     """
     inward = ease((x - 0.06) / 0.85)
     outward = ease((-x - 0.15) / 0.55)
@@ -177,10 +177,10 @@ def retraction(tasks):
 
 
 def predict_elbow(palm, shoulder, angle, bend, lift, cam):
-    """Approximate the camera's two-bone solution in mirrored screen pixels.
+    """Predict the two-bone solution in mirrored screen pixels.
 
-    Used only to steer free elbow motion. Playback solves the actual pose
-    again using the current shoulder and the measured wrist pivot.
+    Steer free elbow motion before baking the projected length with the
+    calibrated shoulder and measured wrist pivot.
     """
     depth = cam.reach_depth * (1 - 0.14 * lift)
     # Measured wrist-to-palm distance in the gloved unit mesh.
@@ -196,7 +196,84 @@ def predict_elbow(palm, shoulder, angle, bend, lift, cam):
     return wrist - axis * max(0.04 * lower, s)
 
 
-def steady_elbows(clocks, poses, angles, bends, lift, cam, between=()):
+def guide_elbows(poses, angles, bends, levels, cam, floors):
+    """Choose the free angle around the shoulder-to-palm ray jointly.
+
+    Linearize the elbow position as a function of bearing. A regularized
+    least-squares fit keeps the elbow near a leading, low-pass guide while
+    penalizing velocity and second differences of both elbow and bearing.
+    The scalar updates cannot change either contact coordinates or timing.
+    """
+    n = len(poses)
+    elbows = []
+    slopes = []
+    for (palm, shoulder), a, b, lift in zip(poses, angles, bends, levels, strict=True):
+
+        def point(v, p=palm, s=shoulder, h=lift, b=b):
+            return predict_elbow(p, s, v, b, h, cam)
+
+        elbows.append(point(a))
+        slopes.append((point(a + 0.15) - point(a - 0.15)) / 0.30)
+    guide = smooth(elbows, 6)
+    constraints = []
+    for i, (palm, shoulder) in enumerate(poses):
+        velocity = abs(guide[min(n - 1, i + 1)] - guide[max(0, i - 1)]) / 2
+        fast = ease((velocity - 14) / 38)
+        bias = 0.84 - 0.35 * fast
+        ahead = guide[min(n - 1, i + 3)]
+        aim = elbows[i] + bias * (ahead - elbows[i])
+        # Near the bottom of the ring the forearm points almost straight
+        # towards the player. Avoid a singular folded solution there.
+        span = 9 - 7.5 * ease(((palm - shoulder).imag - 205) / 120)
+        floor = min(angles[i], floors[i])
+        constraints.append(
+            (aim, max(floor, angles[i] - span), angles[i] + span, 16 + 20 * fast)
+        )
+
+    # A coordinate update uses the two adjacent velocity differences and
+    # the three neighbouring acceleration differences. Sweeping in both
+    # directions avoids a bias towards the start of a long circular pass.
+    out = angles.copy()
+    position_speed, position_accel = 1.2, 4
+    turn_speed, turn_accel = 18, 80
+    for iteration in range(12):
+        for i in range(2, n - 2) if iteration % 2 == 0 else range(n - 3, 1, -1):
+            derivative = slopes[i]
+            scale = abs(derivative) ** 2
+            if scale < 0.1 or scale > 2200:
+                continue
+            aim, low, high, weight = constraints[i]
+            p = elbows[i]
+            near = elbows[i - 1] + elbows[i + 1]
+            far = elbows[i - 2] + elbows[i + 2]
+            force = (
+                p
+                - aim
+                + position_speed * (2 * p - near)
+                + position_accel * (6 * p - 4 * near + far)
+            )
+            a = out[i]
+            near = out[i - 1] + out[i + 1]
+            far = out[i - 2] + out[i + 2]
+            turn = (
+                weight * (a - angles[i])
+                + turn_speed * (2 * a - near)
+                + turn_accel * (6 * a - 4 * near + far)
+            )
+            step = ((force * derivative.conjugate()).real + turn) / (
+                (1 + 2 * position_speed + 6 * position_accel) * scale
+                + weight
+                + 2 * turn_speed
+                + 6 * turn_accel
+            )
+            out[i] = min(high, max(low, a - step))
+            elbows[i] += derivative * (out[i] - a)
+    return out
+
+
+def steady_elbows(
+    clocks, poses, angles, bends, lift, cam, between=(), anticipate=False
+):
     """Let the elbow lead turns while the palm keeps every contact key."""
     times = [t for t, _ in lift]
     levels = []
@@ -264,6 +341,8 @@ def steady_elbows(clocks, poses, angles, bends, lift, cam, between=()):
                 palm - shoulder, levels[i], bends[i], cam, lead
             )
             angles[i] = max(angles[i], minimum)
+    if anticipate:
+        angles = guide_elbows(poses, angles, bends, levels, cam, floors)
     # Share a very fast turn across adjacent frames, moving both ends
     # toward the midpoint. This changes only the bearing, never the bend.
     for _ in range(6):
@@ -277,8 +356,10 @@ def steady_elbows(clocks, poses, angles, bends, lift, cam, between=()):
     return [min(55, max(-145, a)) for a in angles]
 
 
-def gesture(tasks, points, side, duration, cfg, transform=None, retreats=()):
-    """Arm7 encodes wrist flexion, Arm8 the forearm bearing, Arm9 depth."""
+def gesture(
+    tasks, points, side, duration, cfg, transform=None, retreats=(), drive=None
+):
+    """Plan bend, bearing and depth before converting to rig-specific axes."""
     sign = 1 if side == 0 else -1
     origin = complex(*cfg.center)
     cam = cfg.cabinet
@@ -346,6 +427,17 @@ def gesture(tasks, points, side, duration, cfg, transform=None, retreats=()):
     # A wide sweep rotates the forearm and palm together. Wrist flexion
     # changes more slowly and is encoded relative to the forearm.
     bends = smooth(bends, 10)
+    if drive:
+        angles = [v + extra for v, extra in zip(angles, drive.arm, strict=True)]
+        bends = [
+            max(-6.85, min(2.5, b + v)) for b, v in zip(bends, drive.wrist, strict=True)
+        ]
+        # Keep the wrist resting on the forearm during fast changes of
+        # direction. Share any excess flexion across adjacent frames.
+        for _ in range(2):
+            for i in range(1, len(bends)):
+                bends[i] = max(bends[i - 1] - 0.46, min(bends[i - 1] + 0.46, bends[i]))
+            bends.reverse()
     yield 7, list(zip(clocks, bends))
     lift = retraction(tasks)
     if retreats:
@@ -358,8 +450,93 @@ def gesture(tasks, points, side, duration, cfg, transform=None, retreats=()):
             if z.imag > 0
             for p in [origin + z * cfg.radius]
         )
-        headings = steady_elbows(clocks, poses, headings, bends, lift, cam, between)
+        headings = steady_elbows(
+            clocks, poses, headings, bends, lift, cam, between, anticipate=bool(drive)
+        )
     else:
         headings = lead_low_reaches(headings, heights, cam)
     yield 8, [(t, (v + 45) / 2.5) for t, v in zip(clocks, headings)]
     yield 9, lift
+
+
+def project_forearm(delta, lift, axis, bend, hand, cam):
+    """Project one physical elbow before serializing the two unit rigs.
+
+    Solve the intersection on the ray from the wrist at the planned
+    forearm bearing. At full extension rotate towards the reach, keeping
+    the relative wrist angle. Return the projected length and bearing.
+    """
+    lower = cam.forearm_length
+    depth = cam.reach_depth * (1 - 0.14 * lift)
+    length = hand * cam.hand_scale / (1 + (cam.reach_depth - depth) / 1150)
+
+    def solve(angle):
+        wrist = delta - rect(length, angle + bend)
+        q = (wrist * rect(1, -angle)).real
+        r = q * q + depth**2
+        k = (abs(wrist) ** 2 + depth**2 + lower**2 - cam.upper_length**2) / 2
+        disc = lower**2 * r - k * k
+        return (q * k + depth * sqrt(disc)) / r if disc >= 0 else -1
+
+    projected = solve(axis)
+    if projected >= lower * 0.04:
+        return projected, axis
+    lo = axis
+    target = atan2(delta.imag, delta.real) - axis
+    hi = axis + atan2(sin(target), cos(target))
+    if solve(hi) < lower * 0.04:
+        raise ValueError("Cannot reach the contact plane")
+    for _ in range(20):
+        mid = (lo + hi) / 2
+        if solve(mid) >= lower * 0.04:
+            hi = mid
+        else:
+            lo = mid
+    return solve(hi), hi
+
+
+def bake_projection(points, arm, config, transform, channels):
+    """Arm3 drives actual wrist flexion. Arm7/8 store a projected vector.
+
+    Projection has no influence on the native IK or the contact point.
+    Include every subframe contact so a fast sweep has its actual elbow
+    at the instant it touches each sensor.
+    """
+    cam = config.cabinet
+    shoulder = arm.shoulder
+    hand = arm.hand_length
+    length = []
+    heading = []
+    curves = {key: Linear(values) for key, values in channels.items()}
+    for t, z in points:
+        x, y = shoulder.real, shoulder.imag
+        if transform:
+            a, b, c, d, e, f = transform(t)
+            x, y = a * x + b * y + c, d * x + e * y + f
+        origin = complex(960, cam.body_origin_y) + cam.body_scale * complex(x, -y)
+        delta = complex(*config.center) + z * config.radius - origin
+        delta = complex(arm.sign * delta.real, delta.imag)
+        s, angle = project_forearm(
+            delta,
+            curves[9](t),
+            radians(2.5 * curves[8](t) - 45),
+            radians(curves[7](t)),
+            hand,
+            cam,
+        )
+        length.append((t, min(10, 10 * s / cam.forearm_length)))
+        heading.append((t, (degrees(angle) + 45) / 2.5))
+    return length, heading, curves
+
+
+class Linear:
+    def __init__(self, keys):
+        self.times, self.values = zip(*keys)
+
+    def __call__(self, t):
+        times, values = self.times, self.values
+        i = bisect_right(times, t)
+        if i == 0 or i == len(times):
+            return values[0 if not i else -1]
+        u = (t - times[i - 1]) / (times[i] - times[i - 1])
+        return values[i - 1] + (values[i] - values[i - 1]) * u

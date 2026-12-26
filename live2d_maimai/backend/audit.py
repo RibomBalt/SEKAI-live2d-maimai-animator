@@ -73,9 +73,9 @@ def alignment(original, encoded):
     return result
 
 
-def audit(song):
+def audit(song, *, native=False):
     files = json.loads(Path("tmp/catalog.json").read_text())[song]["files"]
-    video = Path("artifacts/videos") / (song + ".mp4")
+    video = Path("artifacts/videos") / (song + ("-native.mp4" if native else ".mp4"))
     audio = Path(files["track.mp3"])
     duration = audio_duration(audio)
     subprocess.run(
@@ -148,6 +148,7 @@ def audit(song):
         digest = hashlib.file_digest(src, "sha256").hexdigest()
     data = {
         "song": song,
+        "projection": "native" if native else "cabinet",
         "bytes": video.stat().st_size,
         "video_sha256": digest,
         # Record the catalog state used for this audit. The A/V test measures
@@ -170,7 +171,8 @@ def audit(song):
     }
     root = Path("artifacts/evidence") / song
     root.mkdir(exist_ok=True, parents=True)
-    (root / "video.json").write_text(json.dumps(data, indent=2))
+    report = "native-video.json" if native else "video.json"
+    (root / report).write_text(json.dumps(data, indent=2))
     print(
         song,
         "frames",

@@ -1,12 +1,11 @@
-from math import exp, sin
-
-from . import posture
-from .articulation import gesture
+from . import dynamics, posture
+from .articulation import bake_projection, gesture
 from .clearance import coordinate
 from .hands import flourishes, look_down, timeline
 from .ik import Arm
 from .plan import arrange
 from .strokes import designs
+from .unit import UnitArm, sample
 
 
 def simplify(points, tolerance):
@@ -108,36 +107,45 @@ def costume_motion(stage, faces):
 
 
 def expression(stage, duration):
-    glance = 0j
+    """Fixate before the reach and relax the face as the phrase resolves."""
     lag = 0.0
-    for t, _, _, pressure, energy, pulse, *turn in stage:
+    for row, (gaze, head, blink) in zip(
+        stage, dynamics.focus_track(stage), strict=True
+    ):
+        t, lean, _, pressure, energy, pulse, *turn = row
+        yaw = turn[0] if turn else 0
+        breath = turn[2] if len(turn) > 2 else 0.5
         fade = max(0, min(1, t, duration - t))
-        glance += 0.29 * (pressure - glance)
-        lag += 0.16 * (glance.real - lag)
-        blink = exp(-((((t + 1.35) % 3.77 - 1.885) / 0.062) ** 2))
-        sway = fade * (0.56 * (lag - glance.real) + 0.06 * sin(3.5 * t))
+        lag += 0.16 * (head.real - lag)
+        sway = fade * 0.59 * (lag - head.real)
+        tension = 0.72 * energy + 0.28 * pulse
+        lids = 1 - fade * (0.99 * blink + 0.085 * tension * (1 - blink))
         yield (
             t,
             {
-                "ParamAngleZ": fade * (2.8 * sin(2.5 * t) - 4.8 * glance.real),
-                "ParamAngleX": fade
-                * (
-                    9.2 * glance.real
-                    + 2.7 * sin(1.67 * t)
-                    - 0.32 * (turn[0] if turn else 0)
-                ),
+                "ParamAngleZ": fade
+                * (-4.1 * head.real - 0.39 * lean + 1.25 * (0.5 - breath)),
+                "ParamAngleX": fade * (11.4 * head.real + 2.2 * lag - 0.33 * yaw),
                 "ParamAngleY": -fade
-                * (2.4 + energy * 3.8 + 7.5 * glance.imag + 1.4 * pulse),
-                "ParamMouthForm": fade * (0.38 + 0.30 * energy),
+                * (
+                    2.15
+                    + 4.6 * energy
+                    + 8.4 * head.imag
+                    + 1.45 * pulse
+                    + 1.6 * (0.5 - breath)
+                ),
+                "ParamMouthForm": fade * (0.31 + 0.14 * breath - 0.37 * energy),
                 "ParamMouthOpenY": fade
-                * (0.04 + 0.2 * energy)
-                * (0.5 + 0.5 * sin(6 * t)),
-                "ParamEyeLOpen": 1 - fade * blink,
-                "ParamEyeROpen": 1 - fade * blink,
-                "ParamEyeballY": -fade * (0.26 + 0.44 * glance.imag),
-                "ParamEyeballX": fade * 0.54 * glance.real,
-                "ParamBrowLY": fade * (0.13 - 0.26 * energy),
-                "ParamBrowRY": fade * (0.13 - 0.26 * energy),
+                * (0.032 + 0.14 * energy)
+                * (0.24 + 0.54 * (1 - breath) + 0.21 * pulse),
+                "ParamEyeLOpen": lids,
+                "ParamEyeROpen": lids,
+                "ParamEyeballY": -fade * (0.23 + 0.47 * gaze.imag),
+                "ParamEyeballX": fade * (0.59 * gaze.real - 0.15 * lag),
+                "ParamBrowLY": fade * (0.1 - 0.33 * tension + 0.065 * pressure.real),
+                "ParamBrowRY": fade * (0.1 - 0.33 * tension - 0.065 * pressure.real),
+                "ParamBrowLAngle": fade * (0.08 - 0.29 * energy),
+                "ParamBrowRAngle": fade * (0.08 - 0.29 * energy),
                 "ParamHairFront": sway * 0.8,
                 "ParamHairSide": sway * 0.76,
                 "ParamHairBack": sway * 0.4,
@@ -200,6 +208,9 @@ def generate(notes, duration, rig, config, *, performance=None):
         radius=config.radius,
         touch_offset_px=config.cabinet.touch_offset_px if config.cabinet else (0, 0),
     )
+    native = bool(config.cabinet and config.cabinet.native)
+    if native and config.dynamics:
+        dynamics.attacks(arms, notes)
     paths, lifts = coordinate(
         arms,
         config.radius,
@@ -217,19 +228,37 @@ def generate(notes, duration, rig, config, *, performance=None):
     forms, breaks = flourishes(tracks, paths, lifts, duration, gestures_enabled)
     if performance is not None:
         performance.update(hand_states=tracks, rest_gestures=breaks)
-    solvers = [Arm(rig, h, config) for h in range(2)]
+    drives = (
+        [dynamics.drive(tasks, paths[h], h, duration) for h, tasks in enumerate(arms)]
+        if native and config.dynamics
+        else None
+    )
+    solver = UnitArm if native else Arm
+    solvers = [solver(rig, h, config) for h in range(2)]
     stage = posture.stage_motion(notes, duration)
     if moving:
         turning = (
             all(arm.posture.get("turns") for arm in solvers)
             and ranges["ParamPositionY"][0] <= -9.65
         )
-        stage = posture.limit_crouch(
-            posture.stage_motion(notes, duration, paths, turn=turning),
-            stage,
-            paths,
-            solvers,
+        candidate = posture.stage_motion(notes, duration, paths, turn=turning)
+        if drives and turning:
+            support = posture.low_landings(notes, paths, len(candidate))
+            candidate = list(
+                dynamics.weight_shift(candidate, drives, duration, support)
+            )
+        stage = (
+            posture.limit_reach(candidate, paths, solvers)
+            if native
+            else posture.limit_crouch(candidate, stage, paths, solvers)
         )
+        if drives and turning:
+            for i, name in enumerate(
+                ("ParamPositionX", "ParamBreath", "ParamShoulderR", "ParamShoulderL"), 7
+            ):
+                curves.append(
+                    curve(name, ((p[0], p[i]) for p in stage), duration, ranges)
+                )
         if turning:
             curves.append(
                 curve(
@@ -240,44 +269,74 @@ def generate(notes, duration, rig, config, *, performance=None):
             curves.append(curve(name, ((p[0], p[i]) for p in stage), duration, ranges))
     for h, (tasks, points) in enumerate(zip(arms, paths)):
         arm = solvers[h]
+        controls = None
         if config.cabinet and config.cabinet.articulation:
             body = (
                 (lambda t, arm=arm: arm.body_transform(*posture.at(stage, t)))
                 if moving
                 else None
             )
-            for axis, values in gesture(
-                tasks, points, h, duration, config, body, lifts[h]
-            ):
+            axes = dict(
+                gesture(
+                    tasks,
+                    points,
+                    h,
+                    duration,
+                    config,
+                    body,
+                    lifts[h],
+                    drives[h] if drives else None,
+                )
+            )
+            if native:
+                axes[7], axes[8], controls = bake_projection(
+                    points, arm, config, body, axes
+                )
+            for axis, values in axes.items():
                 name = f"ParamArm{'RL'[h]}{axis}"
                 if axis == 9 and not depth:
                     continue
-                tolerance = 0.001 if axis == 9 else 0.018
+                tolerance = 0.001 if axis == 9 or (native and axis == 7) else 0.018
                 if axis == 8 and ranges[name][2] == 1:
                     values = [(t, v / 40) for t, v in values]
                     tolerance /= 40
                 curves.append(curve(name, values, duration, ranges, tolerance))
 
-        def solve(t, z, arm=arm, h=h):
-            u = arm.compensate(z, *posture.at(stage, t)) if moving else z
+        def local(t, z, arm=arm):
+            return arm.compensate(z, *posture.at(stage, t)) if moving else z
+
+        if native:
+            arm.prepare(((t, local(t, z)) for t, z in points), duration)
+
+        def solve(t, z, arm=arm, h=h, controls=controls, local=local):
+            u = local(t, z)
             try:
+                if native:
+                    fingers = sample(drives[h].fingers, t) if drives else 0
+                    pose = arm.pose(u, t, -9 - controls[7](t), fingers, controls[9](t))
+                    return (*pose, fingers) if drives else pose
                 return arm.solve(u)
             except ValueError as error:
                 raise ValueError(f"hand {h} at {t:.5f} {z} {error}") from error
 
         poses = list(joint_keys(points, tasks, solve))
         binding = config.arms[h]
-        for j in [1, 2]:
+        names = [a.id for a in binding.axes]
+        if native:
+            names.extend(f"ParamArm{'RL'[h]}{j}" for j in (3, 4, 5))
+            if drives:
+                names.append(f"ParamFinger{'RL'[h]}")
+        for j, name in enumerate(names, 1):
             curves.append(
                 curve(
-                    binding.axes[j - 1].id,
+                    name,
                     ((p[0], p[j]) for p in poses),
                     duration,
                     ranges,
                     0.00025,
                 )
             )
-        changed = set()
+        changed = set(names)
         for form, keys in forms[h].items():
             name = f"ParamHand{'RL'[h]}{form}"
             base = float(form == "I")

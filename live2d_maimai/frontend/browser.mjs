@@ -14,7 +14,7 @@ try {
     await page.addScriptTag({ path: "public/live2dcubismcore.min.js" });
     const core = fs.readFileSync(new URL("core.js", import.meta.url), "utf8");
     const result = await page.evaluate(
-      async ([core, bytes, arms, poses, cameraSource, cfg]) => {
+      async ([core, bytes, arms, poses]) => {
         const { calibrate, loadModel } = await import(
           URL.createObjectURL(new Blob([core], { type: "text/javascript" }))
         );
@@ -22,24 +22,19 @@ try {
         if (!poses) return calibrate(buffer, arms);
         const rig = loadModel(buffer, arms);
         const { model, set, palms } = rig;
-        const { camera } = await import(
-          URL.createObjectURL(
-            new Blob([cameraSource], { type: "text/javascript" }),
-          )
-        );
-        const screen = cfg.cabinet
-          ? camera(rig, cfg)
-          : () =>
-              palms().map(([x, y]) => [
-                960 + cfg.scale * x,
-                cfg.origin_y - cfg.scale * y,
-              ]);
+        // Reachability is a property of the unmodified model. Read its
+        // actual palm vertices before any view transform or articulation.
         return poses.map((pair) => {
           pair.forEach((values, h) =>
-            values.forEach((v, i) => set(arms[h].axes[i].id, v)),
+            values.forEach((v, i) =>
+              set(
+                i < 2 ? arms[h].axes[i].id : "ParamArm" + "RL"[h] + (i + 1),
+                v,
+              ),
+            ),
           );
           model.update();
-          return screen();
+          return palms();
         });
       },
       [
@@ -47,8 +42,6 @@ try {
         fs.readFileSync(source, "base64"),
         JSON.parse(process.argv[5]),
         mode === "reach" ? JSON.parse(fs.readFileSync(dest, "utf8")) : null,
-        fs.readFileSync(new URL("camera.js", import.meta.url), "utf8"),
-        mode === "reach" ? JSON.parse(process.argv[6]) : null,
       ],
     );
     fs.writeFileSync(dest, JSON.stringify(result));
@@ -60,7 +53,10 @@ try {
         "http://127.0.0.1:" +
           server.address().port +
           "/?song=" +
-          encodeURIComponent(source),
+          encodeURIComponent(source) +
+          (mode === "video" && process.argv[7] === "native"
+            ? "&rig=native"
+            : ""),
       );
       await page.waitForFunction(() => window.demo || window.failure, null, {
         timeout: 60000,

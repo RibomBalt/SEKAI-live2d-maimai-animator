@@ -167,8 +167,10 @@ def at(records, t):
     f = (t - a) / (b - a)
     torso = x + f * (u - x), y + f * (v - y)
     if len(records[i]) > 6:
-        yaw = records[i][6]
-        return (*torso, yaw + f * (records[i + 1][6] - yaw))
+        return (
+            *torso,
+            *(a + f * (b - a) for a, b in zip(records[i][6:], records[i + 1][6:])),
+        )
     return torso
 
 
@@ -180,3 +182,39 @@ def dense(points):
         for u in frames(t, s):
             yield u, x + (y - x) * ((u - t) / (s - t))
     yield items[-1]
+
+
+def limit_reach(stage, paths, arms):
+    """Ease back from a native cross-body limit for the whole phrase.
+
+    Use a single weight for both sides so a reach cannot pull one shoulder
+    away from the body. Evaluate subframe contact keys as well.
+    """
+    weights = [1.0] * len(stage)
+    for arm, points in zip(arms, paths):
+        for t, point in points:
+            k = min(len(stage) - 2, int(t * 30))
+            pose = at(stage, t)
+            hi = max(weights[k], weights[k + 1])
+
+            def fits(weight, arm=arm, point=point, pose=pose):
+                q = arm.compensate(point, *(x * weight for x in pose))
+                return arm.fit(q)[1] <= 0.01
+
+            if fits(hi):
+                continue
+            lo = 0.0
+            for _ in range(9):
+                mid = (lo + hi) / 2
+                if fits(mid):
+                    lo = mid
+                else:
+                    hi = mid
+            for i in range(max(0, k - 12), min(len(stage), k + 13)):
+                s = max(0, abs(i - 30 * t) - 2) / 10
+                w = lo + (1 - lo) * (1 - cos(pi * min(1, s))) / 2
+                weights[i] = min(weights[i], w)
+    return [
+        (t, w * x, w * y, p, e, a, *(w * z for z in extra))
+        for (t, x, y, p, e, a, *extra), w in zip(stage, weights)
+    ]

@@ -1,3 +1,25 @@
+// Least-squares intersection of the perpendicular bisectors of the rotated
+// mesh vertices. This locates joints without depending on costume-specific ids.
+function pivot(v, w) {
+  let xx = 0,
+    yy = 0,
+    xy = 0,
+    ux = 0,
+    uy = 0;
+  for (let i = 0; i < v.length; i += 2) {
+    let dx = w[i] - v[i],
+      dy = w[i + 1] - v[i + 1],
+      d = (dx * (w[i] + v[i]) + dy * (w[i + 1] + v[i + 1])) / 2;
+    xx += dx * dx;
+    yy += dy * dy;
+    xy += dx * dy;
+    ux += d * dx;
+    uy += d * dy;
+  }
+  const det = xx * yy - xy * xy;
+  if (Math.abs(det) < 1e-12) throw Error("Cannot calibrate joint pivot");
+  return [(ux * yy - uy * xy) / det, (uy * xx - ux * xy) / det];
+}
 // Cubism Core owns the arrays. Read the same mesh vertex after every update.
 export function loadModel(buffer, arms) {
   const c = globalThis.Live2DCubismCore;
@@ -40,7 +62,7 @@ export function loadModel(buffer, arms) {
       return Array.from(d.vertexPositions[i].subarray(offset, offset + 2));
     });
   }
-  return { model, moc, set, palms, hands };
+  return { model, moc, set, palms, hands, pivot };
 }
 export function calibrate(buffer, arms) {
   const { model, set, palms, hands } = loadModel(buffer, arms);
@@ -80,8 +102,89 @@ export function calibrate(buffer, arms) {
     grid,
     arms,
     meshes: hands.map((i) => model.drawables.ids[i]),
+    unit: measureUnit(model, set, palms, ranges, hands),
     posture: measurePosture(model, set, palms, arms, ranges),
   };
+}
+
+// Unit costumes have two independently foreshortenable links. Measure in
+// model space. Arm2=45 turns the lower link by half a revolution. Arm1=60
+// turns both links by 60 degrees about the shoulder. Neither depends on
+// the chart or the size of the cabinet.
+function measureUnit(model, set, palms, ranges, hands) {
+  const required = [
+    [-50, 60],
+    [0, 50],
+    [-12, 4],
+    [0, 40],
+    [0, 20],
+  ];
+  for (const h of "RL") {
+    const ok = (id, a, b) => ranges[id]?.[0] <= a && ranges[id][2] >= b;
+    if (
+      !required.every(([a, b], i) => ok("ParamArm" + h + (i + 1), a, b)) ||
+      !ok("ParamFinger" + h, -10, 10) ||
+      !ok("ParamShoulder" + h, -10, 10)
+    )
+      return null;
+  }
+  const p = model.parameters,
+    saved = p.values.slice();
+  function pulse(a = 0, b = 0, c = -5, d = 0, e = 0, f = 0) {
+    for (const h of "RL") {
+      for (const [i, v] of [a, b, c, d, e].entries())
+        set("ParamArm" + h + (i + 1), v);
+      set("ParamFinger" + h, f);
+    }
+    model.update();
+    return palms();
+  }
+  try {
+    const palm = pulse(0, 0, 32);
+    const open = hands.map((i) => model.drawables.vertexPositions[i].slice());
+    pulse(0, 0, -30);
+    const hand_length = hands.map((id, h) => {
+      const [x, y] = pivot(open[h], model.drawables.vertexPositions[id]);
+      return Math.hypot(palm[h][0] - x, palm[h][1] - y);
+    });
+    const q = pulse(),
+      a = pulse(60),
+      b = pulse(0, 45);
+    const mid = (x, z) =>
+      x.map(([u, v], j) => [(u + z[j][0]) / 2, (v + z[j][1]) / 2]);
+    const elbow = mid(q, b),
+      near = mid(pulse(0, 0, -5, 40), pulse(0, 45, -5, 40));
+    const shoulder = q.map(([x, y], h) => {
+      const [u, v] = a[h],
+        k = (Math.sqrt(3) * (h ? -1 : 1)) / 2;
+      return [(x + u) / 2 + (v - y) * k, (y + v) / 2 - (u - x) * k];
+    });
+    // Locate the change in the lower-link shortening rate. It occurs
+    // at different Arm5 values even within this pair of costumes.
+    const [s, t, u, v] = [0, 5, 17, 20].map((r) => pulse(0, 0, -5, 0, r)[0][0]);
+    const slope = (v - u) / 3;
+    const knot =
+      Math.round((100 * (v - s - 20 * slope)) / ((t - s) / 5 - slope)) / 100;
+    if (!(knot > 5 && knot < 17)) return null;
+    const wrists = Array.from({ length: 17 }, (_, i) =>
+      [0, knot, 20].map((r) =>
+        [-10, 0, 10].map((g) => pulse(0, 0, i - 12, 0, r, g)),
+      ),
+    );
+    return q.map((_, h) => ({
+      shoulder: shoulder[h],
+      hand_length: hand_length[h],
+      elbow: elbow[h],
+      near: near[h],
+      knot,
+      wrists: wrists.map((t) =>
+        t.map((z) => z.map((pair) => pair[h].map((x, i) => x - elbow[h][i]))),
+      ),
+    }));
+  } finally {
+    p.values.set(saved);
+    model.update();
+  }
 }
 
 // Fit the actual chart-independent torso transform on three noncollinear
@@ -112,8 +215,31 @@ function measurePosture(model, set, palms, arms, ranges) {
   }
   const base = pose(0, 0);
   const shifted = pose(0, -5);
+  const support = [
+    "ParamBreath",
+    "ParamPositionX",
+    "ParamShoulderR",
+    "ParamShoulderL",
+  ].every((id) => ranges[id]);
   const stamps = (yaw) =>
-    Array.from({ length: 15 }, (_, i) => pose(i - 7, 0, yaw));
+    Array.from({ length: 15 }, (_, i) => {
+      const samples = pose(i - 7, 0, yaw);
+      if (!support) return { samples };
+      function shift(ids, amount) {
+        for (const id of ids) set(id, amount);
+        model.update();
+        const delta = palms().map((xy, h) =>
+          xy.map((x, j) => (x - samples[2][h][j]) / amount),
+        );
+        for (const id of ids) set(id, ranges[id][1]);
+        return delta;
+      }
+      return {
+        samples,
+        breath: shift(["ParamBreath"], 1),
+        shoulder: shift(["ParamShoulderR", "ParamShoulderL"], 10),
+      };
+    });
   const table = turn
     ? Array.from({ length: 11 }, (_, i) => stamps(2 * i - 10))
     : [stamps(0)];
@@ -128,10 +254,15 @@ function measurePosture(model, set, palms, arms, ranges) {
         const j = ((u - x) * (r - p) - (a - x) * (q - p)) / det;
         return [i, j, p - i * x - j * y];
       });
-    const turns = table.map((row) => row.map(affine));
+    const turns = table.map((row) => row.map(({ samples }) => affine(samples)));
     return {
       angles: turns[turn ? 5 : 0],
       turns: turn ? turns : null,
+      offsets: support
+        ? table.map((row) =>
+            row.map(({ breath, shoulder }) => [...breath[h], ...shoulder[h]]),
+          )
+        : null,
       vertical: base[0][h].map((s, k) => (s - shifted[0][h][k]) / 5),
     };
   });

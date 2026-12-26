@@ -123,22 +123,27 @@ export async function renderer(canvas, rig, textures, config) {
   return () => {
     gl.clear(gl.COLOR_BUFFER_BIT);
     levels.set(d.renderOrders);
-    // The projected elbow can cross the chest. Bring its upper arm just
-    // behind its elbow trim, keeping shoulder hair and sleeves intact.
-    // Both palms touch the near plane, in front of either forearm.
-    for (const { groups, upper } of rig.armLayers ?? []) {
-      const z = Math.min(
-        ...groups[1].map((i) => d.renderOrders[i]),
-        ...groups[0]
-          .filter((i) => d.renderOrders[i] > d.renderOrders[upper])
-          .map((i) => d.renderOrders[i]),
-      );
-      levels[upper] = z - 0.5;
+    // Only a bare upper arm needs to cross in front of the chest. A
+    // layered sleeve already has an authored front, lining and stencil.
+    // Inactive trim can have render order 0 and must never set the depth.
+    const visible = (i) => d.dynamicFlags[i] & 1 && d.opacities[i] >= 0.001;
+    for (const { groups, upper, covered } of rig.armLayers ?? []) {
+      if (!covered) {
+        const z = Math.min(
+          ...groups[1].filter(visible).map((i) => d.renderOrders[i]),
+          ...groups[0]
+            .filter(
+              (i) => visible(i) && d.renderOrders[i] > d.renderOrders[upper],
+            )
+            .map((i) => d.renderOrders[i]),
+        );
+        if (Number.isFinite(z)) levels[upper] = z - 0.5;
+      }
       for (const i of groups[2]) levels[i] += d.count;
     }
     order.sort((a, b) => levels[a] - levels[b]);
     for (const i of order) {
-      if (d.opacities[i] < 0.001 || !(d.dynamicFlags[i] & 1)) continue;
+      if (!visible(i)) continue;
       if (d.maskCounts[i]) {
         gl.enable(gl.STENCIL_TEST);
         gl.clear(gl.STENCIL_BUFFER_BIT);
@@ -158,6 +163,25 @@ export async function renderer(canvas, rig, textures, config) {
   };
 }
 
+// Apply a single, uniform model-to-canvas transform. Move the score to
+// the circle described by the motion, leaving every Core drawable alone.
+export function nativeView(cfg) {
+  const cam = cfg.cabinet;
+  if (!cam) return cfg;
+  const ratio = cam.body_scale / cfg.scale;
+  return {
+    ...cfg,
+    cabinet: null,
+    scale: cam.body_scale,
+    origin_y: cam.body_origin_y,
+    center: [
+      960 + (cfg.center[0] - 960) * ratio,
+      cam.body_origin_y + (cfg.center[1] - cfg.origin_y) * ratio,
+    ],
+    radius: cfg.radius * ratio,
+  };
+}
+
 export function player(rig, motion, cfg) {
   const armIds = new Set(
     cfg.arms.flatMap((arm) => [
@@ -165,11 +189,25 @@ export function player(rig, motion, cfg) {
       ...Object.keys(arm.fixed),
     ]),
   );
-  if (cfg.cabinet?.posture) {
+  if (!cfg.cabinet || cfg.cabinet.posture) {
     armIds.add("ParamBodyAngleX");
     armIds.add("ParamBodyAngleZ");
     armIds.add("ParamPositionY");
   }
+  if (!cfg.cabinet || cfg.cabinet.native)
+    for (const id of [
+      "ParamArmR4",
+      "ParamArmR5",
+      "ParamArmL4",
+      "ParamArmL5",
+      "ParamBreath",
+      "ParamPositionX",
+      "ParamShoulderR",
+      "ParamShoulderL",
+      "ParamFingerR",
+      "ParamFingerL",
+    ])
+      armIds.add(id);
   const forms = motion.Curves.map((c) => c.Id).filter((id) =>
     /^ParamHand[RL][FGJ]$/.test(id),
   );
@@ -180,6 +218,9 @@ export function player(rig, motion, cfg) {
     armIds.add("ParamArm" + id.at(-2) + "9");
   }
   const project = cfg.cabinet ? camera(rig, cfg, forms) : null;
+  const lifted = "RL"
+    .split("")
+    .map((h) => rig.model.parameters.ids.indexOf("ParamArm" + h + "9"));
   const { Curves, Version, Meta } = motion;
   if (
     Version !== 3 ||
@@ -236,7 +277,7 @@ export function player(rig, motion, cfg) {
     rig.model.update();
     if (project) return project();
     return rig
-      .palms()
+      .palms(lifted.map((i) => i >= 0 && p.values[i] > 0.57))
       .map(([x, y]) => [960 + x * cfg.scale, cfg.origin_y - y * cfg.scale]);
   };
 }

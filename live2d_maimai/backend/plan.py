@@ -55,6 +55,7 @@ class Task:
     accent: bool = False
     unison: bool = False
     ownership: tuple = ()
+    attack: float = 0
 
     @classmethod
     def from_note(cls, n):
@@ -683,6 +684,25 @@ def prepare(tasks, i):
     return direction / abs(direction) * min(7, abs(v) * 0.32)
 
 
+def impact_offset(dt, gap, attack):
+    """Velocity through an exact strike, then a short cushioned return.
+
+    The approaching finger pads start inside the rim. The first lobe
+    runs a little beyond it, the second relaxes back towards the body.
+    Both sides have the same nonzero derivative at the strike.
+    """
+    if not attack or gap < 0.105:
+        return 0
+    strength = attack * min(1, (gap - 0.105) / 0.125)
+    span = min(gap * 0.56, 0.148 if dt < 0 else 0.086)
+    u = abs(dt) / span
+    v = dt * max(0, 1 - u) ** 3 * (1 + 1.8 * u)
+    if dt > 0:
+        release = min(1, dt / min(gap * 0.86, 0.245))
+        v -= 0.019 * sin(pi * release) ** 2
+    return 1.65 * strength * v
+
+
 def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j):
     gap = b.start - a.end
     if gap <= 1e-6 or wait_for_slide(a, b):
@@ -738,6 +758,7 @@ def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j):
     # A coordinated run shares tangents. Single strikes have time for a
     # short settle, preparation, and a faster approach followed by braking.
     through = bool(incoming or outgoing)
+    punch = not (through or carry or a.pad or b.pad or a.wheel or b.wheel)
     # Don't leave a hand across the other hand's lane after a long reach.
     recovery = (
         a.last.real * rest.real < -0.04
@@ -745,6 +766,8 @@ def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j):
     )
     release = 0 if incoming or recovery else min(0.054, max(0, gap - 0.13) * 0.195)
     approach = 0 if outgoing else min(0.018, max(0, gap - 0.22) * 0.055)
+    if punch and b.attack:
+        approach = 0
     span = gap - release - approach
     ease = min(1, span / 0.118)
     bias = 0 if through else (-0.34 if recovery else 0.32) * min(1, span / 0.20)
@@ -770,6 +793,9 @@ def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j):
                 # independent of how far away the frame is.
                 arc = READY[0 if rest.real < 0 else 1]
                 z += arc * min(0.14, (gap - 0.12) * 0.61) * 16 * (v * (1 - v)) ** 2
+        if punch:
+            z += a.last * impact_offset(t - a.end, gap, a.attack)
+            z += b.first * impact_offset(t - b.start, gap, b.attack)
         if a.pad:
             z = edge_lift(a, z, rest, t - a.end, gap, exit_to=b.first)
         if b.pad:

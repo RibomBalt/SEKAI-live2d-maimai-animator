@@ -7,6 +7,8 @@ fps: 60
 slide_mode: adaptive
 # The moving star starts only after the simai wait at the head BPM.
 star_clock: chart
+# Anticipation, weight transfer, impact, recovery and hand opening.
+dynamics: true
 
 # TAPs, star heads, holds and TOUCH appear 1.28 / note_speed seconds early.
 # Speed is in ring radii per second. Size is relative to the old 64 px
@@ -31,6 +33,8 @@ cabinet:
 # independently measured projection above unless explicitly configured.
 arm_profiles:
   15nene_unit: &unit_arm_geometry
+    # One motion drives both the unmodified model and the cabinet view.
+    native: {center_y: 702, radius: 204}
     upper_length: 420
     forearm_length: 375
     reach_depth: 470

@@ -48,6 +48,7 @@ def cubic(t, a, b, c, d):
 
 class Arm:
     def __init__(self, rig, side, config):
+        self.side = side
         grid = rig["grid"]
         self.grid = [
             [
@@ -116,8 +117,8 @@ class Arm:
             (top[b + 1] - top[b]) * (1 - u) + (bottom[b + 1] - bottom[b]) * u,
         )
 
-    def body_transform(self, lean, dy, yaw=0):
-        if not self.posture or (lean == 0 and dy == 0 and yaw == 0):
+    def body_transform(self, lean, dy, yaw=0, dx=0, breath=0, right=0, left=0):
+        if not self.posture or not any((lean, dy, yaw, dx, breath, right, left)):
             return 1, 0, 0, 0, 1, 0
         i = min(13, int(lean + 7))
         f = lean + 7 - i
@@ -126,24 +127,34 @@ class Arm:
             lo, hi = row[i : i + 2]
             return [x + (y - x) * f for x, y in zip(lo, hi)]
 
-        if yaw and (turns := self.posture.get("turns")):
+        def lookup(table):
+            if not yaw or len(table) == 1:
+                return lean_at(table[len(table) // 2])
             j = min(9, int(yaw / 2 + 5))
             weight = yaw / 2 + 5 - j
-            a, b, c, d, e, g = (
+            return [
                 x + (y - x) * weight
-                for x, y in zip(lean_at(turns[j]), lean_at(turns[j + 1]))
-            )
+                for x, y in zip(lean_at(table[j]), lean_at(table[j + 1]))
+            ]
+
+        if turns := self.posture.get("turns"):
+            a, b, c, d, e, g = lookup(turns)
         else:
             a, b, c, d, e, g = lean_at(self.posture["angles"])
         x, y = self.posture["vertical"]
-        return a, b, c + x * dy, d, e, g + y * dy
+        if offsets := self.posture.get("offsets"):
+            bx, by, sx, sy = lookup(offsets)
+            shoulder = (right, left)[self.side]
+            c += breath * bx + shoulder * sx
+            g += breath * by + shoulder * sy
+        return a, b, c + x * dy + y * dx, d, e, g + y * dy
 
-    def compensate(self, point, lean, dy, yaw=0):
+    def compensate(self, point, lean, dy, yaw=0, *support):
         """Invert torso sway and vertical motion before solving the two joints."""
-        if not self.posture or (lean == 0 and dy == 0 and yaw == 0):
+        if not self.posture or not any((lean, dy, yaw, *support)):
             return point
         z = ((point * self.radius - self.origin) / self.scale).conjugate()
-        a, b, c, d, e, g = self.body_transform(lean, dy, yaw)
+        a, b, c, d, e, g = self.body_transform(lean, dy, yaw, *support)
         u, v = z.real - c, z.imag - g
         local = complex(e * u - b * v, a * v - d * u) / (a * e - b * d)
         return (self.scale * local.conjugate() + self.origin) / self.radius
@@ -189,6 +200,7 @@ def reachability(model, rig, config):
     from tempfile import TemporaryDirectory
 
     from .geometry import point
+    from .unit import UnitArm
 
     labels = (
         [str(i) for i in range(1, 9)]
@@ -198,7 +210,8 @@ def reachability(model, rig, config):
     targets = [point(name) for name in labels] + [
         exp(1j * i * tau / 360) for i in range(360)
     ]
-    arms = [Arm(rig, h, config) for h in range(2)]
+    solver = UnitArm if config.cabinet and config.cabinet.native else Arm
+    arms = [solver(rig, h, config) for h in range(2)]
     pairs = list(zip(targets, targets[::-1]))
     solutions = [[arm.solve(z) for arm, z in zip(arms, pair)] for pair in pairs]
     moc = model.parent / json.loads(model.read_text())["FileReferences"]["Moc"]
@@ -214,18 +227,43 @@ def reachability(model, rig, config):
                 moc,
                 file,
                 profile,
-                config.model_dump_json(exclude={"model", "arm_profiles"}),
             ],
             check=True,
         )
         actual = json.loads(file.read_text())
-    errors = [
-        abs(complex(x, y) - complex(*config.center) - z * config.radius)
+    # Each view has a single affine transform from these same measured
+    # vertices. No renderer or projected elbow enters this probe.
+    residuals = [
+        (complex(x, -y), complex(*config.center) + z * config.radius)
         for palms, pair in zip(actual, pairs, strict=True)
         for (x, y), z in zip(palms, pair, strict=True)
     ]
+    origin = complex(960, config.origin_y)
+    errors = [
+        abs(origin + config.scale * measured - target) for measured, target in residuals
+    ]
+    native = {}
+    if (cam := config.cabinet) and cam.native:
+        ratio = cam.body_scale / config.scale
+        offset = complex(960, cam.body_origin_y)
+        native = {
+            "center": [
+                config.center[0],
+                cam.body_origin_y + ratio * (config.center[1] - config.origin_y),
+            ],
+            "radius": config.radius * ratio,
+            "maximum_px": max(
+                abs(
+                    offset
+                    + cam.body_scale * measured
+                    - (offset + (target - origin) * ratio)
+                )
+                for measured, target in residuals
+            ),
+        }
+    detail = f"   native {native['maximum_px']:.3f} px" if native else ""
     print(
-        f"{model.parent.name}   {rig['meshes']}   {len(errors)} samples   max {max(errors):.3f} px",
+        f"{model.parent.name}   {rig['meshes']}   {len(errors)} samples   max {max(errors):.3f} px{detail}",
         flush=True,
     )
     return {
@@ -234,4 +272,5 @@ def reachability(model, rig, config):
         "samples": len(errors),
         "maximum_px": max(errors),
         "mean_px": sum(errors) / len(errors),
+        **({"native": native} if native else {}),
     }

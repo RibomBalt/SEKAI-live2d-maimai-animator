@@ -15,6 +15,15 @@
           id="costume"
           title="切换模型并保留当前时刻"
         ></select>
+        <select
+          aria-label="投影方式"
+          id="projection"
+          title="切换时保留曲目、动作和当前时刻"
+          hidden
+        >
+          <option value="cabinet">机台视角</option>
+          <option value="native">原生模型</option>
+        </select>
         <div class="tabs">
           <button id="mix" aria-pressed="true">手元叠加</button
           ><button id="solo" aria-pressed="false">仅谱面</button>

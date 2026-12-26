@@ -71,8 +71,10 @@ def fingerprint(files, layer, start, frames):
     return digest.hexdigest()[:24]
 
 
-def encode(sid, layer, start, count, outputs):
+def encode(sid, layer, start, count, outputs, *, native=False):
     cmd = ["node", WEB / "export/alpha.mjs", sid, layer, str(start), str(count)]
+    if native:
+        cmd.append("native")
     args = [
         "ffmpeg",
         "-v",
@@ -174,7 +176,7 @@ def inspect(path, key, count):
     }
 
 
-def chunk(sid, layer, start, count, folder, first, mode):
+def chunk(sid, layer, start, count, folder, first, mode, *, native=False):
     paths = destinations(folder / str(first), mode)
     missing = {}
     for key, path in paths.items():
@@ -188,7 +190,7 @@ def chunk(sid, layer, start, count, folder, first, mode):
     if missing:
         with tempfile.TemporaryDirectory(dir=folder) as work:
             outputs = {key: Path(work) / path.name for key, path in missing.items()}
-            encode(sid, layer, start + first / FPS, count, outputs)
+            encode(sid, layer, start + first / FPS, count, outputs, native=native)
             for key, path in outputs.items():
                 inspect(path, key, count)
                 path.replace(paths[key])
@@ -248,7 +250,18 @@ def release(parts, targets):
         next(iter(parts[0].values())).parent.rmdir()
 
 
-def render(sid, layer, mode, start, seconds, output, estimate, keep_cache=False):
+def render(
+    sid,
+    layer,
+    mode,
+    start,
+    seconds,
+    output,
+    estimate,
+    keep_cache=False,
+    *,
+    native=False,
+):
     files = json.loads(Path("tmp/catalog.json").read_text())[sid]["files"]
     if "motion.json" not in files and layer != "chart":
         raise ValueError("Run generate or batch for a model layer")
@@ -264,7 +277,8 @@ def render(sid, layer, mode, start, seconds, output, estimate, keep_cache=False)
     if estimate and output:
         raise ValueError("Estimates only produce a report")
     suffix = "-clip" if start or seconds is not None else ""
-    stem = output or Path(f"artifacts/videos/{sid}-{layer}{suffix}")
+    variant = ("native-" if native else "") + layer
+    stem = output or Path(f"artifacts/videos/{sid}-{variant}{suffix}")
     if stem.suffix:
         if mode == "webm" and stem.suffix == ".webm":
             stem = stem.with_suffix("")
@@ -278,12 +292,14 @@ def render(sid, layer, mode, start, seconds, output, estimate, keep_cache=False)
     result = {}
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
         folder = (
-            Path(tmp) if estimate else cache / fingerprint(files, layer, start, count)
+            Path(tmp) if estimate else cache / fingerprint(files, variant, start, count)
         )
         folder.mkdir(exist_ok=True, parents=True)
         parts = []
         for first, size in chunks:
-            parts.append(chunk(sid, layer, start, size, folder, first, mode))
+            parts.append(
+                chunk(sid, layer, start, size, folder, first, mode, native=native)
+            )
             if estimate:
                 print(sid, layer, f"window {len(parts)}/{len(chunks)}", flush=True)
             else:
@@ -319,6 +335,7 @@ def render(sid, layer, mode, start, seconds, output, estimate, keep_cache=False)
     report = {
         "song": sid,
         "layer": layer,
+        "native": native,
         "chart_sha256": hashlib.sha256(
             Path(files["chart.json"]).read_bytes()
         ).hexdigest(),
@@ -339,7 +356,7 @@ def render(sid, layer, mode, start, seconds, output, estimate, keep_cache=False)
     }
     if output is None:
         end = "-estimate" if estimate else suffix
-        dest = Path("artifacts/evidence") / sid / f"alpha-{layer}{end}.json"
+        dest = Path("artifacts/evidence") / sid / f"alpha-{variant}{end}.json"
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(report, indent=2) + "\n")
     for key, size in totals.items():

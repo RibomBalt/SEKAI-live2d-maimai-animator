@@ -1,7 +1,7 @@
 import { reviewStops } from "./track.js";
 import { backdrops } from "./backdrops.js";
 import { loadModel } from "./core.js";
-import { renderer, player } from "./renderer.js";
+import { renderer, player, nativeView } from "./renderer.js";
 import { board, timecode } from "./chart.js";
 const $ = (id) => document.getElementById(id);
 const audio = $("audio"),
@@ -113,6 +113,20 @@ async function init() {
   backdrops();
   const url = "/data/" + current.id + "/";
   const data = await (await fetch(url + "chart.json")).json();
+  const projection = $("projection"),
+    native = query.get("rig") === "native";
+  projection.hidden = !data.config.cabinet || !current.textures.length;
+  projection.value = native ? "native" : "cabinet";
+  projection.onchange = () => {
+    query.set("rig", projection.value);
+    navigate(current.id, true);
+  };
+  if (native) {
+    data.config = nativeView(data.config);
+    // Cabinet-only collision, wrist and hit metrics do not describe
+    // the dimensions of an unmodified model.
+    current.verified = false;
+  }
   if (current.preview)
     data.config.preview = { ...data.config.preview, ...current.preview };
   audio.src = url + "track.mp3";
@@ -199,7 +213,11 @@ async function init() {
     for (const b of options)
       b.setAttribute("aria-pressed", b.dataset.layer === layer);
     $("command").textContent =
-      "uv run maimai alpha " + current.id + " --layer " + layer;
+      "uv run maimai alpha " +
+      current.id +
+      " --layer " +
+      layer +
+      (native ? " --native" : "");
     draw(audio.currentTime);
   }
   seek.max = data.duration;
@@ -281,7 +299,12 @@ async function init() {
         " px　" +
         result.timing_ms.maximum.toFixed(2) +
         " ms"
-      : "谱面 · " + rails.length + " 组滑轨";
+      : (native
+          ? "原生模型 · 半径 " + data.config.radius.toFixed(1) + " px"
+          : "谱面") +
+        " · " +
+        rails.length +
+        " 组滑轨";
     const inspect = $("inspect");
     $("metrics").textContent = overview;
     const misses = (result.frame60_misses ?? [])

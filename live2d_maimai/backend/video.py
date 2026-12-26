@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from .ik import WEB
 
 
-def export(sid, output=None, start=0, seconds=None, keep_cache=False):
+def export(sid, output=None, start=0, seconds=None, keep_cache=False, *, native=False):
     entry = json.loads(Path("tmp/catalog.json").read_text())[sid]
     chart = json.loads(Path(entry["files"]["chart.json"]).read_text())
     if not 0 <= start < chart["duration"] or (
@@ -21,6 +21,8 @@ def export(sid, output=None, start=0, seconds=None, keep_cache=False):
         chart["duration"] - start, seconds if seconds is not None else chart["duration"]
     )
     suffix = "-clip" if seconds is not None or start else ""
+    if native:
+        suffix = "-native" + suffix
     output = output or Path(f"artifacts/videos/{sid}{suffix}.mp4")
     if output.suffix.lower() != ".mp4":
         raise ValueError("Expected mp4 output")
@@ -28,7 +30,7 @@ def export(sid, output=None, start=0, seconds=None, keep_cache=False):
     frames = max(1, ceil(duration * 60 - 1e-8))
     with TemporaryDirectory(dir=output.parent) as tmp:
         work = Path(tmp) / "render.mp4"
-        info = encode(sid, work, start, duration, frames)
+        info = encode(sid, work, start, duration, frames, native=native)
         work.replace(output)
         key = work.with_suffix(".mp4.cache").read_text()
         if (
@@ -47,9 +49,18 @@ def export(sid, output=None, start=0, seconds=None, keep_cache=False):
     print(output, info)
 
 
-def encode(sid, work, start, duration, frames):
+def encode(sid, work, start, duration, frames, *, native=False):
     subprocess.run(
-        ["node", WEB / "browser.mjs", "video", sid, work, str(start), str(duration)],
+        [
+            "node",
+            WEB / "browser.mjs",
+            "video",
+            sid,
+            work,
+            str(start),
+            str(duration),
+            "native" if native else "cabinet",
+        ],
         check=True,
     )
     info = json.loads(

@@ -73,7 +73,10 @@ export async function exportVideo(
   if (!(start >= 0 && duration > 0)) throw Error("Invalid time range");
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   // Only finalized chunks are reusable. Include all inputs that can affect a frame.
-  const hash = createHash("sha256").update(JSON.stringify([start, duration]));
+  const rig = new URL(page.url()).searchParams.get("rig") ?? "cabinet";
+  const hash = createHash("sha256").update(
+    JSON.stringify([start, duration, rig]),
+  );
   for (const file of [
     ...Object.values(files),
     "public/live2dcubismcore.min.js",

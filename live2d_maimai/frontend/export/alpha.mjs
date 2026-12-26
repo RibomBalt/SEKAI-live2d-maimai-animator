@@ -3,7 +3,7 @@ import { launch } from "../chrome.mjs";
 import { once } from "node:events";
 import { serve } from "../server.mjs";
 
-const [song, layer, offset, frames] = process.argv.slice(2);
+const [song, layer, offset, frames, rig] = process.argv.slice(2);
 const count = Number(frames);
 if (!Number.isSafeInteger(count) || count < 1)
   throw Error("Invalid frame count");
@@ -16,6 +16,7 @@ try {
       server.address().port +
       "/?song=" +
       encodeURIComponent(song) +
+      (rig === "native" ? "&rig=native" : "") +
       (layer === "chart" ? "&view=chart" : ""),
   );
   await page.waitForFunction(() => window.demo || window.failure);

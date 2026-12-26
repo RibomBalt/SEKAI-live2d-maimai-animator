@@ -39,7 +39,8 @@ def test_transparency_through_concat_and_resume(tmp_path, monkeypatch):
     cache.mkdir()
     encoded = []
 
-    def encode(song, layer, start, count, outputs):
+    def encode(song, layer, start, count, outputs, *, native=False):
+        assert not native
         encoded.append((start, tuple(outputs)))
         src = (
             "color=color=black@0:s=1920x1080:r=60:d=0.1,format=rgba,"

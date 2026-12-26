@@ -43,7 +43,15 @@ class Binding(Strict):
         return self
 
 
+class NativePlane(Strict):
+    """Palm circle under the same global transform as the whole body."""
+
+    center_y: int
+    radius: PositiveFloat
+
+
 class ArmGeometry(Strict):
+    native: NativePlane | None = Field(default=None, exclude_if=lambda v: v is None)
     upper_length: PositiveFloat
     forearm_length: PositiveFloat
     reach_depth: PositiveFloat
@@ -81,6 +89,7 @@ class Config(Strict):
     star_clock: Literal["chart"] = "chart"
     slide_mode: Literal["adaptive", "follow"] = "adaptive"
     expressions: bool = True
+    dynamics: bool = True
     preview: Preview = Field(default_factory=Preview)
     cabinet: Cabinet | None = None
     arm_profiles: dict[str, ArmGeometry] = Field(default_factory=dict)
@@ -119,9 +128,23 @@ class Config(Strict):
             update={
                 "articulation": cam.articulation and available,
                 "posture": cam.posture and body,
+                "native": cam.native
+                if rig.get("unit") and cam.articulation and available
+                else None,
             }
         )
-        return self.model_copy(update={"cabinet": adjusted})
+        settings = {"cabinet": adjusted}
+        if plane := adjusted.native:
+            # The very same raw palm vertices have one affine image in each
+            # view. Both share the whole-body framing and a single motion.
+            ratio = self.radius / plane.radius
+            settings.update(
+                scale=cam.body_scale * ratio,
+                origin_y=round(
+                    self.center[1] + ratio * (cam.body_origin_y - plane.center_y)
+                ),
+            )
+        return self.model_copy(update=settings)
 
     @classmethod
     def read(cls, path=Path("config/config.yml")):
