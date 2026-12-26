@@ -364,13 +364,8 @@ export async function board(canvas, data, cover) {
     const { mid, shared, apex, ends } = fan;
     const route = overlay ? mid.sweep : mid.path;
     const pending = overlay ? visibleFrom(mid, t) : railTime(mid, t);
-    const { growth } = approach(mid.head - t, speed);
-    const alpha =
-      Math.min(
-        0.93,
-        (mid.end - t + 0.135) * 7.4,
-        Math.max(0, (growth - 0.62) / 0.38),
-      ) * 0.85;
+    const appear = Math.max(0, Math.min(1, (t - mid.head + lead) / lead));
+    const alpha = Math.min((mid.end - t + 0.135) * 7.4, appear);
     if (alpha <= 0) return;
     c.save();
     c.globalAlpha = alpha;
@@ -458,13 +453,12 @@ export async function board(canvas, data, cover) {
     const jack = n.strike && overlay;
     if (jack && remain < 0) return;
     c.save();
-    c.globalAlpha = Math.min(
-      0.93,
-      (n.end - t + 0.135) * 7.4,
-      n.slide ? Math.max(0, (growth - 0.62) / 0.38) : 2 * growth,
-    );
+    const appear = Math.max(0, Math.min(1, (t - n.head + lead) / lead));
+    c.globalAlpha =
+      n.slide || n.kind === "star"
+        ? Math.min((n.end - t + 0.135) * 7.4, appear)
+        : Math.min(0.93, (n.end - t + 0.135) * 7.4, 2 * growth);
     if (n.slide) {
-      c.globalAlpha *= 0.85;
       c.beginPath();
       c.moveTo(x * r, y * r);
       for (const [s, u, v] of route) if (s > pending) c.lineTo(u * r, v * r);

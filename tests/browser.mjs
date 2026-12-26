@@ -346,6 +346,58 @@ try {
         Array.from(ctx.getImageData(point[0] + dx, point[1] + dy, 1, 1).data),
       );
     };
+    const measureFade = async (notes, trackPoint) => {
+      const draw = await board(canvas, data(structuredClone(notes)));
+      const image = ctx.drawImage.bind(ctx);
+      const alphas = [];
+      ctx.drawImage = (...args) => {
+        if ((args[0].src || "").includes("slide-head"))
+          alphas.push(ctx.globalAlpha);
+        return image(...args);
+      };
+      const times = [0.2, 0.4, 0.5];
+      const rows = [];
+      for (const t of times) {
+        alphas.length = 0;
+        draw(t, [], true, false, true);
+        rows.push([...alphas]);
+      }
+      ctx.drawImage = image;
+      const [x, y] = trackPoint;
+      draw(0.2, [], true, false, true);
+      const low = Math.max(
+        ...Array.from(
+          ctx.getImageData(Math.round(x) - 3, Math.round(y) - 3, 7, 7).data,
+        ).filter((_, i) => i % 4 === 3),
+      );
+      draw(0.5, [], true, false, true);
+      const high = Math.max(
+        ...Array.from(
+          ctx.getImageData(Math.round(x) - 3, Math.round(y) - 3, 7, 7).data,
+        ).filter((_, i) => i % 4 === 3),
+      );
+      return { rows, low, high };
+    };
+    const star = {
+      kind: "star",
+      token: "1-5[8:1]",
+      flags: "",
+      head: 0.5,
+      lane: 0,
+      path: [[0.5, ...starts[0]]],
+    };
+    const slide = {
+      kind: "slide",
+      token: "1-5[8:1]",
+      flags: "",
+      head: 0.5,
+      lane: 0,
+      path: [
+        [1, ...starts[0]],
+        [2, ...starts[2]],
+      ],
+    };
+    const fanStar = { ...star, token: "1w5[8:1]" };
     return {
       full,
       half,
@@ -354,6 +406,13 @@ try {
       touch: await sample([touch]),
       both: await sample([hold, touch]),
       reverse: await sample([touch, hold]),
+      slideFade: await measureFade(
+        [star, slide],
+        starts[0]
+          .map((v, j) => v + 0.25 * (starts[2][j] - v))
+          .map((v, j) => v * 340 + [960, 540][j]),
+      ),
+      fanFade: await measureFade([fanStar, ...fanNotes], probe(stops[5])),
     };
   });
   assert.ok(fansAndTouches.full.every(Boolean));
@@ -368,6 +427,15 @@ try {
   assert.deepEqual(fansAndTouches.both, fansAndTouches.reverse);
   const touchWing = fansAndTouches.both[1];
   assert.ok(touchWing[2] > touchWing[0] + 30, touchWing.join(","));
+  for (const fade of [fansAndTouches.slideFade, fansAndTouches.fanFade]) {
+    assert.equal(fade.rows.length, 3);
+    assert.ok(fade.rows.every((row) => row.length === 1));
+    assert.ok(fade.rows[0][0] > 0 && fade.rows[0][0] < fade.rows[1][0]);
+    assert.ok(fade.rows[1][0] < fade.rows[2][0]);
+    assert.ok(Math.abs(fade.rows[2][0] - 1) < 1e-6);
+    assert.ok(fade.low > 0 && fade.low < fade.high - 30);
+    assert.ok(fade.high > 250);
+  }
   const inspections = async (label) =>
     page
       .locator('#inspect optgroup[label^="' + label + '"] option')
