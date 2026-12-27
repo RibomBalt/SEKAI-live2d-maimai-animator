@@ -182,3 +182,47 @@ def test_reflected_arc_to_loop_hands_off_only_at_the_interior_crossing():
     assert a.guides[0].path[-1][1] == pytest.approx(b.source.path[-1][1])
     assert b.guides[0].path[-1][1] == pytest.approx(a.source.path[-1][1])
     assert [n.export() for n in notes] == initial
+
+
+@pytest.mark.parametrize(
+    "body", ["2xqq4[8:4],,,,,7pp4[32:11]", "7xpp5[8:4],,,,,2qq5[32:11]"]
+)
+def test_staggered_loops_use_separate_starts_but_share_both_crossings(body):
+    from live2d_maimai.backend.handplan import describe
+    from live2d_maimai.backend.plan import arrange
+    from live2d_maimai.backend.strokes import alternatives, scheduled_paths
+
+    meta, notes = parse(f"&first=1\n&inote_5=(132){{32}}{body},E")
+    source = [n.export() for n in notes]
+    a, b = designs(notes, CFG).values()
+    assert a.pair_start == b.pair_start == b.source.start > a.source.start
+    assert a.fixed_clock and b.fixed_clock
+    assert len(a.folds) == 2 and a.folds == b.folds
+    for t in a.folds:
+        assert abs(a.passes[0].at(t) - b.passes[0].at(t)) * 340 < 0.1
+    assert all(
+        z.real * tr.source.path[0][1].real > 0
+        for tr in (a, b)
+        for _, z in tr.guides[0].path[:-1]
+    )
+    for tr in (a, b):
+        [p] = tr.passes
+        assert p.start == tr.source.start
+        assert p.end == tr.source.end
+        assert all(x[0] < y[0] for x, y in zip(p.path, p.path[1:]))
+        assert all(
+            any(abs(z - w) < 1.0e-6 for _, w in p.path) for _, z in tr.source.path
+        )
+    [(_, options)] = alternatives(notes, CFG, {})
+    assert len(options[0]) == 2
+    p = scheduled_paths(notes, [], CFG)
+    assert p[str(notes.index(a.source))] == a.passes[0].export()["path"]
+    arms, timing = arrange(notes, 4, hand_scale=1830)
+    assert not timing
+    rows = describe(notes, meta, arms, timing)["notes"]
+    passes = [r["info"]["passes"] for r in rows if r["kind"] == "slide"]
+    assert len(passes) == 2
+    for x, y in zip(*passes, strict=True):
+        assert x[2] != y[2]
+        assert x[1] == y[1]
+    assert source == [n.export() for n in notes]

@@ -64,6 +64,7 @@ class Task:
     rail: Note | None = None
     # Indices in the source chart, including any sensors sharing this contact.
     events: tuple[int, ...] = ()
+    pair_start: float | None = None
 
     @classmethod
     def from_note(cls, n, events=()):
@@ -828,6 +829,7 @@ def arrange(
                         replace(
                             Task.from_note(guide, task.events),
                             broad=trace.physical,
+                            pair_start=trace.pair_start,
                             palm_angle=trace.palm_angle,
                             co_owners=tuple(
                                 (n.head, n.token)

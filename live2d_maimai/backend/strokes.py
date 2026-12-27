@@ -31,6 +31,8 @@ class Trace:
     shared: tuple[Note, ...] = ()
     palm_angle: float | None = None
     inset: bool = False
+    # Different launches, but the two hands play the loop together.
+    pair_start: float | None = None
 
     def target(self, z):
         if not self.inset:
@@ -51,7 +53,9 @@ class Trace:
     @property
     def fixed_clock(self):
         return bool(
-            self.sensors or (self.shared and not shared.synchronous(self.shared))
+            self.pair_start is not None
+            or self.sensors
+            or (self.shared and not shared.synchronous(self.shared))
         )
 
     @property
@@ -150,7 +154,7 @@ def crossings(a, b):
     return roots
 
 
-def paired(g, radius):
+def paired(g, radius, *, meetings=()):
     """Give each hand the nearest branch of symmetric, overlapping rails."""
     a, b = g
     if len(a.passes) != len(b.passes) or any(
@@ -205,7 +209,7 @@ def paired(g, radius):
     )
     sign0 = 1 if span >= 0 else -1
     # Start on the side of the outgoing arc, including shared heads.
-    if radial:
+    if radial or meetings:
         sign0 = next(
             1 if z.real > two.at(t).real else -1
             for t, z in one.path
@@ -240,10 +244,10 @@ def paired(g, radius):
             ]
             swaps.extend(roots)
             times.update(roots)
-        elif mirrored or radial:
+        elif meetings or mirrored or radial:
             # The tips of two V-shaped rails may meet at C and return
             # to their original sides. Keep their contact and ownership.
-            roots = crossings(p, q)
+            roots = meetings or crossings(p, q)
             swaps.extend(roots)
             times.update(roots)
         work = [[], []]
@@ -253,7 +257,7 @@ def paired(g, radius):
             )
         for t in sorted(times):
             x, y = p.at(t), q.at(t)
-            if radial and sum(t > u for u in swaps) % 2:
+            if not opposed and (radial or meetings) and sum(t > u for u in swaps) % 2:
                 x, y = y, x
             if opposed:
                 # Two opposite loops can meet at the centre twice. Switch
@@ -493,6 +497,78 @@ def staggered(a, b, radius):
     return result
 
 
+def joined_loops(a, b, radius):
+    """Synchronize opposed loops with two common crossings and a shared end.
+
+    Approach the first crossing gradually with the earlier hand. Match
+    speeds there, exchange sides at both meetings and fan out at the
+    finish. The stars still run on their two original clocks.
+    """
+    if not (
+        a.start < b.start < b.end
+        and abs(a.end - b.end) < 1e-6
+        and abs(a.path[-1][1] - b.path[-1][1]) < 1e-5
+        and abs(a.path[0][1] + b.path[0][1].conjugate()) < 1e-5
+    ):
+        return ()
+    early, late = changes(a, a), changes(b, b)
+    if min(len(early), len(late)) < 2:
+        return ()
+    x, y = early[:2]
+    u, v = late[:2]
+    if (
+        abs(a.at(x) - b.at(u)) * radius > 0.1
+        or abs(a.at(y) - b.at(v)) * radius > 0.1
+        or abs(a.at(x) - a.at(y)) < 0.7
+        or min(x - a.start, u - b.start, y - x, v - u, a.end - y, b.end - v) < 0.06
+    ):
+        return ()
+    # Require the intervening arcs to be reflections, not just visits
+    # to the same two sensors on otherwise unrelated paths.
+    if any(
+        abs(a.at(x + (y - x) * k / 32) + b.at(u + (v - u) * k / 32).conjugate())
+        * radius
+        > 1
+        for k in range(33)
+    ):
+        return ()
+    power = (u - a.start) / (x - a.start) * (y - x) / (v - u)
+    if not 1 <= power <= 4:
+        return ()
+
+    def clock(t):
+        if t < x:
+            return a.start + (u - a.start) * ((t - a.start) / (x - a.start)) ** (
+                1 / power
+            )
+        if t < y:
+            return u + (v - u) * (t - x) / (y - x)
+        return v + (a.end - v) * (t - y) / (a.end - y)
+
+    # Retain every vertex, including the two cut points inside edges.
+    path = {clock(t): z for t, z in a.path}
+    path[u], path[v] = a.at(x), a.at(y)
+    count = ceil(240 * (u - a.start))
+    for j in range(1, count):
+        phase = j / count
+        path[a.start + (u - a.start) * phase] = a.at(
+            a.start + (x - a.start) * phase**power
+        )
+    full = replace(a, path=sorted(path.items()))
+    start = b.start
+    cut = replace(
+        a, path=[(start, full.at(start)), *((t, z) for t, z in full.path if t > start)]
+    )
+    p, q = paired([Trace(n, (n,), (n,)) for n in (cut, b)], radius, meetings=(u, v))
+    guide = replace(
+        a, path=[*((t, z) for t, z in full.path if t < start), *p.guides[0].path]
+    )
+    return (
+        replace(p, source=a, passes=(full,), guides=(guide,), pair_start=start),
+        replace(q, partner=a, pair_start=start),
+    )
+
+
 def common_strokes(notes, radius):
     """A single guide may cover multiple independently scored branches."""
     for group in shared.bundles(notes, radius):
@@ -522,12 +598,14 @@ def designs(notes, config):
     ):
         return {}
     grouped = {}
+    endings = {}
     for n in notes:
         if n.kind == "slide":
             grouped.setdefault((beat(n.start), beat(n.end)), []).append(n)
+            endings.setdefault(beat(n.end), []).append(n)
     result = {}
     for (start, end), group in grouped.items():
-        if end - start < 1.9 and len(group) != 2:
+        if end - start < 1.9 and len(group) != 2 and len(endings[end]) != 2:
             continue
         overlaps = [
             n
@@ -546,6 +624,9 @@ def designs(notes, config):
                     and abs(alt.end - group[0].end) < 0.001
                 ):
                     for trace in staggered(group[0], alt, config["radius"]):
+                        result[id(trace.source)] = trace
+                if group[0].start < alt.start and id(alt) not in result:
+                    for trace in joined_loops(group[0], alt, config["radius"]):
                         result[id(trace.source)] = trace
                 continue
             # A few isolated Touches can be covered by the free hand.
@@ -591,7 +672,11 @@ def scheduled_paths(notes, timing, cfg):
         and (
             selected[id(n)].rest
             or (
-                (selected[id(n)].sensors or selected[id(n)].shared)
+                (
+                    selected[id(n)].sensors
+                    or selected[id(n)].shared
+                    or selected[id(n)].pair_start is not None
+                )
                 and selected[id(n)].passes[0] is not n
             )
         )
@@ -622,7 +707,8 @@ def alternatives(notes, config, windows):
     """Build the independent verifier's legal stroke clocks from maidata."""
     grouped = {}
     for trace in designs(notes, config).values():
-        grouped.setdefault(beat(trace.source.start), []).append(trace)
+        start = trace.pair_start if trace.pair_start is not None else trace.source.start
+        grouped.setdefault(beat(start), []).append(trace)
     for t, group in grouped.items():
         allowed = () if any(q.fixed_clock for q in group) else windows.get(t, ())
         yield (

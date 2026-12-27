@@ -259,7 +259,12 @@ def steer(arms, paths, axes, config):
 
     headings = [heading(a) for a in axes]
     groups = [
-        {round(q.start, 5): q for q in tasks if q.rail is not None} for tasks in arms
+        {
+            round(q.pair_start if q.pair_start is not None else q.start, 5): q
+            for q in tasks
+            if q.rail is not None
+        }
+        for tasks in arms
     ]
     for key in groups[0].keys() & groups[1].keys():
         jobs = [g[key] for g in groups]

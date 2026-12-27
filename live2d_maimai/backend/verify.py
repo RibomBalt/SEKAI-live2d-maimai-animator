@@ -639,7 +639,7 @@ def guide_errors(traces, hands, distance, headings, config):
     ):
         r, l = hands.index(0), hands.index(1)
         for i, (a, b) in enumerate(zip(paths[r], paths[l])):
-            if abs(a.start - b.start) > 1e-5:
+            if abs(a.start - b.start) > 1e-5 and traces[r].pair_start is None:
                 continue
             paths[r][i], paths[l][i] = palms.adjust(
                 (a, b),
