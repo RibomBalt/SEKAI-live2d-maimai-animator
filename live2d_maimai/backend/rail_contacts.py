@@ -156,6 +156,33 @@ def outer_runs(rails, touches, radius):
             yield n, hits
 
 
+def between_chords(rails, sensor, radius):
+    """A fingertip can take C between two separated, parallel strokes.
+
+    Both original paths remain intact. Only try this in the forward
+    quadrant of the lower hand. Replay must still find C under that
+    particular glove, and check both rails and their mutual separation.
+    """
+    if len(rails) != 2 or not sensor.token.startswith("C"):
+        return None
+    a, b = rails
+    if any(n.kind != "slide" or len(n.path) != 2 for n in rails):
+        return None
+    if abs(a.start - b.start) + abs(a.end - b.end) > 1e-6:
+        return None
+    if any(abs(u + v) > 1e-5 for (_, u), (_, v) in zip(a.path, b.path)):
+        return None
+    # Opposite synchronized chords have their narrowest gap at half
+    # time. Reject intersecting rails and distant fingertips.
+    if 2 * abs(a.at((a.start + a.end) / 2)) * radius < 205:
+        return None
+    p, q = sorted(rails, key=lambda r: -r.at(sensor.start).imag)
+    z = (p.at(sensor.start) - sensor.path[0][1]) * radius
+    if abs(z) > 140 or min(z.imag, abs(z.real)) < 0.42 * abs(z):
+        return None
+    return p, q
+
+
 def covering(notes, radius):
     rails = [n for n in notes if n.kind in RAILS]
     claims = defaultdict(list)
@@ -166,6 +193,7 @@ def covering(notes, radius):
     touches = sorted((m for m in notes if m.kind == "touch"), key=lambda q: q.start)
     outer = {id(rail): hits for rail, hits in outer_runs(rails, touches, radius)}
     taken = {id(s) for hits in outer.values() for s in hits}
+    chords = {}
     for n in touches:
         if id(n) in taken:
             continue
@@ -173,7 +201,7 @@ def covering(notes, radius):
         options = []
         busy = [q for q in rails if q.start + 1e-6 < t < q.end - 1e-6]
         for q in busy:
-            if q.lane or id(q) in outer:
+            if q.lane or id(q) in outer or id(q) in chords:
                 continue
             result = crossing(q, n, radius)
             if not result:
@@ -202,6 +230,18 @@ def covering(notes, radius):
         if options:
             _, phase, q = min(options, key=lambda item: item[0])
             claims[id(q)].append((phase, n))
+        elif (pair := between_chords(busy, n, radius)) and all(
+            not claims.get(id(r)) and id(r) not in chords for r in pair
+        ):
+            first, second = pair
+            chords[id(first)] = Trace(
+                first, (first,), (first,), paired=True, partner=second, sensors=(n,)
+            )
+            chords[id(second)] = Trace(
+                second, (second,), (second,), paired=True, partner=first
+            )
+
+    yield from chords.values()
     for group in groups.values():
         if len(group) != 3:
             continue

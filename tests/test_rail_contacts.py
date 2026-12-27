@@ -147,3 +147,29 @@ def test_decimal_audio_origin_does_not_split_a_hit_and_its_hand_state():
     arms, _ = arrange(notes, 4)
     times = [q.start for arm in arms for q in arm if q.stamp is not None]
     assert all(t == 1.5333 or abs(t - 1.5333) > 0.001 for t in times)
+
+
+@pytest.mark.parametrize(
+    "keys,side", [("2-5[24:1]/6-1[24:1]", "2"), ("7-4[24:1]/3-8[24:1]", "7")]
+)
+def test_c_falls_under_the_lower_glove_between_separated_chords(keys, side):
+    _, notes = parse(f"&first=1\n&inote_5=(70){{48}}{keys}" + "," * 13 + "C1f,E")
+    raw = [n.export() for n in notes]
+    traces = designs(notes, CFG)
+    assert len(traces) == 2
+    [carried] = [tr for tr in traces.values() if tr.sensors]
+    assert carried.source.token.startswith(side)
+    assert carried.sensors == (notes[-1],)
+    assert carried.passes[0] is carried.source
+    assert 125 < abs(carried.source.at(notes[-1].start)) * 340 < 135
+    arms, delays = arrange(notes, 5, traces=traces)
+    assert not delays
+    assert len([q for arm in arms for q in arm if q.broad]) == 2
+    assert [n.export() for n in notes] == raw
+
+
+def test_c_does_not_attach_to_remote_chords():
+    _, notes = parse(
+        "&first=1\n&inote_5=(70){48}2-4[24:1]/6-8[24:1]" + "," * 13 + "C1f,E"
+    )
+    assert not any(tr.sensors for tr in designs(notes, CFG).values())
