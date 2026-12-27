@@ -173,3 +173,40 @@ def test_c_does_not_attach_to_remote_chords():
         "&first=1\n&inote_5=(70){48}2-4[24:1]/6-8[24:1]" + "," * 13 + "C1f,E"
     )
     assert not any(tr.sensors for tr in designs(notes, CFG).values())
+
+
+@pytest.mark.parametrize(
+    "body,near",
+    [
+        ("1w5[32:3]" + "," * 18 + "B1,C1f,B4/B5/B6", {"B1", "C1f", "B4", "B5"}),
+        ("8w4[32:3]" + "," * 18 + "B8,C1f,B3/B4/B5", {"B8", "C1f", "B4", "B5"}),
+        ("4w8[32:3]" + "," * 18 + "B4,C1f,B1/B7/B8", {"B4", "C1f", "B1"}),
+        ("5w1[32:3]" + "," * 18 + "B5,C1f,B1/B2/B8", {"B5", "C1f", "B8"}),
+    ],
+)
+def test_wifi_transverse_row_uses_both_palms_and_one_progress_clock(body, near):
+    _, notes = parse(f"&first=1\n&inote_5=(189){{64}}{body},E")
+    raw = [n.export() for n in notes]
+    traces = designs(notes, CFG)
+    assert len(traces) == 2
+    assert near in [{n.token for n in tr.sensors} for tr in traces.values()]
+    touched = [id(n) for tr in traces.values() for n in tr.sensors]
+    assert len(set(touched)) == len(touched) == 5
+    arms, delays = arrange(notes, 4, traces=traces)
+    assert all(any(q.broad for q in arm) for arm in arms)
+    paths = scheduled_paths(notes, delays, CFG)
+    if body[0] in "18":
+        assert len(paths) == 3
+        # The guide continues to travel linearly, the three clearance
+        # fronts go through the B sensors at the same accelerated phase.
+        for key, path in paths.items():
+            n = notes[int(key)]
+            t, x, y = next(row for row in path if abs(row[0] - notes[-1].start) < 1e-6)
+            delta = n.path[-1][1] - n.path[0][1]
+            assert abs((complex(x, y) - n.path[0][1]) / delta - 0.77917) < 1e-4
+            assert abs(n.at(t) - complex(x, y)) > 0.15
+    else:
+        assert all(tr.palm_angle is not None for tr in traces.values())
+        assert not paths
+    assert not delays
+    assert [n.export() for n in notes] == raw

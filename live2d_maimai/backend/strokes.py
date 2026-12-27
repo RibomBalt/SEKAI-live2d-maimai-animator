@@ -23,6 +23,7 @@ class Trace:
     # Each member retains its own scored path and uses the same physical
     # guide. Only the first member owns a task in the hand schedule.
     shared: tuple[Note, ...] = ()
+    palm_angle: float | None = None
 
     def combined(self, *, guide=False):
         parts = self.guides if guide else self.passes
@@ -558,7 +559,7 @@ def scheduled_paths(notes, timing, cfg):
         for t, choices in alternatives(notes, cfg, {t: [delay] for t, delay in timing})
         for trace in choices[delays.get(t, 0)]
     }
-    return clearing_paths(notes, timing) | {
+    result = clearing_paths(notes, timing) | {
         str(i): selected[id(n)].combined().export()["path"]
         for i, n in enumerate(notes)
         if id(n) in selected
@@ -570,6 +571,26 @@ def scheduled_paths(notes, timing, cfg):
             )
         )
     }
+
+    # A WiFi has only two hands but all three clearance fronts advance
+    # together. Project the retimed outer lane onto its straight middle.
+    mids = {
+        (n.head, n.token): (str(i), n)
+        for i, n in enumerate(notes)
+        if n.kind == "wifi" and not n.lane
+    }
+    for q in selected.values():
+        n = q.source
+        if n.kind == "wifi" and n.lane == -1 and q.sensors and q.passes[0] is not n:
+            key, mid = mids[n.head, n.token]
+            a, b = n.path[0][1], n.path[-1][1]
+            start, end = mid.path[0][1], mid.path[-1][1]
+            points = [
+                (t, start + ((z - a) / (b - a)).real * (end - start))
+                for t, z in q.combined().path
+            ]
+            result[key] = replace(mid, path=points).export()["path"]
+    return result
 
 
 def alternatives(notes, config, windows):

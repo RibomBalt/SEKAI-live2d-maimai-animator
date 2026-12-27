@@ -738,6 +738,7 @@ def arrange(
                         replace(
                             Task.from_note(guide, task.events),
                             broad=trace.physical,
+                            palm_angle=trace.palm_angle,
                             co_owners=tuple(
                                 (n.head, n.token)
                                 for n in trace.shared[1:]

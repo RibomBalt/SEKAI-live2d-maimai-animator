@@ -5,12 +5,13 @@ stroke can change, and the verifier samples the actual glove on both the
 rail and the original TOUCH at the original sensor time.
 """
 
+from cmath import exp
 from collections import defaultdict
 from dataclasses import replace
 from itertools import pairwise
 from math import ceil
 
-from .geometry import RADII
+from .geometry import RADII, STEP
 from .phrasing import RAILS, beat
 from .strokes import Trace
 
@@ -61,6 +62,96 @@ def fan(sides, sensors, radius):
             paired=True,
             partner=first,
         ),
+    )
+
+
+def flanks(mid, sensors, free, radius):
+    """Recognize B, C, then a transverse row of three B sensors."""
+    if len(sensors) != 3 or abs(mid.path[0][1].imag) < 0.85:
+        return
+    start, center, far = sensors
+    axis = mid.path[0][1]
+    if any(
+        abs(q.path[0][1] - z) * radius > 1
+        for q, z in zip(sensors, (axis * RADII["B"], 0j, -axis * RADII["B"]))
+    ):
+        return
+    span = mid.end - mid.start
+    if (
+        abs((start.start - mid.start) / span - 1 / 3) > 0.04
+        or abs((far.start - mid.start) / span - 2 / 3) > 0.04
+        or abs(center.start - (mid.start + mid.end) / 2) > 1e-6
+    ):
+        return
+    group = [
+        n for n in free if beat(n.start) == beat(far.start) and n.token.startswith("B")
+    ]
+    targets = []
+    for side in (-1, 1):
+        z = far.path[0][1] * exp(1j * side * STEP)
+        candidates = [n for n in group if abs(n.path[0][1] - z) < 1e-5]
+        if len(candidates) == 1:
+            targets.extend(candidates)
+    if len(targets) == 2:
+        yield from sorted(targets, key=lambda n: -n.path[0][1].real * axis.real)
+
+
+def upward(trace, near, radius):
+    """Lead with both sets of fingertips when travelling up from a low key.
+
+    The near hand stays close to the vertical rail, taking C with the
+    thumb side. The other palm trails the diagonal below it for clearance
+    before extending to take the two upper sensors with its fingers.
+    """
+    n = trace.source
+    points = []
+    side = 1 if n.path[0][1].real > 0 else -1
+    for i in range(61):
+        u = i / 60
+        t = n.start + u * (n.end - n.start)
+        if near:
+            x = (
+                20 * ease(u / 0.16)
+                - 62 * ease((u - 0.20) / 0.30)
+                + 36 * ease((u - 0.50) / 0.17)
+            )
+            offset = complex(side * x, 50 * ease(u / 0.36)) * (
+                1 - ease((u - 0.73) / 0.27)
+            )
+        else:
+            x = -55 - 55 * ease((0.30 - u) / 0.30)
+            offset = complex(side * x, 104) * (1 - ease((u - 0.40) / 0.28))
+            offset += (
+                complex(side * 38, -17)
+                * ease((u - 0.48) / 0.18)
+                * (1 - ease((u - 0.69) / 0.30))
+            )
+        points.append((t, n.at(t) + offset / radius))
+    return replace(trace, guides=(replace(n, path=points),), palm_angle=-65)
+
+
+def spread(pair, middle, sensors, extra, radius):
+    """Give each flank to the nearer palm and keep one phase on all lanes."""
+    near, far = pair
+    a, b = extra
+    if middle.path[0][1].imag > 0:
+        return (
+            replace(upward(near, True, radius), sensors=(*sensors[:-1], a)),
+            replace(upward(far, False, radius), sensors=(b, sensors[-1])),
+        )
+    # Moving down, the fingers point back up the rail. Carry the heel
+    # slightly beyond the B row before taking it. Keep both early strikes.
+    along = (1 + RADII["B"]) / 2 + 0.05
+    clock = [(q.start, q) for q in sensors[:-1]]
+    clock.append((middle.start + along * (middle.end - middle.start), sensors[-1]))
+    return tuple(
+        replace(
+            tr,
+            passes=(through(tr.source, clock),),
+            guides=(through(tr.guides[0], clock),),
+            sensors=(*tr.sensors, q),
+        )
+        for tr, q in zip(pair, (a, b))
     )
 
 
@@ -242,12 +333,22 @@ def covering(notes, radius):
             )
 
     yield from chords.values()
+    taken.update(id(s) for row in claims.values() for _, s in row)
+    taken.update(id(s) for tr in chords.values() for s in tr.sensors)
     for group in groups.values():
         if len(group) != 3:
             continue
         a, mid, b = sorted(group, key=lambda n: n.lane)
         if events := claims.get(id(mid)):
-            yield from fan((a, b), [n for _, n in events], radius)
+            sensors = [n for _, n in events]
+            pair = fan((a, b), sensors, radius)
+            extra = list(
+                flanks(mid, sensors, (n for n in touches if id(n) not in taken), radius)
+            )
+            if extra:
+                taken.update(map(id, extra))
+                pair = spread(pair, mid, sensors, extra, radius)
+            yield from pair
     for n in rails:
         if n.kind == "slide" and id(n) in outer:
             yield Trace(n, (n,), (n,), sensors=tuple(outer[id(n)]))
