@@ -246,13 +246,17 @@ def describe(notes, meta, arms, timing):
         if n.kind in RAILS:
             spans = []
             hand = side
-            for _, task in owners[i]:
+            for j, (_, task) in enumerate(owners[i]):
                 cuts = [a for a, *_ in task.ownership[1:]]
                 if not task.ownership and (swap := meetings.get(beat(n.start))):
                     cuts = [swap]
                 # A branch can join or leave a longer shared stroke.
                 begin = max(task.start, n.start)
-                for end in [*cuts, min(task.end, n.end)]:
+                # After a crossing the starting hand may finish the other
+                # branch. Keep this note's own release, down to simai
+                # decimal precision, including a shorter shared prefix.
+                release = n.end if j == len(owners[i]) - 1 else task.end
+                for end in [*cuts, release]:
                     spans.append([round(begin, 9), round(end, 9), hand])
                     if end != task.end:
                         hand = "L" if hand == "R" else "R"

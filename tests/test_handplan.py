@@ -344,3 +344,15 @@ def test_continuous_strokes_are_a_preference(tmp_path, config):
         "2V86[4:1],,,6V82[4:1]",
     ):
         assert not continuations(score(pattern)[1])
+
+
+def test_staggered_long_crossing_exports_the_target_tail(config):
+    chart = score("4x>5[0.6757##7.014]/5x<4[0.699514865##6.9902]")
+    plan = arrange(chart, config)
+    rails = [r for r in plan["notes"] if r["kind"] == "slide"]
+    assert len(rails) == 2 and rails[0]["end"] != rails[1]["end"]
+    for row in rails:
+        passes = row["info"]["passes"]
+        assert len(passes) == 3
+        assert passes[0][2] != passes[-1][2]
+        assert passes[-1][1] == row["end"]
