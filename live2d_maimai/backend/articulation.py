@@ -74,7 +74,7 @@ def low_bearing(delta, aim, cam):
     return aim + weight * (tucked - aim)
 
 
-def projectable_bearing(delta, lift, bend, cam, lateral_lead=0.0):
+def projectable_bearing(delta, lift, bend, cam, lateral_lead=0.0, *, preferred=None):
     """Smallest low-reach bearing with a legible forearm projection.
 
     In the plane of the screen the shoulder, elbow and palm form a
@@ -98,7 +98,18 @@ def projectable_bearing(delta, lift, bend, cam, lateral_lead=0.0):
         return -145
     cosine = (d**2 + s**2 - arm**2) / (2 * d * s)
     relative = delta * offset.conjugate()
-    return degrees(atan2(relative.imag, relative.real) - acos(min(1, cosine)))
+    axis = degrees(atan2(relative.imag, relative.real))
+    half = degrees(acos(min(1, cosine)))
+    # On a low outward hold the allowed sector can cross +180°.
+    # A forearm at -100° may already be in it. Taking only the positive
+    # lower bound would force a round trip as the shoulders sway.
+    if (
+        preferred is not None
+        and axis - preferred > 180
+        and preferred + 360 <= axis + half
+    ):
+        return -145
+    return axis - half
 
 
 def lead_low_reaches(angles, heights, cam):
@@ -309,8 +320,8 @@ def steady_elbows(
         angles = smooth(aimed, 3)
     # Anticipate the limit before smoothing can close the elbow too far.
     floors = [
-        projectable_bearing(palm - shoulder, up, bend, cam)
-        for (palm, shoulder), up, bend in zip(poses, levels, bends)
+        projectable_bearing(palm - shoulder, up, bend, cam, preferred=a)
+        for (palm, shoulder), up, bend, a in zip(poses, levels, bends, angles)
     ]
     # The deepest reach of a sweep can fall between display frames.
     # Constrain the *interpolated* heading there, preserving both palm
@@ -323,8 +334,9 @@ def steady_elbows(
         shoulder = poses[k][1] * (1 - u) + poses[k + 1][1] * u
         bend = bends[k] * (1 - u) + bends[k + 1] * u
         up = levels[k] * (1 - u) + levels[k + 1] * u
-        needed = projectable_bearing(palm - shoulder, up, bend, cam)
-        deficit = needed - (angles[k] * (1 - u) + angles[k + 1] * u)
+        angle = angles[k] * (1 - u) + angles[k + 1] * u
+        needed = projectable_bearing(palm - shoulder, up, bend, cam, preferred=angle)
+        deficit = needed - angle
         if deficit > 0:
             for i in (k, k + 1):
                 floors[i] = max(floors[i], angles[i] + deficit)
@@ -345,7 +357,7 @@ def steady_elbows(
         if lead > 0:
             palm, shoulder = poses[i]
             minimum = projectable_bearing(
-                palm - shoulder, levels[i], bends[i], cam, lead
+                palm - shoulder, levels[i], bends[i], cam, lead, preferred=angles[i]
             )
             angles[i] = max(angles[i], minimum)
     if anticipate:
@@ -361,6 +373,25 @@ def steady_elbows(
         angles = [a + excess[i + 1] - excess[i] for i, a in enumerate(angles)]
     # Preserve the Cubism bearing range through a fully foreshortened reach.
     return [min(55, max(-145, a)) for a in angles]
+
+
+def settle_holds(tasks, clocks, poses, angles):
+    """Brace a planted forearm lightly while the shoulders continue to move."""
+    for q in tasks:
+        if not q.note or q.note.kind not in ("hold", "touch-hold"):
+            continue
+        strength = 0.76 * ease((q.end - q.start - 0.25) / 0.45)
+        if not strength:
+            continue
+        first, last = ceil(q.start * 60), int(q.end * 60)
+        target = sum(angles[first : last + 1]) / (last - first + 1)
+        start = poses[first][0]
+        for i in range(max(0, first - 12), min(len(clocks), last + 13)):
+            # Approach and release have to reconnect to the next gesture.
+            gap = max(0, q.start - clocks[i], clocks[i] - q.end)
+            weight = strength * ease(1 - gap / 0.20)
+            weight *= ease(1 - abs(start - poses[i][0]) / 195)
+            angles[i] += weight * (target - angles[i])
 
 
 def gesture(
@@ -445,6 +476,8 @@ def gesture(
     lift = retraction(tasks)
     if retreats:
         lift = sorted([*lift, *retreats])
+    if cam.stabilize_elbows:
+        settle_holds(tasks, clocks, poses, angles)
     headings = smooth(angles, 6)
     if cam.stabilize_elbows:
         between = (

@@ -233,3 +233,33 @@ def test_rapid_outer_arc_eases_into_tangent_without_cutting_or_extending(delay):
     assert max(speed) <= 37 + 1e-7
     assert all(abs(x - speed[-1]) < 1e-7 for x in speed[2:])
     assert shift(original, 0) is original
+
+
+def test_outer_hold_keeps_the_wrapped_feasible_arm_sector():
+    cfg = Config.read()
+    cam = cfg.cabinet.model_copy(update=dict(cfg.arm_profiles["v2_15nene_unit"]))
+    # A small shift of the shoulder as the opposite hand strikes must not
+    # rotate the planted forearm through the other end of the reach cone.
+    for y in range(145, 165):
+        delta = -275 + 1j * y
+        assert projectable_bearing(delta, 0, -5, cam, preferred=-101) <= -101
+        elbow = predict_elbow(delta, 0j, -101, -5, 0, cam)
+        assert 100 < abs(delta - elbow) < 210
+    across = 160 + 355j
+    assert projectable_bearing(across, 0, -5, cam, preferred=-101) > -40
+
+
+def test_long_hold_braces_without_locking_or_moving_contacts():
+    from live2d_maimai.backend.articulation import settle_holds
+
+    arms = schedule(score("6h[1:1]"), 4)
+    tasks = next(arm for arm in arms if any(q.note for q in arm))
+    clocks = [i / 60 for i in range(241)]
+    poses = [(point("6") * 340, complex(t, 0)) for t in clocks]
+    original = poses.copy()
+    angles = [-77 - 20 * (t - 1) for t in clocks]
+    settle_holds(tasks, clocks, poses, angles)
+    assert poses == original
+    assert angles[40] == -77 - 20 * (clocks[40] - 1)
+    assert 4 < angles[60] - angles[140] < 10
+    assert angles[160] == -77 - 20 * (clocks[160] - 1)
