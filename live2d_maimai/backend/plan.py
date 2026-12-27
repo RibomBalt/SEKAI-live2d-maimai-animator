@@ -12,6 +12,7 @@ from .phrasing import (
     RAILS,
     alternation,
     beat,
+    continuations,
     jack_strikes,
     shift,
     stay_on_side,
@@ -81,6 +82,8 @@ class State:
     added: tuple = ()
     strike: tuple | None = None
     stroke: tuple | None = None
+    # (next rail index, hand). A tap in the gap must not erase this.
+    continuation: tuple[int, int] | None = None
 
 
 def travel(before, after, side):
@@ -243,6 +246,7 @@ def routes(
     *,
     hands=None,
     beam=12,
+    chains=None,
 ):
     taps, sustained = separate(items, hands)
 
@@ -427,9 +431,29 @@ def routes(
                         if t in links and state.strike == (links[t][0], hand):
                             cost += links[t][1]
                         strike = (t, hand)
-                key = tuple((q.end, q.last) for q in last), strike
+                continuation = state.continuation
+                if chains:
+                    for hand, part in enumerate(added):
+                        for q in part:
+                            if not q.note or q.note.kind != "slide":
+                                continue
+                            idx = q.events[0]
+                            if continuation and continuation[0] == idx:
+                                if hand != continuation[1]:
+                                    cost += 65
+                                continuation = None
+                            if idx in chains:
+                                continuation = (chains[idx], hand)
+                key = tuple((q.end, q.last) for q in last), strike, continuation
                 if key not in candidates or candidates[key].cost > cost:
-                    candidates[key] = State(cost, last, state, tuple(added), strike)
+                    candidates[key] = State(
+                        cost,
+                        last,
+                        state,
+                        tuple(added),
+                        strike,
+                        continuation=continuation,
+                    )
     return sorted(candidates.values(), key=lambda s: s.cost)[:beam]
 
 
@@ -489,6 +513,11 @@ def arrange(
         # explicitly supplies {} for rigs without contact calibration.
         traces = {id(q.source): q for q in covering(notes, radius)}
     sources = {id(n): (i,) for i, n in enumerate(notes)}
+    chains = continuations(notes)
+    connected = {
+        beat(notes[i].start): notes[i].end - notes[i].start
+        for i in chains.keys() | set(chains.values())
+    }
     jobs = [n for n in notes if n.kind != "wifi" or n.lane]
     jobs.sort(key=lambda n: beat(n.start))
     trills = list(trill_bridges(jobs))
@@ -565,6 +594,10 @@ def arrange(
                 remaining = min(n.end - n.start for n in local if n.kind in RAILS)
                 compression = min(7, max(0, delay / remaining - 0.30))
                 penalty = 1.2 * (delay / offsets[-1]) ** 2 + 10 * compression
+                # A continuous stroke is easier than pausing after each
+                # corner and sprinting to catch up with the next star.
+                if t in connected:
+                    penalty += 32 * delay / connected[t]
             current = states
             origins = {
                 id(target): sources[id(source)]
@@ -595,6 +628,7 @@ def arrange(
                     wheels.get(time),
                     hands=hands,
                     beam=beam,
+                    chains=chains,
                 )
                 if not current:
                     break
@@ -615,7 +649,11 @@ def arrange(
         # Don't let nearly identical start-time variations crowd out a hand.
         best = {}
         for state in sorted(options, key=lambda s: s.cost):
-            key = tuple((q.end, q.last) for q in state.last), state.strike
+            key = (
+                tuple((q.end, q.last) for q in state.last),
+                state.strike,
+                state.continuation,
+            )
             best.setdefault(key, state)
         states = list(best.values())[:beam]
         i = j

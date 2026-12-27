@@ -1,5 +1,6 @@
 """Rhythm and motion clocks. Chart timestamps are never edited in place."""
 
+from collections import Counter
 from dataclasses import dataclass, replace
 from itertools import groupby, pairwise
 from math import ceil, sqrt
@@ -11,6 +12,27 @@ RAILS = {"slide", "wifi"}
 
 def beat(t):
     return round(t, 7)
+
+
+def continuations(notes):
+    """Unambiguous joins between consecutive solo slides in chart order.
+
+    Often the next star has already been pressed when its stroke starts.
+    A tail meeting the next *head* has the same useful resting position.
+    A fan or a concurrent branch must stay available to both hands.
+    """
+
+    rails = [(i, n) for i, n in enumerate(notes) if n.kind in RAILS]
+    launches = Counter(beat(n.start) for _, n in rails)
+    heads = Counter(beat(n.head) for _, n in rails)
+    return {
+        i: j
+        for (i, a), (j, b) in pairwise(rails)
+        if a.kind == b.kind == "slide"
+        and all(launches[beat(n.start)] == heads[beat(n.head)] == 1 for n in (a, b))
+        and min(abs(a.end - b.start), abs(a.end - b.head)) < 1e-6
+        and abs(a.path[-1][1] - b.path[0][1]) < 1e-5
+    }
 
 
 @dataclass(frozen=True, slots=True)

@@ -11,7 +11,7 @@ from live2d_maimai.backend import handplan, motion
 from live2d_maimai.backend.chart import parse
 from live2d_maimai.backend.config import Config
 from live2d_maimai.backend.ik import model_file
-from live2d_maimai.backend.phrasing import shift
+from live2d_maimai.backend.phrasing import continuations, shift
 from live2d_maimai.backend.plan import PoseError, ScheduleError
 from live2d_maimai.backend.verify import read_strokes, sample_times
 
@@ -305,3 +305,42 @@ def test_decimal_wait_meets_simultaneous_press_without_early_hit(tmp_path, confi
     locks = handplan.load(tmp_path / "p", notes, meta, config.model_dump())
     assert arrange(chart, config, locks) == plan
     assert before == [n.export() for n in notes]
+
+
+@pytest.mark.parametrize(
+    "pattern, links",
+    [
+        ("2V86[4:1],6V82[4:1],2V86[4:1],6V82[4:1],2q2[4:1]", {1: 3, 3: 5, 5: 7, 7: 9}),
+        ("2V86[4:1],8,6V82[4:1],8,2V86[4:1]", {1: 4, 4: 7}),
+        ("2V86[4:1],,6V82[4:1],,2V86[4:1]", {1: 3, 3: 5}),
+    ],
+)
+def test_continuous_strokes_keep_a_hand_across_heads_and_taps(config, pattern, links):
+    chart = score(pattern, bpm=128)
+    _, notes = chart
+    original = [n.export() for n in notes]
+    assert continuations(notes) == links
+    plan = arrange(chart, config)["notes"]
+    for parent, child in links.items():
+        assert plan[parent]["hand"] == plan[child]["hand"]
+        assert plan[child]["stroke_start"] == pytest.approx(notes[child].start)
+    assert original == [n.export() for n in notes]
+
+
+def test_continuous_strokes_are_a_preference(tmp_path, config):
+    chart = score("2V86[4:1],8,6V82[4:1],8,2V86[4:1]", bpm=128)
+    locks = patch(
+        tmp_path / "swap.json",
+        chart,
+        config,
+        [{"index": 1, "hand": "R"}, {"index": 4, "hand": "L"}],
+    )
+    plan = arrange(chart, config, locks)["notes"]
+    assert [plan[i]["hand"] for i in [1, 4, 7]] == ["R", "L", "L"]
+    for pattern in (
+        "2V86[4:1],6V82[4:1]*q1[4:1],2V86[4:1]",
+        "2V86[4:1],6w2[4:1]",
+        "2V86[4:1],5V82[4:1]",
+        "2V86[4:1],,,6V82[4:1]",
+    ):
+        assert not continuations(score(pattern)[1])
