@@ -3,9 +3,10 @@
 from bisect import bisect_left, bisect_right
 from cmath import rect
 from itertools import pairwise
-from math import pi, sin
+from math import cos, exp, pi, sin
 
 from .articulation import ease, smooth
+from .geometry import key
 from .plan import (
     exposures,
     repeated_strike,
@@ -15,6 +16,82 @@ from .plan import (
     wait_for_slide,
 )
 from .posture import dense
+from .sweeps import full_turns
+
+
+def wind_up(notes, arms, paths):
+    """Enter and leave a two-handed revolution on separate arcs.
+
+    An underpass on entry becomes an overpass on exit. Never reshape a
+    contact or override a manually assigned lane. Only change free flight.
+    """
+    for run in full_turns(notes):
+        lanes = []
+        for h, tasks in enumerate(arms):
+            i = next((i for i, q in enumerate(tasks) if q.stamp == run.start), None)
+            if i is None or not i or i + 9 >= len(tasks):
+                break
+            lane = tasks[i : i + 9]
+            if lane[-1].stamp != run.end or any(
+                q.start != q.end or abs(q.first - (1 - 2 * h) * key(k)) > 1e-5
+                for q, k in zip(lane, run.keys)
+            ):
+                break
+            lanes.append((tasks[i - 1], lane[0], lane[-1], tasks[i + 9]))
+        if len(lanes) != 2:
+            continue
+        for path, (prev, first, last, after) in zip(paths, lanes):
+            entry = first.start - prev.end
+            free = min(0.34, after.start - last.end)
+            width = 0.72 - abs(first.first + prev.last) / 2
+            split = (first.first - prev.last) / 2
+            arc_offset = 1j * run.direction * width * split
+            for j, (t, z) in enumerate(path):
+                if (
+                    prev.end < t < first.start
+                    and 0.12 < entry < 0.42
+                    and abs(split) > 0.9
+                ):
+                    u = (t - prev.end) / entry
+                    part = (1 - cos(pi * u)) / 2
+                    path[j] = (
+                        t,
+                        (
+                            prev.last * (1 - part)
+                            + first.first * part
+                            + arc_offset * sin(pi * u) ** 2
+                        ),
+                    )
+                if last.end < t < last.end + free and free >= 0.24:
+                    u = (t - last.end) / free
+                    phase = min(1, u / 0.62) * pi
+                    arc = last.last * (cos(phase) - 0.78j * run.direction * sin(phase))
+                    blend = ease((u - 0.32) / 0.68)
+                    path[j] = t, arc * (1 - blend) + z * blend
+        yield run
+
+
+def stagger_elbows(turns, bearings):
+    """Guide the upper elbow over the opposite shoulder without bending
+    the wrist back. A mirrored or time-reversed wheel swaps the overpass.
+    """
+    for run in turns:
+        duration = (run.end - run.start) / 8
+        wide = max(0.065, min(0.105, 1.66 * duration))
+        direction = 1 if run.keys[0] == 3 else -1
+        forward = run.direction == direction
+        under, over = (run.start, run.end) if forward else (run.end, run.start)
+        peak = over + (0.009 if not forward else -0.009)
+        for h, (axes, _) in enumerate(bearings):
+            for j, (t, v) in enumerate(axes[8]):
+                if min(abs(under - t), abs(peak - t)) > 3 * wide:
+                    continue
+                weight = exp(-(((t - peak) / wide) ** 2))
+                if (1 - 2 * h) == direction:
+                    change = 78 * weight
+                else:
+                    change = 14 * exp(-(((t - under) / wide) ** 2)) - 9 * weight
+                axes[8][j] = t, min(40, v + change / 2.5)
 
 
 def freedom(path, tasks, fixed):
@@ -112,8 +189,8 @@ def change_places(arms, paths):
                 and 0.72 < abs(a.last - b.first) < 0.81
             }
         )
-    for key in by_hand[0].keys() & by_hand[1].keys():
-        (a, b), (c, d) = [arm[key] for arm in by_hand]
+    for stamp in by_hand[0].keys() & by_hand[1].keys():
+        (a, b), (c, d) = [arm[stamp] for arm in by_hand]
         if abs(a.last - d.first) + abs(c.last - b.first) > 1e-6:
             continue
         start = max(a.end, c.end) + 0.018

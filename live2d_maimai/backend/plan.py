@@ -19,7 +19,7 @@ from .phrasing import (
     trill_bridges,
     windows,
 )
-from .sweeps import accented_runs, continuity, rim_links
+from .sweeps import accented_runs, continuity, full_turns, rim_links
 from .touch import palm_offset, touch_jobs
 
 FRAME = 1 / 60
@@ -250,6 +250,7 @@ def routes(
     hands=None,
     beam=12,
     chains=None,
+    wind_up=False,
 ):
     taps, sustained = separate(items, hands)
 
@@ -379,6 +380,8 @@ def routes(
         # each arm on its own side costs more than a brief crossover.
         if turning and abs(prior.last - result[0].first) > 1.1:
             score += 145
+        if wind_up and result[0].first.real * (1 - 2 * hand) < 0:
+            score += 90
         # At a crossing both hands could reach the next button. Prefer
         # the one already sweeping through the previous key or slide end.
         # An occupied palm is still unavailable, whatever the preference.
@@ -577,6 +580,7 @@ def arrange(
     trills = list(trill_bridges(jobs))
     links = alternation(jobs, trills)
     turns = continuity(jobs)
+    wind_ups = {run.start for run in full_turns(jobs)}
     runs = list(accented_runs(jobs))
     wheels = rim_links(jobs, runs)
     bridges = {}
@@ -719,6 +723,7 @@ def arrange(
                     hands=hands,
                     beam=beam,
                     chains=chains,
+                    wind_up=time in wind_ups,
                 )
                 if not current:
                     break

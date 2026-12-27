@@ -5,6 +5,7 @@ from math import pi
 import pytest
 
 from live2d_maimai.backend.chart import parse
+from live2d_maimai.backend.clearance import coordinate, stagger_elbows, wind_up
 from live2d_maimai.backend.geometry import key
 from live2d_maimai.backend.plan import Task, arrange, exposures, samples
 from live2d_maimai.backend.sweeps import accents, opposing, ring_groups, wheel_runs
@@ -113,6 +114,40 @@ def test_opposite_lanes_remain_continuous_through_a_crossover():
     for arm in arms:
         for a, b in pairwise(q for q in arm if not q.idle):
             assert phase(b.first / a.first) == pytest.approx(-pi / 4)
+
+
+@pytest.mark.parametrize(("first", "direction"), [(3, 1), (2, -1)])
+def test_full_turn_unwinds_at_midpoint_without_moving_contacts(first, direction):
+    other = first + 4
+    row = ",".join(
+        f"{(first - 1 + i * direction) % 8 + 1}/{(other - 1 + i * direction) % 8 + 1}"
+        for i in range(9)
+    )
+    notes = score(f"{first}h[8:3]/{other}h[8:3],,,,,,,,,,,,,,,,{row},,,,,,,,7", div=32)
+    arms, _ = arrange(notes, 3)
+    paths, _ = coordinate(arms, 340, stabilize_elbows=True)
+    before = [dict(path) for path in paths]
+    [turn] = wind_up(notes, arms, paths)
+    assert turn.direction == direction
+    for h, arm in enumerate(arms):
+        lane = [q for q in arm if q.stamp and turn.start <= q.stamp <= turn.end]
+        assert len(lane) == 9
+        assert lane[4].first == pytest.approx((2 * h - 1) * key(first))
+        after = dict(paths[h])
+        assert before[h] != after
+        for q in arm:
+            for t in (q.start, q.end):
+                if t in before[h]:
+                    assert after[t] == before[h][t]
+    axes = [({8: [(turn.start, 0), (turn.end, 0)]}, None) for h in range(2)]
+    stagger_elbows([turn], axes)
+    high, low = (a[8] for a, _ in axes[::direction])
+    assert high[-1][1] > 0 > low[-1][1]
+    # Explicit locks take precedence. Don't force the entry or the
+    # exit when an editor asked for the reverse starting order.
+    locked, _ = arrange(notes, 3, hands={2: 1})
+    paths, _ = coordinate(locked, 340, stabilize_elbows=True)
+    assert not list(wind_up(notes, locked, paths))
 
 
 def test_twist_crouch_and_slanted_downstrokes_are_mirrored():

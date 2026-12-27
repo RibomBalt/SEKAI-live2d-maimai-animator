@@ -2,7 +2,7 @@ import sys
 
 from . import dynamics, handplan, palms, posture
 from .articulation import bake_projection, gesture
-from .clearance import coordinate
+from .clearance import coordinate, stagger_elbows, wind_up
 from .hands import flourishes, look_down, timeline
 from .ik import Arm
 from .plan import PoseError, ScheduleError, arrange
@@ -322,6 +322,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
         config.radius,
         stabilize_elbows=bool(config.cabinet and config.cabinet.stabilize_elbows),
     )
+    turns = list(wind_up(notes, arms, paths)) if native else []
     tracks = timeline(arms, duration)
     gestures_enabled = bool(
         depth
@@ -398,6 +399,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
             bearings.append((axes, body))
         if native:
             palms.steer(arms, paths, [a for a, _ in bearings], config)
+            stagger_elbows(turns, bearings)
     for h, (tasks, points) in enumerate(zip(arms, paths)):
         arm = solvers[h]
         controls = None

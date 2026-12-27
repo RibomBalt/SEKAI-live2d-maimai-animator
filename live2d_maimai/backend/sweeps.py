@@ -33,6 +33,37 @@ def ring_groups(notes):
             yield time, ()
 
 
+def full_turns(notes):
+    """Opposite horizontal lanes returning to their start after one revolution.
+
+    Cross *before* hitting the first pair. Starting on the near side
+    would require changing the order of two crossed arms mid-sweep.
+    Keep the R hand's sequence, including the closing pair.
+    """
+    groups = list(ring_groups(notes))
+    for i in range(len(groups) - 8):
+        start, keys = groups[i]
+        if len(keys) != 2 or abs(keys[0] - keys[1]) != 4:
+            continue
+        first = min(keys)
+        if first not in (2, 3):
+            continue
+        if i and start - groups[i - 1][0] < 0.12:
+            continue
+        span = groups[i : i + 9]
+        if any(not 0.026 <= b[0] - a[0] <= 0.08 for a, b in pairwise(span)):
+            continue
+        if i + 9 < len(groups) and groups[i + 9][0] - span[-1][0] < 0.12:
+            continue
+        for direction in (1, -1):
+            lane = tuple((first - 1 + direction * j) % 8 + 1 for j in range(9))
+            if all(
+                len(pair) == 2 and abs(pair[0] - pair[1]) == 4 and k in pair
+                for k, (_, pair) in zip(lane, span)
+            ):
+                yield Sweep(start, span[-1][0], lane, direction)
+
+
 def wheel_runs(groups):
     """Trace adjacent keys in each direction. A hold on the opposite hand
     can accompany a run. A direction change starts a new phrase.
