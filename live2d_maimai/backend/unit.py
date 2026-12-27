@@ -73,7 +73,10 @@ class UnitArm(Arm):
 
     def prepare(self, points, duration):
         """Shorten the upper arm before a high reach, relax it afterwards."""
-        cap = [self.long] * (ceil(duration * 60) + 1)
+        # The motion clock is rounded to seven decimals. A fractional
+        # tail within plan.frames' endpoint tolerance is the final frame,
+        # not an empty penultimate pose followed a few nanoseconds later.
+        cap = [self.long] * (ceil((duration - 1e-7) * 60) + 1)
         path = [None] * len(cap)
         for t, target in points:
             q = self.relative(target)

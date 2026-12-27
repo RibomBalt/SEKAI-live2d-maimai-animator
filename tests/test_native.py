@@ -119,3 +119,15 @@ def test_gaze_leads_head_and_blink_avoids_high_effort():
     eyes, head, blink = zip(*focus_track(stage))
     assert eyes.index(max(eyes, key=abs)) < head.index(max(head, key=abs)) < 120
     assert max(blink) == 1 and max(blink[104:136]) == 0
+
+
+def test_rounded_duration_uses_the_last_pose_once(unit):
+    from live2d_maimai.backend.plan import frames
+
+    rig, cfg = unit
+    arm = UnitArm(rig, 0, cfg)
+    for duration, k in ((3.8666667, 232), (3.86667, 233), (3.8666666, 232)):
+        times = [0, *frames(0, duration), duration]
+        arm.prepare(((t, 0j) for t in times), duration)
+        assert len(arm.bounds) == k + 1
+        assert len(arm.angles) == len(times)
