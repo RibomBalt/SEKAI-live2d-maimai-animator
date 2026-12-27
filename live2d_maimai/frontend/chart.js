@@ -144,7 +144,6 @@ export async function board(canvas, data, cover) {
     if (!fanById.has(id)) fanById.set(id, []);
     fanById.get(id).push(n);
   }
-  const fans = [];
   for (const lanes of fanById.values()) {
     if (lanes.length !== 3) continue;
     lanes.sort((a, b) => a.lane - b.lane);
@@ -181,7 +180,6 @@ export async function board(canvas, data, cover) {
       image: mid.image,
     };
     for (const n of lanes) n.fan = fan;
-    fans.push(fan);
   }
   for (const key of ["tap", "hold", "slide-head", "touch"]) icon(key);
   await Promise.all(Object.values(icons).map((img) => img.decode()));
@@ -354,11 +352,17 @@ export async function board(canvas, data, cover) {
     (_, i) => 0.13 + (i * (1 - 0.13)) / 9,
   );
   function fanProgress(fan, route, pending) {
-    const apex = route[Math.min(fan.shared - 1, route.length - 1)];
-    const end = route.at(-1);
-    const span = end[0] - apex[0];
-    if (span <= 1e-9) return 1;
-    return Math.max(0, Math.min(1, (pending - apex[0]) / span));
+    // A delayed or uneven stroke keeps every chart point, but the
+    // number and timing of intermediate samples can change. Project
+    // the played position onto the original centre spoke.
+    const [x, y] = fan.apex;
+    const [, a, b] = fan.ends[1];
+    if (fan.shared > 1 && pending < route[fan.shared - 1][0]) return 0;
+    const [u, v] = at(route, pending);
+    const dx = a - x,
+      dy = b - y;
+    const fraction = ((u - x) * dx + (v - y) * dy) / (dx * dx + dy * dy);
+    return Math.max(0, Math.min(1, fraction));
   }
   function drawFan(fan, t, overlay) {
     const { mid, shared, apex, ends } = fan;
@@ -637,9 +641,7 @@ export async function board(canvas, data, cover) {
     ring();
     const active = notes.filter((n) => n.head - lead < t && n.end + 0.13 > t);
     for (const n of active) if (n.slide && !n.fan) drawNote(n, t, visible);
-    for (const fan of fans)
-      if (fan.mid.head - lead < t && fan.mid.end + 0.13 > t)
-        drawFan(fan, t, visible);
+    for (const n of active) if (n.fan?.mid === n) drawFan(n.fan, t, visible);
     const settled = active.filter((n) => !n.slide);
     // Holds stay below touches when their bars overlap.
     for (const n of [...settled].reverse())

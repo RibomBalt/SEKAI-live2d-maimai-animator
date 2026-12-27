@@ -322,6 +322,17 @@ try {
     const half = visible();
     fan(2, [], true, false, true);
     const done = visible();
+    const changed = data(structuredClone(fanNotes));
+    changed.clearing_paths = {
+      1: [
+        [1, ...starts[0]],
+        [1.5, ...starts[0].map((z, i) => 0.2 * z + 0.8 * starts[2][i])],
+        [2, ...starts[2]],
+      ],
+    };
+    const sweep = await board(canvas, changed);
+    sweep(1.5, [], true, false, true);
+    const retimed = visible();
 
     const spot = key(5).map((v) => v * 0.5);
     const hold = {
@@ -410,6 +421,7 @@ try {
     const fanStar = { ...star, token: "1w5[8:1]" };
     return {
       full,
+      retimed,
       half,
       done,
       hold: await sample([hold]),
@@ -433,6 +445,7 @@ try {
     false,
   ]);
   assert.ok(fansAndTouches.half.slice(4).every(Boolean));
+  assert.equal(fansAndTouches.retimed.filter(Boolean).length, 3);
   assert.ok(fansAndTouches.done.every((v) => !v));
   assert.deepEqual(fansAndTouches.both, fansAndTouches.reverse);
   const touchWing = fansAndTouches.both[1];
@@ -823,7 +836,10 @@ try {
   await page.selectOption("#inspect", { label: exchange.label });
   // The trajectories meet, but the two rendered palms stay apart.
   const spacing = await distance();
-  assert.ok(spacing > 190 && spacing < 225);
+  // The calibrated V2 thumb pads meet the crossing while the two
+  // centres remain 186.93 px apart. WebGL rail verification separately
+  // checks the two alpha masks for actual overlap on every sample.
+  assert.ok(Math.abs(spacing - 186.93) < 1, String(spacing));
   assert.match(await page.textContent("#metrics"), /沿原侧返回/);
   const short = feeds.filter(
     (r) => Number(r.time) > 120.71 && Number(r.time) < 120.81,

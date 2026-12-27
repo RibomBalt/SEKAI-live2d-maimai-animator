@@ -54,16 +54,39 @@ async function check({ song, brushes }) {
     }
     image(icon, ...rect);
   };
+  let segments = [],
+    bands;
+  const begin = c.beginPath.bind(c),
+    line = c.lineTo.bind(c);
+  c.beginPath = () => {
+    segments = [];
+    begin();
+  };
+  c.lineTo = (x, y) => {
+    if (segments.length) {
+      const p = c.getTransform().transformPoint({ x, y });
+      segments.at(-1).push([p.x, p.y]);
+    }
+    line(x, y);
+  };
   const move = c.moveTo.bind(c),
     stroke = c.stroke.bind(c);
   c.moveTo = (x, y) => {
     const point = c.getTransform().transformPoint({ x, y });
     first = [point.x, point.y];
+    segments.push([first]);
     move(x, y);
   };
   c.stroke = (...args) => {
     // The wide underlay follows the remaining track, before its chevrons.
-    if (c.lineWidth === 15) pending = first;
+    if (c.lineWidth === 15) {
+      if (!["#35b8ff", "#ffd633", "#ff6b3d"].includes(c.strokeStyle))
+        pending = first;
+      else {
+        trackColor = c.strokeStyle;
+        bands = segments;
+      }
+    }
     if (c.lineWidth === 4) trackColor = c.strokeStyle;
     stroke(...args);
   };
@@ -80,6 +103,52 @@ async function check({ song, brushes }) {
       cx + scale * ((1 - f) * x + f * u),
       cy + scale * ((1 - f) * y + f * v),
     ];
+  }
+
+  // Each WiFi band has three visible vertices, but there is just
+  // one moving guide on the middle spoke. Audit each vertex against
+  // the original lane, including an empty fan at the endpoint.
+  function bandError(note, progress, overlay) {
+    const { fan, lane } = note;
+    const mid = fan.mid;
+    const route = overlay ? mid.sweep : mid.path;
+    const [x, y] = projected(route, progress, overlay);
+    const [ax, ay] = projected(mid.path, mid.path[fan.shared - 1][0], overlay);
+    const [ex, ey] = projected(mid.path, mid.end, overlay);
+    const [u, v] = projected(note.path, note.end, overlay);
+    const current =
+      progress < route[fan.shared - 1][0]
+        ? 0
+        : Math.hypot(x - ax, y - ay) / Math.hypot(ex - ax, ey - ay);
+    const expected = [];
+    for (let k = 0; k < 10; k++) {
+      const f = 0.13 + (k * 0.87) / 9;
+      if (f > current + 1e-8)
+        expected.push([ax + (u - ax) * f, ay + (v - ay) * f]);
+    }
+    if (
+      !bands ||
+      bands.length !== expected.length ||
+      bands.some((row) => row.length !== 3)
+    )
+      throw Error(
+        "Bad WiFi bands for " +
+          note.token +
+          " at " +
+          progress +
+          " (" +
+          bands?.length +
+          " vs " +
+          expected.length +
+          ")",
+      );
+    return Math.max(
+      0,
+      ...expected.map(([u, v], i) => {
+        const [p, q] = bands[i][lane + 1];
+        return Math.hypot(p - u, q - v);
+      }),
+    );
   }
 
   const summary = {
@@ -158,8 +227,9 @@ async function check({ song, brushes }) {
     const tap = heads.find(
       (n) => n.token === note.token && n.head === note.head,
     );
-    data.notes.splice(0, data.notes.length, ...(tap ? [tap, note] : [note]));
-    const { head, start, end, path, sweep, wait_time, slide_time } = note;
+    const guide = note.fan?.mid ?? note;
+    data.notes.splice(0, data.notes.length, ...(tap ? [tap, guide] : [guide]));
+    const { head, start, end, path, sweep, wait_time, slide_time } = guide;
     const flags = [...rails, ...heads]
       .filter((r) => r.head === head && r.token === note.token)
       .map((n) => n.flags)
@@ -204,10 +274,10 @@ async function check({ song, brushes }) {
     for (const overlay of [false, true]) {
       let angle;
       for (const t of Array.from(times).sort((a, b) => a - b)) {
-        star = pending = first = trackColor = spriteName = null;
+        bands = star = pending = first = trackColor = spriteName = null;
         sprites = 0;
         draw(t, [], overlay, false, true);
-        if (!star || !pending || sprites !== 1)
+        if (!star || !(note.fan ? bands : pending) || sprites !== 1)
           throw Error(
             "Missing or duplicated guide for " + note.token + " at " + t,
           );
@@ -223,12 +293,14 @@ async function check({ song, brushes }) {
           );
         let progress = t;
         if (overlay)
-          for (const [at, until] of note.brushes ?? [])
+          for (const [at, until] of guide.brushes ?? [])
             if (at <= t) progress = Math.max(progress, until);
         if (progress > t) summary.brush_samples++;
         const [u, v] = projected(overlay ? sweep : path, progress, overlay);
         const markerError = Math.hypot(star[0] - x, star[1] - y);
-        const trackError = Math.hypot(pending[0] - u, pending[1] - v);
+        const trackError = note.fan
+          ? bandError(note, progress, overlay)
+          : Math.hypot(pending[0] - u, pending[1] - v);
         angle ??= star[2];
         const delta = star[2] - angle;
         const spin =
