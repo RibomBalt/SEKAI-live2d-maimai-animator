@@ -500,7 +500,9 @@ def surface_requests(notes, config, timing=()):
                     beat(t)
                 ].side
     # Request cached masks at every checkpoint of a broad double rail.
-    # These are positions on the authored paths, never the offset guides.
+    # Targets are derived from chart geometry, never from the animated
+    # glove. For an inward WiFi also keep the original outer line as a
+    # separate diagnostic on the very same set of masks.
     indices = {id(n): i for i, n in enumerate(notes)}
     delays = dict(timing)
     for launch, choices in alternatives(
@@ -517,6 +519,12 @@ def surface_requests(notes, config, timing=()):
                     # The two target masks are kept separately for a shared
                     # stroke. An idle or passing glove cannot rescue it.
                     key = "targets" if trace.shared else "rails"
+                    if trace.inset:
+                        row.setdefault(key, []).append([f"outer-{idx}", z.real, z.imag])
+                        z = (
+                            complex(*config["center"])
+                            + trace.target(segment.at(t)) * radius
+                        )
                     row.setdefault(key, []).append([idx, z.real, z.imag])
     return [requests[t] for t in sorted(requests)]
 
@@ -779,6 +787,11 @@ def assess(
                 "samples": len(errors),
                 "index": idx,
             }
+            if trace.inset:
+                op["inset"] = True
+                op["outer_gap_px"] = max(
+                    gaps.get((f"outer-{idx}", u), 25) for u in instants
+                )
             if trace.shared:
                 op["shared"] = [styled[id(q)][0] for q in trace.shared]
             broad.append(op)

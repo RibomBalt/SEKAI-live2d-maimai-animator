@@ -13,7 +13,7 @@ from math import ceil
 
 from .geometry import RADII, STEP
 from .phrasing import RAILS, beat
-from .strokes import Trace
+from .strokes import Trace, wifi_tip
 
 
 def ease(u):
@@ -153,6 +153,90 @@ def spread(pair, middle, sensors, extra, radius):
         )
         for tr, q in zip(pair, (a, b))
     )
+
+
+def terminal_chord(group, free, radius):
+    """A low head followed by a D/A/D chord across the open end of a fan.
+
+    Play between adjacent WiFi lanes. The two palms reach the chord
+    before their fingertips finish the fan. The moving stars and the
+    clearance fronts stay on the three original authored spokes.
+    """
+    a, mid, b = sorted(group, key=lambda n: n.lane)
+    start = mid.path[0][1]
+    if start.imag < 0.85:
+        return ()
+    span = mid.end - mid.start
+    row = [n for n in free if mid.start < n.start < mid.end]
+    if len(row) != 3 or len({beat(n.start) for n in row}) != 1:
+        return ()
+    t = row[0].start
+    if (
+        not 0.33 <= (t - mid.start) / span <= 0.70
+        or t - mid.start < 0.052
+        or mid.end - t < 0.04
+    ):
+        return ()
+    # From the two lower buttons the near lane is vertical. Mirror
+    # locations, never the direction of gravity or finger extension.
+    side = 1 if start.real < 0 else -1
+    near, far = sorted((a, b), key=lambda n: abs(n.path[-1][1].real - start.real))
+    hits = sorted(row, key=lambda n: side * n.path[0][1].real)
+    ends = tuple(wifi_tip(n) for n in (near, far))
+    targets = (ends[0] * RADII["D"], -start * RADII["A"], ends[1] * RADII["D"])
+    if any(abs(n.path[0][1] - z) * radius > 1 for n, z in zip(hits, targets)):
+        return ()
+    out = []
+    for lane, tip, other in ((near, ends[0], far), (far, ends[1], near)):
+        second = lane is far
+        # Aim the fingertips at the forward sensors while keeping
+        # the heel of each glove over its own bisector.
+        center = (
+            targets[2 if second else 0]
+            + (complex(-side * 19, 48) if second else complex(-side * 74, 120)) / radius
+        )
+        phase = 0.84
+        shift = center - (start + phase * (tip - start))
+        motion = []
+        steps = ceil(480 * (t - mid.start))
+        for j in range(steps + 1):
+            k = j / steps
+            u = k + 0.44 * k * k * (1 - k)
+            offset = shift * ease(u)
+            if second:
+                # Open the free hand below the common start; the other
+                # remains exactly on the button for a simultaneous tap.
+                x = 221 - 136 * ease(u / 0.36)
+                y = 45 + 51 * ease(u / 0.26)
+                offset += complex(side * x, y) * (1 - ease((u - 0.31) / 0.58)) / radius
+            motion.append((mid.start + (t - mid.start) * k, phase * u, offset))
+        steps = ceil(480 * (mid.end - t))
+        for j in range(1, steps + 1):
+            k = j / steps
+            motion.append(
+                (t + (mid.end - t) * k, phase + (1 - phase) * k, shift * (1 - ease(k)))
+            )
+        scored = [
+            (when, lane.at(lane.start + progress * span))
+            for when, progress, _ in motion
+        ]
+        guide = [
+            (when, start + progress * (tip - start) + offset)
+            for when, progress, offset in motion
+        ]
+        out.append(
+            Trace(
+                lane,
+                (replace(lane, path=scored),),
+                (replace(lane, path=guide),),
+                paired=True,
+                partner=other,
+                sensors=tuple(hits[1:] if second else hits[:1]),
+                palm_angle=-65,
+                inset=True,
+            )
+        )
+    return out
 
 
 def crossing(rail, sensor, radius):
@@ -349,6 +433,12 @@ def covering(notes, radius):
                 taken.update(map(id, extra))
                 pair = spread(pair, mid, sensors, extra, radius)
             yield from pair
+        else:
+            for tr in terminal_chord(
+                group, (n for n in touches if id(n) not in taken), radius
+            ):
+                taken.update(map(id, tr.sensors))
+                yield tr
     for n in rails:
         if n.kind == "slide" and id(n) in outer:
             yield Trace(n, (n,), (n,), sensors=tuple(outer[id(n)]))

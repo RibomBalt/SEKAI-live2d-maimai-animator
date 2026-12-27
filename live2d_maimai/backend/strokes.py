@@ -9,6 +9,12 @@ from .chart import Note
 from .phrasing import beat
 
 
+def wifi_tip(lane):
+    """Rim endpoint on the angle bisector between an outer spoke and the diameter."""
+    v = lane.path[-1][1] - lane.path[0][1]
+    return v / abs(v)
+
+
 @dataclass(frozen=True)
 class Trace:
     source: Note
@@ -24,6 +30,14 @@ class Trace:
     # guide. Only the first member owns a task in the hand schedule.
     shared: tuple[Note, ...] = ()
     palm_angle: float | None = None
+    inset: bool = False
+
+    def target(self, z):
+        if not self.inset:
+            return z
+        n = self.source
+        a, b = n.path[0][1], n.path[-1][1]
+        return a + (wifi_tip(n) - a) * ((z - a) / (b - a)).real
 
     def combined(self, *, guide=False):
         parts = self.guides if guide else self.passes

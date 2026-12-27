@@ -210,3 +210,42 @@ def test_wifi_transverse_row_uses_both_palms_and_one_progress_clock(body, near):
         assert not paths
     assert not delays
     assert [n.export() for n in notes] == raw
+
+
+@pytest.mark.parametrize(
+    "head,chord", [("5w1b[12:1]", "D1/A1f/D2"), ("4w8[12:1]", "D8/A8f/D1")]
+)
+def test_low_wifi_spreads_between_the_displayed_rays(head, chord):
+    _, notes = parse(
+        "&first=1\n&inote_5=(132){96}"
+        + head
+        + "," * 24
+        + head[0]
+        + "bx,,,"
+        + chord
+        + ",E"
+    )
+    original = [n.export() for n in notes]
+    traces = designs(notes, CFG)
+    assert len(traces) == 2
+    assert sorted(len(s.sensors) for s in traces.values()) == [1, 2]
+    arms, timing = arrange(notes, 4, traces=traces)
+    assert all(any(q.broad for q in arm) for arm in arms)
+    assert not timing
+    for tr in traces.values():
+        a, b = [v for _, v in tr.source.path]
+        ray = tr.target(b) - a
+        assert tr.inset and tr.target(a) == a and abs(tr.target(b)) == pytest.approx(1)
+        assert (ray / (b - a)).real * abs(b - a) == pytest.approx((ray / -a).real)
+        assert tr.guides[0].path[-1][1] == pytest.approx(tr.target(b))
+        # The real contact clock is continuous and leaves a tail.
+        [s] = tr.passes
+        assert all(
+            t > u and abs(q - a) > abs(p - a) for (u, p), (t, q) in pairwise(s.path)
+        )
+        assert abs(s.at(notes[-1].start) - a) / abs(b - a) == pytest.approx(0.84)
+    assert len(scheduled_paths(notes, [], CFG)) == 3
+    req = surface_requests(notes, CFG)
+    assert any(len(r.get("rails", [])) == 4 for r in req)
+    assert [n.export() for n in notes] == original
+    assert not designs(notes, {**CFG, "slide_mode": "follow"})
