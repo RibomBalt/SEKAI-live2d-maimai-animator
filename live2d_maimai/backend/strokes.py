@@ -161,12 +161,22 @@ def paired(g, radius):
     one, two = a.source, b.source
     shared = abs(one.path[0][1] - two.path[0][1]) < 1e-5
     joined = abs(one.path[-1][1] - two.path[-1][1]) < 1e-5
+    # A straight diameter has just two vertices, both on the rim.
+    # Opposite traversals therefore also pass the tilted reflection
+    # test below. Use the centre rule exclusively, including its one
+    # ownership exchange. Applying both rules would swap back again.
+    opposed = all(
+        abs(one.at(t) + two.at(t)) < 1e-5
+        for path in (one.path, two.path)
+        for t, _ in path
+    ) and any(abs(one.at(t)) < 0.04 for t in changes(one, two))
     # Tilted reflection symmetry can continue through a chained
     # arc and loop. Only exchange at a simultaneous meeting. A pair
     # with a common head and tail follows its rotating chord instead.
     reflection = one.path[0][1] * two.path[0][1]
     radial = (
-        abs(reflection.imag) > 1e-5
+        not opposed
+        and abs(reflection.imag) > 1e-5
         and all(
             (abs(abs(z) - 1) < 0.001 or (shared and not joined))
             and abs(one.at(t) - reflection * two.at(t).conjugate()) < 1e-5
@@ -175,12 +185,11 @@ def paired(g, radius):
         )
         and bool(crossings(one, two))
     )
-    mirrored = abs(one.path[0][1].real) > 0.1 and all(
-        abs(z + two.at(t).conjugate()) < 1e-5 for t, z in one.path
+    mirrored = (
+        not opposed
+        and abs(one.path[0][1].real) > 0.1
+        and all(abs(z + two.at(t).conjugate()) < 1e-5 for t, z in one.path)
     )
-    opposed = all(abs(z + two.at(t)) < 1e-5 for t, z in one.path)
-    if opposed and not any(abs(one.at(t)) < 0.04 for t in changes(one, two)):
-        opposed = False
     if not (mirrored or opposed or shared or joined or radial):
         return g
     if mirrored and not changes(one, two):
@@ -222,19 +231,19 @@ def paired(g, radius):
         steps = ceil((p.end - p.start) * 240)
         times = {p.start + (p.end - p.start) * i / steps for i in range(1, steps)}
         times.update(t for r in (p, q) for t, _ in r.path)
-        if mirrored or radial:
-            # The tips of two V-shaped rails may meet at C and return
-            # to their original sides. Keep their contact and ownership.
-            roots = crossings(p, q)
-            swaps.extend(roots)
-            times.update(roots)
-        elif opposed:
+        if opposed:
             # Opposite V shapes can touch C and rebound. Only trade
             # rails if their lateral order actually changes across C.
             centers = [t for t in changes(p, q) if abs(p.at(t)) < 0.04]
             roots = [
                 t for t in centers if p.at(t - 1e-5).real * p.at(t + 1e-5).real < 0
             ]
+            swaps.extend(roots)
+            times.update(roots)
+        elif mirrored or radial:
+            # The tips of two V-shaped rails may meet at C and return
+            # to their original sides. Keep their contact and ownership.
+            roots = crossings(p, q)
             swaps.extend(roots)
             times.update(roots)
         work = [[], []]

@@ -6,7 +6,7 @@ import pytest
 
 from live2d_maimai.backend.chart import parse
 from live2d_maimai.backend.palms import adjust, mirrored, outline, pull, separating_axis
-from live2d_maimai.backend.strokes import designs
+from live2d_maimai.backend.strokes import delayed, designs
 
 CFG = {"slide_mode": "adaptive", "radius": 340, "cabinet": {"palm_slides": True}}
 
@@ -67,6 +67,29 @@ def test_mirrored_crossing_uses_fingers_in_centre_and_thumb_at_rim(height, angle
     assert separating_axis(shapes, palms[1] - palms[0])[1] <= 1
     for z, discs in zip(palms, pads):
         assert abs(pull(target - z, discs)) < 6
+
+
+@pytest.mark.parametrize("key", range(1, 9))
+@pytest.mark.parametrize("delay", [0, 0.042])
+def test_opposite_straight_diameters_exchange_once_at_centre(key, delay):
+    # ド屑 D5, 81.913s. Two endpoints alone also look like a tilted
+    # reflection. Both paths must use the same centre-only handoff.
+    other = (key + 3) % 8 + 1
+    pair = f"{key}-{other}[8:1]/{other}-{key}[8:1]"
+    _, notes = parse(f"&first=81.39130434782609\n&inote_5=(115){{4}}{pair},E")
+    src = [n.export() for n in notes]
+    traces = list(designs(notes, CFG).values())
+    assert len(traces) == 2
+    for tr in delayed(traces, delay, 340):
+        [guide] = tr.guides
+        [mid] = tr.folds
+        assert tr.source.start + delay < mid < tr.source.end
+        if not delay:
+            assert mid == pytest.approx(82.04347826087, abs=1e-7)
+        assert abs(tr.passes[0].at(mid)) < 1e-6
+        assert all(z.real * tr.source.path[0][1].real > 0 for _, z in guide.path)
+        assert guide.path[-1][1] == pytest.approx(tr.partner.path[-1][1])
+    assert src == [n.export() for n in notes]
 
 
 @pytest.mark.parametrize("key", range(1, 9))
