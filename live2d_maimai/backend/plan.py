@@ -314,6 +314,11 @@ def routes(
                     elif abs(t * 60 - round(t * 60)) < 1e-5:
                         times = [lo, hi]
             for when, z, idx in zip(times, points, order):
+                # A decimal &first can place a display frame a few tens
+                # of microseconds away. Keep the authored hit when it is
+                # already inside that rounding tolerance.
+                if 1e-6 < abs(when - t) < 0.00005 and lo <= t <= hi:
+                    when = t
                 job = Task.tap(when, z, t)
                 job.events = taps[idx].events
                 if taps[idx].note and taps[idx].note.kind.startswith("touch"):

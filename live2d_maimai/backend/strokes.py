@@ -317,6 +317,9 @@ def paired(g, radius):
                     # other rail a few milliseconds before the common
                     # endpoint. Open a little further during convergence.
                     spread = max(0, min(1, (abs(middle.real) - 0.65) / 0.24))
+                    # At a low finish the two hands lie almost flat.
+                    # Keep the two outer fingertip pixels apart there too.
+                    margin += 4 / radius * max(0, min(1, (middle.imag - 0.72) / 0.16))
                     margin += 8 / radius * spread * spread * (3 - 2 * spread)
                 if shared and joined:
                     # At the low outside edge both forearms point across

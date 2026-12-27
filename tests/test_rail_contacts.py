@@ -108,3 +108,42 @@ def test_mirrored_slide_keeps_both_heads_stationary_until_launch():
     for arm in arms:
         i = next(i for i, q in enumerate(arm) if q.broad)
         assert wait_for_slide(arm[i - 1], arm[i])
+
+
+def test_outer_touch_run_includes_the_finish_and_frees_the_other_hand():
+    notes = chart("5<1b[4:1],,,,,,,,A5/1,,A6,,A7,,A8,,A1/6", 160)
+    original = [n.export() for n in notes]
+    traces = designs(notes, CFG)
+    [tr] = traces.values()
+    assert [q.token for q in tr.sensors] == ["A5", "A6", "A7", "A8", "A1"]
+    assert tr.source.start == pytest.approx(tr.sensors[0].start)
+    assert tr.source.end == pytest.approx(tr.sensors[-1].start)
+    arms, timing = arrange(notes, 4, traces=traces)
+    [holder] = [h for h, arm in enumerate(arms) if any(1 in q.events for q in arm)]
+    assert all(
+        any(i in q.events for q in arms[holder])
+        for i, n in enumerate(notes)
+        if n.kind == "touch"
+    )
+    assert all(
+        any(i in q.events for q in arms[1 - holder])
+        for i, n in enumerate(notes)
+        if n.kind == "tap"
+    )
+    assert not timing
+    assert [n.export() for n in notes] == original
+
+
+def test_outer_touch_at_an_arc_join_is_claimed_exactly_once():
+    notes = chart("4>8[4:1],,,,,,,,8b<4[4:1]/A4,,A3,,A2,,A1,,A8,,A7,,A6,,A5,,A4", 160)
+    groups = designs(notes, CFG)
+    hits = [q for tr in groups.values() for q in tr.sensors]
+    assert len(groups) == 2
+    assert len(hits) == len(set(map(id, hits))) == 9
+
+
+def test_decimal_audio_origin_does_not_split_a_hit_and_its_hand_state():
+    _, notes = parse("&first=1.5333\n&inote_5=(160){4}E5/B4/B5/8,E")
+    arms, _ = arrange(notes, 4)
+    times = [q.start for arm in arms for q in arm if q.stamp is not None]
+    assert all(t == 1.5333 or abs(t - 1.5333) > 0.001 for t in times)

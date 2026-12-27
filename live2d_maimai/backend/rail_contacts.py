@@ -10,6 +10,7 @@ from dataclasses import replace
 from itertools import pairwise
 from math import ceil
 
+from .geometry import RADII
 from .phrasing import RAILS, beat
 from .strokes import Trace
 
@@ -125,6 +126,36 @@ def through(rail, claims):
     return replace(rail, path=path)
 
 
+def outer_runs(rails, touches, radius):
+    """Inner A sensors immediately below a stroke along the outer ring.
+
+    Include both endpoints, but claim a shared sensor at the join only
+    once. Isolated A taps preceding a second rail can be part of a D/A
+    sweep, so require a run on a single, independently timed arc.
+    """
+    taken = set()
+    for n in sorted(rails, key=lambda q: q.start):
+        if n.kind != "slide" or any(abs(abs(z) - 1) > 0.001 for _, z in n.path):
+            continue
+        if any(
+            q is not n and q.start < n.end - 1e-6 and q.end > n.start + 1e-6
+            for q in rails
+        ):
+            continue
+        hits = [
+            s
+            for s in touches
+            if id(s) not in taken
+            and n.start - 1e-7 <= s.start <= n.end + 1e-7
+            and s.token.startswith("A")
+            and abs(s.path[0][1] - n.at(s.start) * RADII["A"]) * radius < 1
+            and abs(s.path[0][1] - n.at(s.start)) * radius <= 51
+        ]
+        if len(hits) > 1:
+            taken.update(map(id, hits))
+            yield n, hits
+
+
 def covering(notes, radius):
     rails = [n for n in notes if n.kind in RAILS]
     claims = defaultdict(list)
@@ -132,12 +163,17 @@ def covering(notes, radius):
     for n in rails:
         if n.kind == "wifi":
             groups[(beat(n.start), n.head, n.token)].append(n)
-    for n in sorted((m for m in notes if m.kind == "touch"), key=lambda q: q.start):
+    touches = sorted((m for m in notes if m.kind == "touch"), key=lambda q: q.start)
+    outer = {id(rail): hits for rail, hits in outer_runs(rails, touches, radius)}
+    taken = {id(s) for hits in outer.values() for s in hits}
+    for n in touches:
+        if id(n) in taken:
+            continue
         t = n.start
         options = []
         busy = [q for q in rails if q.start + 1e-6 < t < q.end - 1e-6]
         for q in busy:
-            if q.lane:
+            if q.lane or id(q) in outer:
                 continue
             result = crossing(q, n, radius)
             if not result:
@@ -173,6 +209,8 @@ def covering(notes, radius):
         if events := claims.get(id(mid)):
             yield from fan((a, b), [n for _, n in events], radius)
     for n in rails:
-        if n.kind == "slide" and (events := claims.get(id(n))):
+        if n.kind == "slide" and id(n) in outer:
+            yield Trace(n, (n,), (n,), sensors=tuple(outer[id(n)]))
+        elif n.kind == "slide" and (events := claims.get(id(n))):
             actual = through(n, events)
             yield Trace(n, (actual,), (actual,), sensors=tuple(q for _, q in events))
