@@ -105,9 +105,14 @@ def crossings(a, b):
     for t, u in pairwise(times):
         z = a.at(t) - b.at(t)
         w = a.at(u) - b.at(u)
-        if z.real * w.real > 0 or abs(z.real - w.real) < 1e-9:
+        if abs(z.real) < 1e-8:
+            # Two tessellations of a shared vertex can differ by a
+            # single rounding step, with no well-conditioned span.
+            r = t
+        elif z.real * w.real > 0 or abs(z.real - w.real) < 1e-9:
             continue
-        r = t + (u - t) * z.real / (z.real - w.real)
+        else:
+            r = t + (u - t) * z.real / (z.real - w.real)
         if (
             a.start + 1e-6 < r < a.end - 1e-6
             and abs(a.at(r) - b.at(r)) < 1e-5
@@ -129,6 +134,20 @@ def paired(g, radius):
     ):
         return g
     one, two = a.source, b.source
+    # Two circular arcs can be symmetric about a *tilted* diameter.
+    # Exchange at an actual simultaneous meeting on the rim. An
+    # apparent intersection at different times is not a handoff.
+    reflection = one.path[0][1] * two.path[0][1]
+    radial = (
+        abs(reflection.imag) > 1e-5
+        and all(
+            abs(abs(z) - 1) < 0.001
+            and abs(one.at(t) - reflection * two.at(t).conjugate()) < 1e-5
+            for path in (one.path, two.path)
+            for t, z in path
+        )
+        and bool(crossings(one, two))
+    )
     mirrored = abs(one.path[0][1].real) > 0.1 and all(
         abs(z + two.at(t).conjugate()) < 1e-5 for t, z in one.path
     )
@@ -137,7 +156,7 @@ def paired(g, radius):
     opposed = all(abs(z + two.at(t)) < 1e-5 for t, z in one.path)
     if opposed and not any(abs(one.at(t)) < 0.04 for t in changes(one, two)):
         opposed = False
-    if not (mirrored or opposed or shared or joined):
+    if not (mirrored or opposed or shared or joined or radial):
         return g
     if mirrored and not changes(one, two):
         return g
@@ -151,19 +170,7 @@ def paired(g, radius):
         key=abs,
     )
     sign0 = 1 if span >= 0 else -1
-    # Opposite full circles reflect around the diameter through the
-    # common key. Follow each side until the palms meet on the far rim.
-    axis = one.path[0][1]
-    radial = (
-        shared
-        and joined
-        and any(abs(z.real - two.at(t).real) > 0.1 for t, z in one.path)
-        and all(
-            abs(one.at(t) - axis**2 * two.at(t).conjugate()) < 1e-5
-            for path in (one.path, two.path)
-            for t, _ in path
-        )
-    )
+    # Start on the side of the outgoing arc, including shared heads.
     if radial:
         sign0 = next(
             1 if z.real > two.at(t).real else -1
@@ -190,12 +197,14 @@ def paired(g, radius):
         steps = ceil((p.end - p.start) * 240)
         times = {p.start + (p.end - p.start) * i / steps for i in range(1, steps)}
         times.update(t for r in (p, q) for t, _ in r.path)
-        if mirrored or opposed:
-            roots = [t for t in changes(p, q) if mirrored or abs(p.at(t)) < 0.04]
+        if mirrored or radial:
+            # The tips of two V-shaped rails may meet at C and return
+            # to their original sides. Keep their contact and ownership.
+            roots = crossings(p, q)
             swaps.extend(roots)
             times.update(roots)
-        elif radial:
-            roots = crossings(p, q)
+        elif opposed:
+            roots = [t for t in changes(p, q) if abs(p.at(t)) < 0.04]
             swaps.extend(roots)
             times.update(roots)
         work = [[], []]

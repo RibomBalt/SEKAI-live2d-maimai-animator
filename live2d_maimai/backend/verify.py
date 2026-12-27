@@ -12,7 +12,7 @@ from pathlib import Path
 from statistics import fmean
 from tempfile import TemporaryDirectory
 
-from . import handplan, palms
+from . import handplan, palms, pose_metrics
 from .chart import parse
 from .contact_states import active_intervals, audit_states, height, lift_curves
 from .geometry import point
@@ -990,10 +990,12 @@ def low_key(n):
 
 
 def joint_times(notes, times):
-    """Request both arms at low keys and through touch-to-slide transitions."""
+    """Measure low keys, transitions and all sustained contacts in playback."""
     selected = set()
     touches = {beat(n.start) for n in notes if n.kind == "touch"}
     for n in notes:
+        if n.kind in RAILS or n.kind in ("hold", "touch-hold"):
+            selected.update(ticks(n.start, n.end, 60))
         if n.kind == "slide" and beat(n.start) in touches:
             selected.update(ticks(n.start - 0.05, n.end + 0.05, 60))
         if low_key(n):
@@ -1196,6 +1198,7 @@ def _measure(sid, entry, cache):
         jacks=jack_measurements(notes, records, samples, motion, chart["config"]),
         jack_visibility=(surfaces or {}).get("visibility", []),
         low_reaches=low_reaches(notes, records, poses),
+        arm_motion=pose_metrics.measure(records, poses),
         touch_slides=touch_slides(
             notes, records, samples, chart["config"]["radius"], poses
         ),

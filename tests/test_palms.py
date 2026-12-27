@@ -83,3 +83,23 @@ def test_opposite_circles_exchange_once_at_far_rim(key):
             measured = first.guides[0].at(t)
             rail = first if t < middle else second
             assert 340 * abs(measured - rail.source.at(t)) < 1
+
+
+@pytest.mark.parametrize(
+    "body,swaps",
+    [
+        ("3<1[16:9]/8<2[16:9]", 1),
+        ("4>1v3[8:5]/5<8v6[8:5]", 0),
+    ],
+)
+def test_tilted_crossing_and_tangential_return_have_different_owners(body, swaps):
+    notes = parse(f"&first=1\n&inote_5=(190){{4}}{body},E")[1]
+    a, b = designs(notes, CFG).values()
+    assert a.paired and b.paired and len(a.folds) == swaps and a.folds == b.folds
+    for t in a.folds:
+        assert abs(a.source.at(t) - b.source.at(t)) < 1e-6
+    for pair in (a, b):
+        [guide] = pair.guides
+        assert guide.path[0] == pytest.approx(pair.source.path[0])
+        finish = pair.partner if swaps else pair.source
+        assert guide.path[-1][1] == pytest.approx(finish.path[-1][1])
