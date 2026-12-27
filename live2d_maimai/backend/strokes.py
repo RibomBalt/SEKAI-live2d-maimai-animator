@@ -6,7 +6,7 @@ from math import ceil
 
 from . import shared
 from .chart import Note
-from .phrasing import beat
+from .phrasing import beat, opening_chord
 
 
 def wifi_tip(lane):
@@ -159,14 +159,16 @@ def paired(g, radius):
     ):
         return g
     one, two = a.source, b.source
-    # Two circular arcs can be symmetric about a *tilted* diameter.
-    # Exchange at an actual simultaneous meeting on the rim. An
-    # apparent intersection at different times is not a handoff.
+    shared = abs(one.path[0][1] - two.path[0][1]) < 1e-5
+    joined = abs(one.path[-1][1] - two.path[-1][1]) < 1e-5
+    # Tilted reflection symmetry can continue through a chained
+    # arc and loop. Only exchange at a simultaneous meeting. A pair
+    # with a common head and tail follows its rotating chord instead.
     reflection = one.path[0][1] * two.path[0][1]
     radial = (
         abs(reflection.imag) > 1e-5
         and all(
-            abs(abs(z) - 1) < 0.001
+            (abs(abs(z) - 1) < 0.001 or (shared and not joined))
             and abs(one.at(t) - reflection * two.at(t).conjugate()) < 1e-5
             for path in (one.path, two.path)
             for t, z in path
@@ -176,8 +178,6 @@ def paired(g, radius):
     mirrored = abs(one.path[0][1].real) > 0.1 and all(
         abs(z + two.at(t).conjugate()) < 1e-5 for t, z in one.path
     )
-    shared = abs(one.path[0][1] - two.path[0][1]) < 1e-5
-    joined = abs(one.path[-1][1] - two.path[-1][1]) < 1e-5
     opposed = all(abs(z + two.at(t)) < 1e-5 for t, z in one.path)
     if opposed and not any(abs(one.at(t)) < 0.04 for t in changes(one, two)):
         opposed = False
@@ -525,6 +525,8 @@ def designs(notes, config):
             for n in notes
             if n not in group and n.start < end - 1e-6 and n.end > start + 1e-6
         ]
+        if chord := opening_chord(group, overlaps):
+            overlaps = [q for q in overlaps if q not in chord]
         if overlaps:
             if len(group) != 1:
                 continue

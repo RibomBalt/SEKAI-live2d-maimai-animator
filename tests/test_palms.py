@@ -146,3 +146,16 @@ def test_replay_compares_each_possible_clock_after_glove_separation():
     matches = match_traces(notes, cfg, gap, angles, variants={launch: [0.0344432]})
     for h, tr in enumerate(traces):
         assert matches[id(tr.source)][2:] == pytest.approx((h, 0, 0))
+
+
+def test_reflected_arc_to_loop_hands_off_only_at_the_interior_crossing():
+    _, notes = parse("&first=1\n&inote_5=(132){4}1<7q4b[8:3]*>3p6b[8:3],E")
+    initial = [n.export() for n in notes]
+    a, b = designs(notes, CFG).values()
+    [swap] = a.folds
+    assert b.folds == a.folds
+    assert a.source.start < swap < a.source.end
+    assert abs(a.source.at(swap) - b.source.at(swap)) < 1.0e-6
+    assert a.guides[0].path[-1][1] == pytest.approx(b.source.path[-1][1])
+    assert b.guides[0].path[-1][1] == pytest.approx(a.source.path[-1][1])
+    assert [n.export() for n in notes] == initial

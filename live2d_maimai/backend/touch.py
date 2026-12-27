@@ -7,7 +7,7 @@ from math import ceil
 
 from .chart import Note
 from .geometry import STEP
-from .grips import Grip, layouts
+from .grips import Grip, fit, layouts
 from .phrasing import beat
 
 
@@ -91,6 +91,43 @@ def circle(run):
     )
 
 
+def chord(row, radius, hand_scale):
+    """Place simultaneous touches with a single aim per free palm."""
+    if (
+        not hand_scale
+        or len(row) < 2
+        or any(n.kind not in ("touch", "touch-hold") for n in row)
+    ):
+        return ()
+    held = [n for n in row if n.kind == "touch-hold"]
+    if len(held) > 1:
+        return ()
+    if len(row) == 2:
+        if held or {n.token[0] for n in row} != {"D", "E"}:
+            return ()
+        if abs(row[0].path[0][1] - row[1].path[0][1]) * radius > 100:
+            return ()
+        pts = tuple(n.path[0][1] for n in row)
+        poses = tuple(fit(pts, h, radius, hand_scale) for h in (0, 1))
+        layout = [(tuple(row), poses)]
+    else:
+        layout = layouts(row, radius, hand_scale)
+    out = []
+    for sensors, poses in layout:
+        if not poses or not any(poses):
+            return ()
+        t = sensors[0].start
+        path = [(t, midpoint(sensors))]
+        kind = "touch_grip"
+        if held and held[0] in sensors:
+            kind = "touch-hold"
+            path.append((held[0].end, path[0][1]))
+        out.append(
+            TouchStroke(Note(kind, sensors[0].token, "", path, t), sensors, poses)
+        )
+    return out
+
+
 def touch_strokes(notes, radius, *, hand_scale=None):
     """Recognize a run from geometry and timing, never the song name."""
     if hand_scale:
@@ -128,7 +165,10 @@ def touch_strokes(notes, radius, *, hand_scale=None):
             # A single palm can take a B/E pair even when the other palm
             # starts a slide at the very same instant.
             row = [n for n in row if n is not rails[0]]
-        rows.append(sections(row, radius))
+        parts = sections(row, radius)
+        if not parts and (placed := chord(row, radius, hand_scale)):
+            yield from placed
+        rows.append(parts)
     i = 0
     while i < len(rows):
         j = i

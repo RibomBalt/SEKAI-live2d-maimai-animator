@@ -12,7 +12,7 @@ from itertools import pairwise
 from math import ceil
 
 from .geometry import RADII, STEP
-from .phrasing import RAILS, beat
+from .phrasing import RAILS, beat, opening_chord
 from .strokes import Trace, wifi_tip
 
 
@@ -96,6 +96,19 @@ def flanks(mid, sensors, free, radius):
         yield from sorted(targets, key=lambda n: -n.path[0][1].real * axis.real)
 
 
+def prepare_low(n, points, radius, *, inset=False):
+    """Set up the free palm above the bottom edge instead of at full extension.
+
+    Keep a lateral gap at the common button. Blend onto the rising
+    guide within the first two frames, before the first touch row.
+    """
+    side = 1 if n.path[0][1].real < 0 else -1
+    bias = complex(side * 14, -87) if inset else complex(side * 104, -132)
+    return [
+        (t, z + bias * (1 - ease((t - n.start) / 0.028)) / radius) for t, z in points
+    ]
+
+
 def upward(trace, near, radius):
     """Lead with both sets of fingertips when travelling up from a low key.
 
@@ -127,6 +140,8 @@ def upward(trace, near, radius):
                 * (1 - ease((u - 0.69) / 0.30))
             )
         points.append((t, n.at(t) + offset / radius))
+    if not near:
+        points = prepare_low(n, points, radius)
     return replace(trace, guides=(replace(n, path=points),), palm_angle=-65)
 
 
@@ -224,6 +239,8 @@ def terminal_chord(group, free, radius):
             (when, start + progress * (tip - start) + offset)
             for when, progress, offset in motion
         ]
+        if second:
+            guide = prepare_low(lane, guide, radius, inset=True)
         out.append(
             Trace(
                 lane,
@@ -375,6 +392,8 @@ def covering(notes, radius):
         t = n.start
         options = []
         busy = [q for q in rails if q.start + 1e-6 < t < q.end - 1e-6]
+        if n in opening_chord(busy, touches):
+            continue
         for q in busy:
             if q.lane or id(q) in outer or id(q) in chords:
                 continue

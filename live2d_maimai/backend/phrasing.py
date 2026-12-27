@@ -276,6 +276,26 @@ def shift(note, delay):
     return replace(note, path=sorted(path, key=lambda p: p[0]))
 
 
+def opening_chord(group, notes):
+    """A dense chord just after two rails activate can be taken first.
+
+    Reserve all of its simultaneous sensors together. Assigning just one
+    to a passing branch would keep both palms busy for the rest of it.
+    """
+    if len(group) != 2 or any(n.kind != "slide" for n in group):
+        return ()
+    a, b = group
+    if abs(a.start - b.start) > 1e-6 or abs(a.end - b.end) > 1e-6:
+        return ()
+    limit = min(0.050, 0.25 * (a.end - a.start))
+    row = [
+        n
+        for n in notes
+        if a.start + 1e-6 < n.start < a.start + limit and n.kind == "touch"
+    ]
+    return row if len(row) >= 4 and len({beat(n.start) for n in row}) == 1 else ()
+
+
 def windows(notes, mode):
     """Enumerate alternative hand launches only near competing contacts.
 
@@ -320,6 +340,7 @@ def windows(notes, mode):
         ):
             variants[t] = [beat(next_t - t)]
             continue
+        chord = opening_chord(group, strikes)
         limit = next_t - t - 0.001
         for n in group:
             span = n.end - n.start
@@ -330,6 +351,10 @@ def windows(notes, mode):
             # A slow star can be left until the intervening trill is played.
             # Reserve a minimum stroke duration even for a very short chord.
             minimum = max(min(0.22, 0.52 * span), 0.065, length / budget)
+            if chord:
+                # Allow an ordinary rapid sweep after taking the chord.
+                # Preserve at least 65 ms and the existing hard speed cap.
+                minimum = min(minimum, max(0.065, length / 37))
             limit = min(limit, span - minimum)
         if limit < 0.012:
             continue

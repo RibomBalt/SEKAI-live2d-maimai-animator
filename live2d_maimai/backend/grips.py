@@ -1,4 +1,4 @@
-"""Fit simultaneous TOUCH-HOLD sensors to the stable regions of one glove."""
+"""Fit simultaneous TOUCH and TOUCH-HOLD sensors to the stable regions of one glove."""
 
 from cmath import rect
 from dataclasses import dataclass, replace
@@ -18,6 +18,8 @@ class Grip:
     def path(self, guide):
         """Roll from a single held sensor onto the next without releasing."""
         a, b = guide.start, guide.end
+        if a == b:
+            return replace(guide, path=[(a, self.center)])
         if not self.join:
             return replace(guide, path=[(a, self.center), (b, self.center)])
         t, z = self.join

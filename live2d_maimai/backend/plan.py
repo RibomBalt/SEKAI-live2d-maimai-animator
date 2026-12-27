@@ -266,8 +266,18 @@ def routes(
         prior = states_by_last[prev]
         if not order and anchor is None:
             return 0, ()
+        # A palm spread over several sensors must stay at the authored
+        # time. It cannot be treated as a freely retimed sweep endpoint.
+        grip = None
+        for idx in order:
+            if taps[idx].grips:
+                grip = taps[idx].grips[hand]
+                if grip is None or len(order) > 1 or anchor is not None:
+                    return float("inf"), ()
         points = [
-            strike_pad.position
+            grip.center
+            if grip
+            else strike_pad.position
             if strike_pad
             else taps[i].first
             + (
@@ -281,11 +291,25 @@ def routes(
         if points:
             lo = max(0, t - SWEEP, prior.end + 0.0005)
             hi = t if anchor is not None else min(duration, t + SWEEP)
-            if lo > hi:
+            if lo > hi or (grip and lo > t + 1e-6):
                 return float("inf"), ()
             count = len(points) + (anchor is not None)
             if count == 1:
-                times = [max(t, lo)]
+                times = [taps[order[0]].start if grip else max(t, lo)]
+                if (
+                    len(taps) > 1
+                    and prior.note
+                    and prior.note.kind == "touch-hold"
+                    and abs(prior.end - t) < 1e-6
+                    and taps[order[0]].note
+                    and taps[order[0]].note.kind == "touch"
+                ):
+                    # A released palm may still take its side of the next
+                    # chord. Include the transfer in the sweep window so
+                    # it competes fairly with a one-hand diameter sprint.
+                    times = [
+                        min(hi, max(lo, prior.end + abs(points[0] - prior.last) / 39))
+                    ]
             else:
                 times = sweep_times(lo, hi, count, anchor is not None)
                 if count == 2 and anchor is None:
@@ -321,6 +345,8 @@ def routes(
                     when = t
                 job = Task.tap(when, z, t)
                 job.events = taps[idx].events
+                if grip:
+                    job.palm_angle = grip.angle
                 if taps[idx].note and taps[idx].note.kind.startswith("touch"):
                     job.action = "touch"
                 if strike_pad:
@@ -582,6 +608,25 @@ def arrange(
         hand_scale=hand_scale,
         grips=grips,
     )
+    # A free palm covers a run of compact chords while the other
+    # strokes. Don't rush the slide to let a hand switch halfway
+    # through the run. Delays remain available for locks and conflicts.
+    spread_runs = set()
+    if grips:
+        for n in jobs:
+            if n.kind != "slide" or n.end - n.start < 0.7:
+                continue
+            during = [
+                m
+                for m in jobs
+                if n.start - 1e-6 < m.start < n.end - 1e-6 and m is not n
+            ]
+            if (
+                any(id(m) in grips for m in during)
+                and all(m.kind in ("touch", "touch_grip", "touch_pad") for m in during)
+                and all(b.start - a.start > 0.15 for a, b in pairwise(during))
+            ):
+                spread_runs.add(beat(n.start))
     pieces = {}
     from .strokes import delayed
 
@@ -633,6 +678,12 @@ def arrange(
                 penalty = 1.2 * (delay / offsets[-1]) ** 2 + 10 * compression
                 # A continuous stroke is easier than pausing after each
                 # corner and sprinting to catch up with the next star.
+                if t in spread_runs:
+                    penalty += (
+                        280
+                        * delay
+                        / min(n.end - n.start for n in local if n.kind in RAILS)
+                    )
                 if t in connected:
                     penalty += 32 * delay / connected[t]
             current = states

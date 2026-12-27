@@ -356,3 +356,38 @@ def test_staggered_long_crossing_exports_the_target_tail(config):
         assert len(passes) == 3
         assert passes[0][2] != passes[-1][2]
         assert passes[-1][1] == row["end"]
+
+
+def test_mixed_touch_chord_keeps_the_hold_and_frees_both_sides_at_release(config):
+    chart = score("E1/C1h[8:3]/B4/E5/B8,,,E3/E7", 189, 8)
+    rows = arrange(chart, config)["notes"]
+    assert all(r["info"]["hit"] == r["time"] for r in rows[:5])
+    assert rows[0]["hand"] == rows[1]["hand"] == rows[4]["hand"]
+    assert rows[2]["hand"] == rows[3]["hand"] != rows[1]["hand"]
+    assert rows[5]["hand"] != rows[6]["hand"]
+    assert all(0 <= r["info"]["hit"] - r["time"] < 1 / 60 for r in rows[5:])
+
+
+def test_compact_radial_chords_are_free_to_follow_a_full_speed_star(config):
+    rows = arrange(
+        score("7/8>7[4:5],,E7/D7,E8/D8,E1/D1,E2/D2,E3/D3,E4/D4", 160), config
+    )["notes"]
+    assert rows[2]["stroke_start"] == rows[2]["time"]
+    assert rows[2]["hand"] == rows[1]["hand"]
+    assert all(n["hand"] != rows[2]["hand"] for n in rows[3:13])
+    assert all(n["info"]["hit"] == n["time"] for n in rows[3:])
+
+
+def test_six_touches_before_two_converging_rails_use_both_palms(config, tmp_path):
+    chart = score("1-5[8:1]/2-5[8:1]" + "," * 13 + "C1f/B2/B3/E3/B4/E5", 235, 48)
+    plan = arrange(chart, config)
+    _, _, a, b, *sensors = plan["notes"]
+    assert a["stroke_start"] == b["stroke_start"] > sensors[0]["time"]
+    assert a["end"] - a["stroke_start"] >= 0.065 - 1e-7
+    assert a["hand"] != b["hand"]
+    assert {n["hand"] for n in sensors} == {"L", "R"}
+    assert all(n["info"]["hit"] == n["time"] for n in sensors)
+    path = tmp_path / "plan.json"
+    handplan.write(path, plan)
+    locks = handplan.load(path, chart[1], chart[0], config.model_dump())
+    assert arrange(chart, config, locks) == plan
