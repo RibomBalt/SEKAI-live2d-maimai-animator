@@ -75,3 +75,27 @@ def test_join_later_checks_each_onset_and_the_whole_hold():
     _, hits = assess(notes, CFG, times, samples, {"touches": masks})
     assert [h["px"] for h in hits] == [0, 0, 25, 0]
     assert [n.export() for n in notes] == original
+
+
+def test_arc_with_touch_chords_preserves_both_strikes_and_rail():
+    from live2d_maimai.backend.clearance import coordinate, rim_transfers
+
+    # The second hand covers compact chords while a single hand
+    # continues at the original rate around the rim.
+    _, notes = parse(
+        "&first=1\n&inote_5=(160){4}"
+        "8/1>8[4:5],,E1/B1/B8,,E3,E4,E5,E6,"
+        "7/8>7[4:5],,E7/D7,E8/D8,E1/D1,E2/D2,E3/D3,E4/D4,5/3h[4:1],E"
+    )
+    arms, timing = arrange(notes, 9, hand_scale=1830)
+    assert timing == []
+    paths, _ = coordinate(arms, 340, stabilize_elbows=True)
+    original = [dict(path) for path in paths]
+    turns = list(rim_transfers(arms, paths))
+    assert [(h, entry) for h, _, _, entry, _ in turns] == [(0, True), (1, False)]
+    for h, arm in enumerate(arms):
+        assert dict(paths[h]) != original[h]
+        for q in arm:
+            for t, z in paths[h]:
+                if q.start <= t <= q.end:
+                    assert z == original[h][t]

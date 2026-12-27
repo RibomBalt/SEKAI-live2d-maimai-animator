@@ -3,9 +3,9 @@
 from bisect import bisect_left, bisect_right
 from cmath import rect
 from itertools import pairwise
-from math import cos, exp, pi, sin
+from math import cos, exp, pi, radians, sin
 
-from .articulation import ease, smooth
+from .articulation import Linear, ease, smooth
 from .geometry import key
 from .plan import (
     exposures,
@@ -264,3 +264,152 @@ def coordinate(arms, radius, *, stabilize_elbows=False):
             z += delta / max(1, abs(delta) / 0.24)
             path[i] = path[i][0], z / max(1, abs(z) / 1.07)
     return paths, lifts
+
+
+def rim_transfers(arms, paths):
+    """Leave an upper and a lower lane for a rim arc beside TOUCH chords.
+
+    The two grips change sides only in open air. Derive the approach
+    from the preceding pair of buttons and the exit from the next touch.
+    """
+    for h, tasks in enumerate(arms):
+        side = 1 - 2 * h
+        other = arms[1 - h]
+        for i, q in enumerate(tasks):
+            if not (
+                i
+                and i + 1 < len(tasks)
+                and q.note
+                and q.note.kind == "slide"
+                and not q.broad
+                and q.end - q.start > 1.0
+                and all(abs(z) > 0.97 for _, z in q.note.path)
+            ):
+                continue
+            row = [p for p in other if q.start - 1e-6 <= p.start <= q.end + 1e-6]
+            if len(row) < 2 or not all(
+                p.action == "touch" and p.start == p.end for p in row
+            ):
+                continue
+            before = tasks[i - 1]
+            if (
+                q.first.imag < -0.8
+                and q.first.real * side > 0.3
+                and before.stamp is not None
+                and abs(before.last + q.first.conjugate()) < 1e-5
+                and row[0].palm_angle is not None
+                and abs(row[0].first.real) < 0.2
+                and row[0].first.imag < -0.32
+                and row[1].start - row[0].start > 0.38
+            ):
+                a, b, c = before.end, q.start, row[0].start
+                if (
+                    0.24 < b - a < 0.55
+                    and 0.24 < c - b < 0.55
+                    and any(
+                        abs(p.end - a) < 1e-6 and abs(p.last - q.first) < 1e-5
+                        for p in other
+                    )
+                    and not any(a + 1e-6 < p.start < c - 1e-6 for p in other)
+                ):
+                    # Trade the neighbouring high buttons before launch.
+                    # The tracing palm approaches from inside the ring.
+                    high = complex(0.78 * before.last.real, before.last.imag)
+                    for j, (t, z) in enumerate(paths[h]):
+                        if a < t < b:
+                            u = (t - a) / (b - a)
+                            paths[h][j] = (
+                                t,
+                                before.last
+                                + (q.first - before.last) * ease(u)
+                                + 0.46j * sin(pi * u) ** 2,
+                            )
+                    for j, (t, z) in enumerate(paths[1 - h]):
+                        if a < t <= b:
+                            u = (t - a) / (b - a)
+                            paths[1 - h][j] = (
+                                t,
+                                q.first
+                                + (high - q.first) * ease(u)
+                                - 0.075j * sin(pi * u) ** 2,
+                            )
+                        elif b < t < c:
+                            paths[1 - h][j] = (
+                                t,
+                                high + (z - high) * ease((t - b) / (c - b)),
+                            )
+                    yield h, b, c - b, True, row[:1]
+            if (
+                abs(row[-1].start - q.end) < 1e-6
+                and q.last.real * side > 0.85
+                and q.last.imag < 0
+                and all(
+                    p.palm_angle is not None and p.first.real * side < -0.35
+                    for p in row[-2:]
+                )
+                and row[-2].first.imag < -0.35
+                and abs(row[-1].first.imag) < 0.15
+                and tasks[i + 1].first.real * side < -0.2
+            ):
+                a, b = row[-2].start, q.end
+                next_touch = next(
+                    (p.start for p in other if p.start > b + 1e-6), float("inf")
+                )
+                c = min(tasks[i + 1].start, next_touch)
+                if 0.24 < b - a < 0.55 and 0.25 < c - b < 0.53:
+                    for path, sign in ((paths[h], 1), (paths[1 - h], -1)):
+                        for j, (t, z) in enumerate(path):
+                            if b < t < c:
+                                path[j] = (
+                                    t,
+                                    z + 0.45j * sign * sin(pi * (t - b) / (c - b)) ** 2,
+                                )
+                    yield h, b, b - a, False, row[-2:]
+
+
+def reach_over(transfers, bearings, notes, config):
+    """Separate crossing elbows by lifting the hand over the rim.
+
+    Apply the change only if the planned palm still covers every
+    sensor. Keep the relative wrist bend and all palm centres fixed.
+    """
+    from .palms import PADS
+
+    for h, t0, period, entry, grips in transfers:
+        for hand in (1 - h, h) if entry else (1 - h,):
+            axes = bearings[hand][0]
+            proposed = axes[8].copy()
+            for j, (t, v) in enumerate(proposed):
+                u = (t - t0) / period
+                # In units of one touch interval, lower the tracing
+                # forearm on entry, then let it follow the wheel. The
+                # opposite hand passes over it and opens onto the pads.
+                if entry and h == hand:
+                    weight = ease(min((u + 0.7) / 0.9, (2.2 - u) / 0.85))
+                    target = -88 + 40 * (u - 0.14)
+                elif entry:
+                    weight = ease(min((u + 1) / 1.05, (1.72 - u) / 0.53))
+                    target = 12 - 35 * ease((u - 0.47) / 0.74)
+                else:
+                    weight = ease(min((u + 1.58) / 0.5, (0.66 - u) / 0.56))
+                    target = -39 + 85 * ease((u + 1) / 0.85)
+                if weight:
+                    proposed[j] = t, v + weight * ((target + 45) / 2.5 - v)
+            if hand != h:
+                heading, bend = Linear(proposed), Linear(axes[7])
+                sign = 1 - 2 * hand
+                scale = config.cabinet.hand_scale / 1830
+                safe = True
+                for grip in grips:
+                    t = grip.start
+                    angle = radians(heading(t) * 2.5 - 45 + bend(t))
+                    for i in grip.events:
+                        point = (notes[i].path[0][1] - grip.first) * config.radius
+                        point = complex(point.real * sign, point.imag) * rect(
+                            1 / scale, -angle
+                        )
+                        if min(abs(point - z) - r for z, r in PADS) * scale > 19:
+                            safe = False
+                if not safe:
+                    break
+            axes[8] = proposed
