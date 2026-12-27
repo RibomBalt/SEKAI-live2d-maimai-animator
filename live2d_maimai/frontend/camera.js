@@ -284,7 +284,8 @@ export function camera(rig, cfg, forms = []) {
     const upper = groups[0].slice().sort((a, b) => score(a) - score(b))[0];
     // The cap and bell stop short of the elbow. The skin and elbow trim
     // extend to the joint. Classify on the neutral mesh, once per costume.
-    const cloth = new Set();
+    const cloth = new Set(),
+      caps = [];
     if (cam.sleeve_drop) {
       const axis = sub(E, S);
       for (const i of groups[0]) {
@@ -294,9 +295,12 @@ export function camera(rig, cfg, forms = []) {
           far = Math.max(far, x * axis[0] + y * axis[1]);
         }
         if (far < 0.9 * norm(axis) ** 2) cloth.add(i);
+        // The short white shoulder insert and its trim end near 28%.
+        // The lining, stencil and bell extend past 80%.
+        if (far < 0.42 * norm(axis) ** 2) caps.push(i);
       }
     }
-    rig.armLayers.push({ groups, upper, covered: cloth.has(upper) });
+    rig.armLayers.push({ groups, upper, caps, covered: cloth.has(upper) });
     const [wristIndex, upperIndex, lowerIndex] = [3, 4, 5].map((j) =>
       p.ids.indexOf("ParamArm" + "RL"[h] + j),
     );

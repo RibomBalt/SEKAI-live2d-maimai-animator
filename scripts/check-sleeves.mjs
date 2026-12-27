@@ -90,11 +90,76 @@ async function inspect({ song, textures, native }) {
     }
     return peak * 3;
   }
+  // The meshes may intersect behind the bodice even when the shoulder
+  // looks detached. On the most inward reach in each half-second bin
+  // compare actual framebuffer colours with and without the cap.
+  function visibility() {
+    const caps = [
+      [20, 343],
+      [32, 344],
+    ].map((row) => row.map(mesh));
+    const front = [96, 294, 293, 292, 291, 290, 289, 333, 276].map(mesh);
+    const show = caps.map(
+      (c, k) =>
+        new Set([
+          ...front,
+          ...c,
+          ...[k === 0 ? 367 : 338, k === 0 ? 369 : 340].map(mesh),
+        ]),
+    );
+    const frame = pixels.slice();
+    function compare(t, k, whole) {
+      play(t);
+      alpha.set(d.opacities);
+      if (!whole)
+        for (let i = 0; i < d.count; i++)
+          if (!show[k].has(i)) d.opacities[i] = 0;
+      draw();
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+      for (const i of caps[k]) d.opacities[i] = 0;
+      draw();
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      d.opacities.set(alpha);
+      let exposed = 0;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (
+          Math.max(
+            Math.abs(pixels[i] - frame[i]),
+            Math.abs(pixels[i + 1] - frame[i + 1]),
+            Math.abs(pixels[i + 2] - frame[i + 2]),
+          ) >= 16
+        )
+          exposed++;
+      return exposed;
+    }
+    const poses = [...peaks.values()];
+    for (const q of poses) {
+      q.over_body = compare(q.t, q.arm, false);
+      q.composite = compare(q.t, q.arm, true);
+    }
+    return {
+      samples: poses.length,
+      hidden_by_bodice: poses.filter((q) => q.over_body === 0).length,
+      occluded_in_full_frame: poses.filter((q) => q.composite === 0).length,
+      poses,
+    };
+  }
   const frames = Math.ceil(60 * duration - 1e-8);
   // About one third of the width of the elbow on this costume.
   const limit = 24;
   const values = [];
-  for (let i = 0; i < frames; i++) values.push(snapshot(i / 60));
+  const peaks = new Map();
+  for (let i = 0; i < frames; i++) {
+    values.push(snapshot(i / 60));
+    if (!native)
+      for (const [arm, j] of rig.joints.entries()) {
+        const reach = (j.elbow[0] - j.shoulder[0]) * (arm ? -1 : 1);
+        if (reach < 145) continue;
+        const key = Math.floor(i / 30) * 2 + arm;
+        if (!peaks.has(key) || peaks.get(key).reach < reach)
+          peaks.set(key, { t: i / 60, arm, reach });
+      }
+  }
   const sorted = values.toSorted((a, b) => a - b);
   const maximum = sorted.at(-1);
   const bad = values.filter((value) => value > limit).length;
@@ -102,15 +167,18 @@ async function inspect({ song, textures, native }) {
   const snapshots =
     song === "7-wonders-d5-v2" ? [15.48, 105.983333, 115.983333, at] : [at];
   const shots = snapshots.map((t) => ({ t, px: snapshot(t) }));
+  const seam = native ? null : visibility();
   return {
     frames,
+    seam,
     maximum_px: maximum,
     p95_px: sorted[Math.floor(0.95 * frames)],
     peak_s: at,
     limit_px: limit,
     oversized_frames: bad,
     shots,
-    passed: bad === 0 && shots.every((s) => s.px <= limit),
+    passed:
+      !seam?.hidden_by_bodice && bad === 0 && shots.every((s) => s.px <= limit),
   };
 }
 const sha = (file) =>
@@ -141,7 +209,7 @@ try {
     const result = {
       song,
       method:
-        "60 Hz WebGL replay of both V2 sleeves and arms only. Largest contiguous pink square, measured at 1:3 scale. A thin shadow under the hem is part of the original artwork.",
+        "60 Hz WebGL replay of both V2 sleeves and arms only. Largest contiguous pink square, measured at 1:3 scale. The cap must also be visible over the bodice at inward reach peaks. Full-frame visibility includes intentional hair and forearm occlusion.",
       motion_sha256: sha(file["motion.json"]),
       chart_sha256: sha(file["chart.json"]),
       moc_sha256: sha(file["model.moc3"]),

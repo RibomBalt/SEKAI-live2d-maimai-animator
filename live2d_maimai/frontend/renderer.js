@@ -123,12 +123,18 @@ export async function renderer(canvas, rig, textures, config) {
   return () => {
     gl.clear(gl.COLOR_BUFFER_BIT);
     levels.set(d.renderOrders);
-    // Only a bare upper arm needs to cross in front of the chest. A
-    // layered sleeve already has an authored front, lining and stencil.
+    // Raise a bare upper arm or the connector of a layered sleeve.
+    // Keep the bell, shadows and lining in their original order.
     // Inactive trim can have render order 0 and must never set the depth.
     const visible = (i) => d.dynamicFlags[i] & 1 && d.opacities[i] >= 0.001;
-    for (const { groups, upper, covered } of rig.armLayers ?? []) {
-      if (!covered) {
+    for (const { groups, upper, covered, caps } of rig.armLayers ?? []) {
+      if (covered && visible(upper)) {
+        // Across the torso the cap was behind the bodice, leaving
+        // the yellow bell floating on the chest. Put both pieces of
+        // the cap just under the bell, retaining their relative order.
+        for (const i of caps)
+          levels[i] = levels[upper] - 1 + d.renderOrders[i] / (d.count + 1);
+      } else if (!covered) {
         const z = Math.min(
           ...groups[1].filter(visible).map((i) => d.renderOrders[i]),
           ...groups[0]
