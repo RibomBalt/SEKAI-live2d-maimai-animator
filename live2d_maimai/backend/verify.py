@@ -460,21 +460,34 @@ def slide_timing(notes, config, samples, records):
     }
 
 
+def hand_scale(config):
+    cam = config.get("cabinet") or {}
+    return cam.get("hand_scale") if cam.get("palm_slides") else None
+
+
 def surface_requests(notes, config, timing=()):
     """Ask for independent WebGL silhouettes at the authored sensor times."""
     requests = {}
     radius = config.get("radius", 340)
     targets = {id(n) for q in designs(notes, config).values() for n in q.sensors}
     others = [n for n in notes if id(n) not in targets]
-    targets.update(id(n) for s in touch_strokes(others, radius) for n in s.sensors)
+    targets.update(
+        id(n)
+        for s in touch_strokes(others, radius, hand_scale=hand_scale(config))
+        for n in s.sensors
+    )
     for i, n in enumerate(notes):
         if id(n) not in targets:
             continue
         p = complex(*config["center"]) + radius * n.path[0][1]
-        for time in {
-            n.start,
-            *ticks(n.start - FRAME - 1e-8, n.start + FRAME + 1e-8, 60),
-        }:
+        for time in (
+            checkpoints(n)
+            if n.kind == "touch-hold"
+            else {
+                n.start,
+                *ticks(n.start - FRAME - 1e-8, n.start + FRAME + 1e-8, 60),
+            }
+        ):
             if time >= 0:
                 row = requests.setdefault(time, {"time": time})
                 row.setdefault("targets", []).append([i, p.real, p.imag])
@@ -533,6 +546,23 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
                     (masks.get((i, k), (25, 25))[hand] for k in frames), default=25
                 ),
             }
+            if n.kind == "touch-hold":
+                points = checkpoints(n)
+                gaps = [masks.get((i, u), (25, 25))[hand] for u in points]
+                row.update(
+                    end=n.end,
+                    samples=len(points),
+                    center_px=max(distance(u, n.path[0][1], hand) for u in points),
+                    gap_px=max(gaps),
+                    frame_gap_px=max(
+                        (
+                            v
+                            for u, v in zip(points, gaps)
+                            if abs(u * 60 - round(u * 60)) < 1e-6
+                        ),
+                        default=max(gaps),
+                    ),
+                )
             if rail is not None:
                 row["on_slide"] = rail
             rows.append(row)
@@ -555,9 +585,18 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
         if trace.sensors:
             measure(trace.combined(guide=True), trace.sensors, hand, peak, True, idx)
     remaining = [n for n in notes if id(n) not in fixed]
-    for stroke in touch_strokes(remaining, radius):
+    for stroke in touch_strokes(remaining, radius, hand_scale=hand_scale(config)):
         g = stroke.guide
         times = checkpoints(g)
+        if stroke.grips:
+            peak, hand = min(
+                (max(distance(t, pad.at(t), h) for t in times), h)
+                for h, pose in enumerate(stroke.grips)
+                if pose
+                for pad in [pose.path(g)]
+            )
+            measure(g, stroke.sensors, hand, peak, True)
+            continue
         wide = any(n.token.startswith("B") for n in stroke.sensors)
         peak, hand = min(
             (max(distance(t, g.at(t) + shift, h) for t in times), h)
@@ -1107,7 +1146,9 @@ def sample_times(notes, chart, motion):
         id(n) for q in designs(notes, chart["config"]).values() for n in q.sensors
     }
     for stroke in touch_strokes(
-        [n for n in notes if id(n) not in carried], chart["config"].get("radius", 340)
+        [n for n in notes if id(n) not in carried],
+        chart["config"].get("radius", 340),
+        hand_scale=hand_scale(chart["config"]),
     ):
         times.update(checkpoints(stroke.guide))
     variants = handplan.launches(notes, chart["config"], chart.get("manual_starts"))

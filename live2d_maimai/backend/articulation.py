@@ -491,6 +491,18 @@ def gesture(
         )
     else:
         headings = lead_low_reaches(headings, heights, cam)
+    # Aim the whole forearm before covering a wide chord. The wrist
+    # keeps its usual small relative bend and the palm stays planted.
+    for q in tasks:
+        if q.palm_angle is None:
+            continue
+        for i in range(
+            max(0, int((q.start - 0.24) * 60)),
+            min(len(clocks), ceil((q.end + 0.24) * 60)),
+        ):
+            t = clocks[i]
+            w = ease((0.23 - max(q.start - t, t - q.end, 0)) / 0.20)
+            headings[i] += w * (q.palm_angle - bends[i] - headings[i])
     yield 8, [(t, (v + 45) / 2.5) for t, v in zip(clocks, headings)]
     yield 9, lift
 

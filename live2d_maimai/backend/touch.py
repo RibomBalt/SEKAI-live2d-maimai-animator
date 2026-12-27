@@ -7,6 +7,7 @@ from math import ceil
 
 from .chart import Note
 from .geometry import STEP
+from .grips import Grip, layouts
 from .phrasing import beat
 
 
@@ -14,6 +15,7 @@ from .phrasing import beat
 class TouchStroke:
     guide: Note
     sensors: tuple[Note, ...]
+    grips: tuple[Grip | None, ...] = ()
 
 
 def sections(group, radius):
@@ -89,8 +91,29 @@ def circle(run):
     )
 
 
-def touch_strokes(notes, radius):
+def touch_strokes(notes, radius, *, hand_scale=None):
     """Recognize a run from geometry and timing, never the song name."""
+    if hand_scale:
+        holds = sorted(
+            (n for n in notes if n.kind == "touch-hold" and n.start < n.end),
+            key=lambda n: (beat(n.end), n.start),
+        )
+        for _, group in groupby(holds, key=lambda n: beat(n.end)):
+            for sensors, grips in layouts(list(group), radius, hand_scale):
+                if grips:
+                    first = sensors[0]
+                    z = midpoint(sensors)
+                    yield TouchStroke(
+                        Note(
+                            "touch-hold",
+                            first.token,
+                            "",
+                            [(first.start, z), (first.end, z)],
+                            first.head,
+                        ),
+                        sensors,
+                        grips,
+                    )
     rows = []
     for _, group in groupby(
         sorted(notes, key=lambda n: n.start), lambda n: beat(n.start)
@@ -124,8 +147,10 @@ def touch_strokes(notes, radius):
         i += 1
 
 
-def touch_jobs(notes, radius, *, sources=None):
-    strokes = list(touch_strokes(notes, radius))
+def touch_jobs(notes, radius, *, sources=None, hand_scale=None, grips=None):
+    strokes = list(touch_strokes(notes, radius, hand_scale=hand_scale))
+    if grips is not None:
+        grips.update({id(s.guide): s.grips for s in strokes if s.grips})
     if sources is not None:
         for stroke in strokes:
             sources[id(stroke.guide)] = tuple(

@@ -57,6 +57,8 @@ class Task:
     unison: bool = False
     ownership: tuple = ()
     co_owners: tuple = ()
+    grips: tuple = ()
+    palm_angle: float | None = None
     attack: float = 0
     rail: Note | None = None
     # Indices in the source chart, including any sensors sharing this contact.
@@ -321,6 +323,18 @@ def routes(
                 result.append(job)
         if anchor is not None:
             hold = sustained[anchor]
+            if hold.grips:
+                grip = hold.grips[hand]
+                if grip is None:
+                    return float("inf"), ()
+                pad = grip.path(hold.note)
+                hold = replace(
+                    hold,
+                    first=pad.path[0][1],
+                    last=pad.path[-1][1],
+                    note=pad,
+                    palm_angle=grip.angle,
+                )
             if hold.note.kind == "wide_arc":
                 note = replace(
                     hold.note, path=[(u, p + offsets[hand]) for u, p in hold.note.path]
@@ -501,6 +515,7 @@ def arrange(
     *,
     radius=340,
     touch_offset_px=(0, 0),
+    hand_scale=None,
     traces=None,
     hands=None,
     starts=None,
@@ -554,8 +569,13 @@ def arrange(
             sources[id(trace.source)] += tuple(
                 i for n in trace.sensors for i in sources[id(n)]
             )
+    grips = {}
     jobs = touch_jobs(
-        [n for n in jobs if id(n) not in carried], radius, sources=sources
+        [n for n in jobs if id(n) not in carried],
+        radius,
+        sources=sources,
+        hand_scale=hand_scale,
+        grips=grips,
     )
     pieces = {}
     from .strokes import delayed
@@ -623,6 +643,8 @@ def arrange(
                     Task.from_note(n, origins[id(source)])
                     for n, source in zip(stay_on_side(row), row)
                 ]
+                for q in tasks:
+                    q.grips = grips.get(id(q.note), ())
                 previous = current
                 if sum(q.end > q.start for q in tasks) > 2:
                     current = []
@@ -1291,7 +1313,7 @@ def relax(path, free, snap):
 def contact(q):
     yield q.start, q.first
     if q.end > q.start:
-        if q.note.kind in ("slide", "wifi", "touch_arc", "wide_arc"):
+        if q.grips or q.note.kind in ("slide", "wifi", "touch_arc", "wide_arc"):
             # A straight sweep in pixels is generally curved in joint space.
             # Subdivide each frame so interpolating the two joint values cannot
             # cut corners during fast rail traversal.

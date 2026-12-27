@@ -206,6 +206,9 @@ def schedule_score(notes, duration, config, locks=None, *, beam=12):
         traces=designs(notes, config.model_dump()),
         radius=config.radius,
         touch_offset_px=config.cabinet.touch_offset_px if config.cabinet else (0, 0),
+        hand_scale=config.cabinet.hand_scale
+        if config.cabinet and config.cabinet.palm_slides
+        else None,
         hands=locks.hands if locks else None,
         starts=locks.starts if locks else None,
         beam=beam,
