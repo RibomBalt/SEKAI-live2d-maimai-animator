@@ -270,6 +270,8 @@ def describe(notes, meta, arms, timing):
             # Multiple sensors on a continuous rail retain the chart time.
             hit = q.start if q.start == q.end else n.start
             row["info"] = {"hit": round(hit, 9)}
+            if n.kind == "hold" and q.end < n.end - 1e-6:
+                row["info"]["release"] = round(q.end, 9)
             if q.pad:
                 row["info"]["pad"] = q.pad
     return plan

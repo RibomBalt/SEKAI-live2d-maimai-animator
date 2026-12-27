@@ -20,6 +20,7 @@ from .ik import WEB
 from .phrasing import (
     RAILS,
     beat,
+    hold_releases,
     jack_pads,
     jack_strikes,
     jacks,
@@ -381,7 +382,9 @@ def slide_timing(notes, config, samples, records):
         if hit["start"] == hit["end"]:
             occupied[hand].append((hit["at"], hit["at"]))
         else:
-            occupied[hand].append((hit.get("stroke_start", hit["start"]), hit["end"]))
+            occupied[hand].append(
+                (hit.get("stroke_start", hit["start"]), hit.get("release", hit["end"]))
+            )
 
     waits, hovers, errors, strokes = [], [], [], []
     early = explicit = 0
@@ -463,6 +466,12 @@ def slide_timing(notes, config, samples, records):
 def hand_scale(config):
     cam = config.get("cabinet") or {}
     return cam.get("hand_scale") if cam.get("palm_slides") else None
+
+
+def release_candidates(notes, config):
+    if config.get("slide_mode") != "adaptive" or not hand_scale(config):
+        return {}
+    return hold_releases(notes)
 
 
 def surface_requests(notes, config, timing=()):
@@ -697,6 +706,7 @@ def assess(
     center = complex(*config["center"])
     radius = config["radius"]
     pads = jack_strikes(notes)
+    releases = release_candidates(notes, config)
 
     def distance(t, z, hand):
         return abs(center + radius * z - samples[t][hand])
@@ -729,6 +739,7 @@ def assess(
     records = []
     for n in notes:
         start, end = n.start, n.end
+        early = None
         pad = pads.get(beat(start)) if n.kind == "tap" else None
         touch = fixed_touches.get(id(n))
         if touch:
@@ -841,12 +852,31 @@ def assess(
                 key=lambda item: max(item[0]),
             )
             err = max(errors)
+            # Check the original, uncut hold first. A fallback must
+            # cover every sample through the eligible release, including
+            # the exact boundary. Neither the hand plan nor the state
+            # track is accepted as evidence that a palm was present.
+            until = releases.get(id(n))
+            if err > 24 and until is not None and until in samples:
+                prefix = sorted({u for u in points if u < until} | {until})
+                held, side = min(
+                    (([distance(u, n.at(u), h) for u in prefix], h) for h in (0, 1)),
+                    key=lambda pair: max(pair[0]),
+                )
+                if max(held) <= 24:
+                    early = {
+                        "release": until,
+                        "retained_fraction": (until - start) / (end - start),
+                        "full_hold_px": max(distance(u, n.at(u), side) for u in points),
+                    }
+                    points, errors, hand = prefix, held, side
+                    err = max(held)
             t = points[errors.index(err)]
             delay = 0
             frame_error = max(
                 (
                     distance(t, path.at(t), stroke_side(hand, t, swap))
-                    for t in ticks(path.start, end, 60)
+                    for t in ticks(path.start, until if early else end, 60)
                 ),
                 default=err,
             )
@@ -862,6 +892,8 @@ def assess(
             "ms": 1000 * delay,
             "frame_px": frame_error,
         }
+        if early:
+            record.update(early)
         if (
             n.kind in ("tap", "star")
             and not pad
@@ -957,6 +989,7 @@ def assess(
         "trills": trills,
         "alternated": sum(q["hands"] in ("RLR", "LRL") for q in trills),
         "retimed": retimed,
+        "early_releases": [r for r in records if "release" in r],
         "follow_misses": follow_misses,
         "contacts": len(records),
         "kinds": dict(kinds),
@@ -1153,6 +1186,7 @@ def touch_slides(notes, records, samples, radius, poses=None):
 def sample_times(notes, chart, motion):
     """Return the exact clock for comparing independent motion replays."""
     times = set(ticks(0, chart["duration"], 60))
+    times.update(release_candidates(notes, chart["config"]).values())
     carried = {
         id(n) for q in designs(notes, chart["config"]).values() for n in q.sensors
     }

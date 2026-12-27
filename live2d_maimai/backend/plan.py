@@ -13,6 +13,7 @@ from .phrasing import (
     alternation,
     beat,
     continuations,
+    hold_releases,
     jack_strikes,
     shift,
     stay_on_side,
@@ -87,6 +88,32 @@ class State:
     stroke: tuple | None = None
     # (next rail index, hand). A tap in the gap must not erase this.
     continuation: tuple[int, int] | None = None
+
+
+def release_choices(states, options):
+    """Keep a fully planted predecessor unless a later transfer justifies
+    the extra cost. Copy the contact itself, not just the last busy time.
+    """
+    for hand in (0, 1):
+        alternatives = []
+        for state in states:
+            part = state.added[hand]
+            if not part or (end := options.get(id(part[-1].note))) is None:
+                continue
+            q = part[-1]
+            shortened = replace(q.note, path=[(q.start, q.first), (end, q.last)])
+            task = replace(q, end=end, note=shortened)
+            last = list(state.last)
+            added = list(state.added)
+            last[hand] = task
+            added[hand] = (*part[:-1], task)
+            alternatives.append(
+                replace(
+                    state, cost=state.cost + 3, last=tuple(last), added=tuple(added)
+                )
+            )
+        states = states + alternatives
+    return states
 
 
 def travel(before, after, side):
@@ -386,6 +413,10 @@ def routes(
         # the one already sweeping through the previous key or slide end.
         # An occupied palm is still unavailable, whatever the preference.
         for job in result:
+            if job.grips and job.end > job.start:
+                # A spread held across the chest restricts the other
+                # forearm much longer than a brief crossover for a tap.
+                score += 28 * max(0, job.first.real * (1 - 2 * hand)) ** 2
             if wheel and job.first in wheel:
                 time, location = wheel[job.first]
                 if abs(prior.end - time) > 1e-6 or abs(prior.last - location) > 1e-6:
@@ -581,6 +612,7 @@ def arrange(
     links = alternation(jobs, trills)
     turns = continuity(jobs)
     wind_ups = {run.start for run in full_turns(jobs)}
+    releases = hold_releases(notes) if hand_scale and slide_mode == "adaptive" else {}
     runs = list(accented_runs(jobs))
     wheels = rim_links(jobs, runs)
     bridges = {}
@@ -725,6 +757,8 @@ def arrange(
                     chains=chains,
                     wind_up=time in wind_ups,
                 )
+                if any(id(q.note) in releases for q in tasks):
+                    current = release_choices(current, releases)
                 if not current:
                     break
             for state in current:

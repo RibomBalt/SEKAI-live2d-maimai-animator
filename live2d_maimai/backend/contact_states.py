@@ -45,7 +45,8 @@ def active_intervals(hit):
         return
     turns = hit.get("handoffs") or ([hit["handoff_s"]] if "handoff_s" in hit else [])
     for a, b in hit.get(
-        "passes", [[hit.get("stroke_start", hit["start"]), hit["end"]]]
+        "passes",
+        [[hit.get("stroke_start", hit["start"]), hit.get("release", hit["end"])]],
     ):
         for u, v in pairwise([a, *(m for m in turns if a < m < b), b]):
             flip = sum(m <= u for m in turns) % 2

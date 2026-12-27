@@ -14,6 +14,47 @@ def beat(t):
     return round(t, 7)
 
 
+def hold_releases(notes):
+    """Optional releases before a same-tick chord, never for TOUCH-HOLD.
+
+    Only offer the last quarter to an actual transfer. Preserve as
+    much as possible of a longer hold; 90 ms suffices for a full reach.
+    The original score and its displayed tail are immutable.
+    """
+    strikes = {}
+    for n in notes:
+        if n.kind not in RAILS:
+            strikes.setdefault(beat(n.start), []).append(n)
+    options, transfers = {}, set()
+    holds = (n for n in notes if n.kind == "hold")
+    for n in sorted(holds, key=lambda q: -q.start):
+        if n.end - n.start < 0.12:
+            continue
+        row = strikes.get(beat(n.end), ())
+        if len(row) >= 2 and (
+            all(q.kind == "touch-hold" for q in row)
+            or all(q.kind in {"tap", "star", "hold"} for q in row)
+        ):
+            transfers.add(id(n))
+        elif (
+            len(row) == 1
+            and id(row[0]) in transfers
+            and abs(n.path[-1][1] - row[0].path[0][1]) < 0.8
+        ):
+            # Look back along a connected run ending in the chord.
+            # Leave isolated hold chains and cross-side changes intact.
+            transfers.add(id(n))
+            if row[0].path[0][1].real * n.path[-1][1].real < 0:
+                continue
+        else:
+            continue
+        distance = min(abs(n.path[-1][1] - q.path[0][1]) for q in row)
+        if distance < 0.15:
+            continue
+        options[id(n)] = n.end - min((n.end - n.start) / 4, 0.090, distance / 14)
+    return options
+
+
 def continuations(notes):
     """Unambiguous joins between consecutive solo slides in chart order.
 

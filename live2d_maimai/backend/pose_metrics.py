@@ -61,7 +61,8 @@ def measure(records, poses):
         elif hit["kind"] in ("hold", "touch-hold"):
             h = "RL".index(hit["hand"])
             angles, steps = [], []
-            arm = [joints(poses[k / 60][h]) for k in frames(hit["start"], hit["end"])]
+            end = hit.get("release", hit["end"])
+            arm = [joints(poses[k / 60][h]) for k in frames(hit["start"], end)]
             for (_, e, w), (_, f, v) in pairwise(arm):
                 change = (w - e).conjugate() * (v - f)
                 angles.append(abs(degrees(atan2(change.imag, change.real))))
@@ -72,7 +73,7 @@ def measure(records, poses):
                         "token": hit["token"],
                         "hand": hit["hand"],
                         "start": hit["start"],
-                        "end": hit["end"],
+                        "end": end,
                         "frames": len(arm),
                         "turn_deg": sum(angles),
                         "peak_turn_deg": max(angles),
