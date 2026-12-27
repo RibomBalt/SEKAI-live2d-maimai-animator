@@ -214,7 +214,12 @@ def paired(g, radius):
             swaps.extend(roots)
             times.update(roots)
         elif opposed:
-            roots = [t for t in changes(p, q) if abs(p.at(t)) < 0.04]
+            # Opposite V shapes can touch C and rebound. Only trade
+            # rails if their lateral order actually changes across C.
+            centers = [t for t in changes(p, q) if abs(p.at(t)) < 0.04]
+            roots = [
+                t for t in centers if p.at(t - 1e-5).real * p.at(t + 1e-5).real < 0
+            ]
             swaps.extend(roots)
             times.update(roots)
         work = [[], []]
@@ -233,19 +238,26 @@ def paired(g, radius):
                     x, y = y, x
                 fade = max(0, min(1, (0.54 - abs(x.imag)) / 0.26))
                 edge = abs(x.real)
-                margin = (127 if t < 0.5 * (p.start + p.end) else 54) / radius
+                single = len(centers) == 1
+                high = single or t < 0.5 * (p.start + p.end)
+                margin = (127 if high else 54) / radius
                 outside = (
                     max(margin, edge) + max(0, 0.09 - abs(edge - margin)) ** 2 / 0.36
                 )
                 sign = 1 if x.real > 0 else -1
                 if abs(x.real) < 1e-5:
-                    sign = (1 if one.path[0][1].real > 0 else -1) * (
-                        1 if t < 0.5 * (p.start + p.end) else -1
+                    before = p.at(t - 1e-5).real
+                    sign = (1 if before > 0 else -1) * (-1) ** sum(
+                        t - 1e-5 > u for u in roots
                     )
                 x = complex(x.real + (sign * outside - x.real) * fade, x.imag)
                 y = -x
-                if t < 0.5 * (p.start + p.end):
-                    sag = 38j / radius * max(0.0, 1 - (abs(p.at(t)) / 0.54) ** 2) ** 2
+                if high:
+                    sag = (
+                        (65j if single else 38j)
+                        / radius
+                        * max(0.0, 1 - (abs(p.at(t)) / 0.54) ** 2) ** 2
+                    )
                     x += sag
                     y += sag
             elif nested:
@@ -300,6 +312,12 @@ def paired(g, radius):
                     + 71 * height
                     + 15 * max(0, 1 - (middle.imag / 0.19) ** 2) ** 2
                 ) / radius
+                if joined and not shared:
+                    # At a far-side finish, the fingertips can clear the
+                    # other rail a few milliseconds before the common
+                    # endpoint. Open a little further during convergence.
+                    spread = max(0, min(1, (abs(middle.real) - 0.65) / 0.24))
+                    margin += 8 / radius * spread * spread * (3 - 2 * spread)
                 if shared and joined:
                     # At the low outside edge both forearms point across
                     # the instrument. The same lateral spread opens a gap

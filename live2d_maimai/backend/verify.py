@@ -607,6 +607,36 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
     return groups, fixed
 
 
+def guide_errors(traces, hands, distance, headings, config):
+    """Replay each candidate's actual guide before choosing its start time.
+
+    A late straight guide may pass closer to a separated palm than the
+    uncorrected on-time guide. Apply the same geometric correction to
+    every candidate. Contact scores still come from the original rails.
+    """
+    paths = [list(q.guides) for q in traces]
+    if (
+        headings
+        and len(traces) == 2
+        and all(q.paired and q.source.kind == "slide" for q in traces)
+    ):
+        r, l = hands.index(0), hands.index(1)
+        for i, (a, b) in enumerate(zip(paths[r], paths[l])):
+            if abs(a.start - b.start) > 1e-5:
+                continue
+            paths[r][i], paths[l][i] = palms.adjust(
+                (a, b),
+                (traces[r].passes[i], traces[l].passes[i]),
+                headings,
+                config["radius"],
+                config["cabinet"]["hand_scale"],
+            )
+    return [
+        max(distance(u, p.at(u), h) for p in guides for u in checkpoints(p))
+        for guides, h in zip(paths, hands)
+    ]
+
+
 def match_traces(notes, config, distance, headings=None, *, variants=None):
     """Identify a whole hand and one launch per coupled group. Use no
     exported assignments or clearing times to select a clock.
@@ -618,49 +648,17 @@ def match_traces(notes, config, distance, headings=None, *, variants=None):
     for t, choices in alternatives(notes, config, variants):
         candidates = []
         for delay, traces in choices.items():
-            peaks = [
-                [
-                    max(
-                        distance(u, p.at(u), h)
-                        for p in trace.guides
-                        for u in checkpoints(p)
-                    )
-                    for h in (0, 1)
-                ]
-                for trace in traces
-            ]
+            count = len(traces)
             choices_of_hands = (
-                ((0,) * len(peaks), (1,) * len(peaks))
+                ((0,) * count, (1,) * count)
                 if all(q.shared for q in traces)
-                else permutations((0, 1), len(peaks))
+                else permutations((0, 1), count)
             )
             for hands in choices_of_hands:
-                errors = [r[h] for r, h in zip(peaks, hands)]
+                errors = guide_errors(traces, hands, distance, headings, config)
                 candidates.append((max(errors), delay, hands, errors))
         _, delay, hands, errors = min(candidates)
-        # The paired guide is a control diagnostic only. Score each
-        # original target independently with the WebGL contact masks.
         selected = choices[delay]
-        if (
-            headings
-            and len(selected) == 2
-            and all(q.paired and q.source.kind == "slide" for q in selected)
-        ):
-            right, left = [selected[hands.index(h)] for h in (0, 1)]
-            for i, (a, b) in enumerate(zip(right.guides, left.guides)):
-                if abs(a.start - b.start) > 1e-5:
-                    continue
-                guides = palms.adjust(
-                    (a, b),
-                    (right.passes[i], left.passes[i]),
-                    headings,
-                    config["radius"],
-                    config["cabinet"]["hand_scale"],
-                )
-                for h, guide in enumerate(guides):
-                    j = hands.index(h)
-                    err = max(distance(u, guide.at(u), h) for u in checkpoints(guide))
-                    errors[j] = max(errors[j], err) if i else err
         for err, h, trace in zip(errors, hands, selected):
             mapping[id(trace.source)] = (
                 indices[id(trace.source)],

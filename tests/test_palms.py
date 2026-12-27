@@ -103,3 +103,46 @@ def test_tilted_crossing_and_tangential_return_have_different_owners(body, swaps
         assert guide.path[0] == pytest.approx(pair.source.path[0])
         finish = pair.partner if swaps else pair.source
         assert guide.path[-1][1] == pytest.approx(finish.path[-1][1])
+
+
+@pytest.mark.parametrize(
+    "body, swaps",
+    [
+        ("2<1v3[24:5]/6>5v7[24:5]", 0),
+        ("3v1[8:1]/7v5[8:1]", 0),
+        ("2v3[8:1]/6v7[8:1]", 0),
+        ("2v8[8:1]/6v4[8:1]", 1),
+    ],
+)
+def test_opposing_v_arms_stay_on_their_side_through_a_single_meeting(body, swaps):
+    notes = parse(f"&first=1\n&inote_5=(102){{4}}{body},E")[1]
+    traces = designs(notes, CFG)
+    assert len(traces) == 2
+    for tr in traces.values():
+        assert len(tr.folds) == swaps
+        guide = tr.guides[0]
+        assert all(z.real * guide.path[0][1].real > 0 for t, z in guide.path)
+        assert min(abs(z.real) * 340 for _, z in guide.path if abs(z.imag) < 0.22) > 100
+
+
+def test_replay_compares_each_possible_clock_after_glove_separation():
+    from live2d_maimai.backend.phrasing import beat
+    from live2d_maimai.backend.verify import match_traces
+
+    cfg = {**CFG, "cabinet": {"palm_slides": True, "hand_scale": 1830}}
+    notes = parse("&first=1\n&inote_5=(201){4}4b-7[8:1]/5b-2[8:1],E")[1]
+    traces = sorted(
+        designs(notes, cfg).values(), key=lambda q: q.guides[0].path[0][1].real
+    )
+    angles = [lambda _: -60] * 2
+    paths = adjust(
+        [q.guides[0] for q in traces], [q.passes[0] for q in traces], angles, 340, 1830
+    )
+
+    def gap(t, z, h):
+        return abs(paths[h].at(t) - z) * 340
+
+    launch = beat(traces[0].source.start)
+    matches = match_traces(notes, cfg, gap, angles, variants={launch: [0.0344432]})
+    for h, tr in enumerate(traces):
+        assert matches[id(tr.source)][2:] == pytest.approx((h, 0, 0))
