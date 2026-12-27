@@ -64,7 +64,8 @@ def read_strokes(notes, config, distance, *, variants=None):
     """Find the best legal hand clock directly from the model playback.
 
     Evaluate the unshifted path as a separate diagnostic. Both hands must
-    agree on the launch of a coupled rail and may not share one hand.
+    agree on the launch of a coupled rail. Coincident branches can
+    share a single hand only over their entire overlapping interval.
     """
     if variants is None:
         variants = handplan.launches(notes, config)
@@ -72,6 +73,7 @@ def read_strokes(notes, config, distance, *, variants=None):
     for n in notes:
         if n.kind in RAILS and (n.kind != "wifi" or n.lane):
             launches.setdefault(beat(n.start), []).append(n)
+    shared_ids = {id(q.source) for q in designs(notes, config).values() if q.shared}
     strokes = {}
     for t, group in launches.items():
 
@@ -93,7 +95,9 @@ def read_strokes(notes, config, distance, *, variants=None):
                     for n in paths
                 ]
                 hands = min(
-                    permutations((0, 1), len(group)),
+                    ((0,) * len(group), (1,) * len(group))
+                    if all(id(n) in shared_ids for n in group)
+                    else permutations((0, 1), len(group)),
                     key=lambda pair: max(row[h] for row, h in zip(peaks, pair)),
                 )
                 errors = [row[h] for row, h in zip(peaks, hands)]
@@ -490,14 +494,17 @@ def surface_requests(notes, config, timing=()):
         notes, config, {t: [dt] for t, dt in delays.items()}
     ):
         for trace in choices.get(delays.get(launch, 0), choices[0]):
-            if not trace.paired:
+            if not trace.physical:
                 continue
             idx = indices[id(trace.source)]
             for segment in trace.passes:
                 for t in checkpoints(segment):
                     z = complex(*config["center"]) + segment.at(t) * radius
                     row = requests.setdefault(t, {"time": t})
-                    row.setdefault("rails", []).append([idx, z.real, z.imag])
+                    # The two target masks are kept separately for a shared
+                    # stroke. An idle or passing glove cannot rescue it.
+                    key = "targets" if trace.shared else "rails"
+                    row.setdefault(key, []).append([idx, z.real, z.imag])
     return [requests[t] for t in sorted(requests)]
 
 
@@ -583,7 +590,12 @@ def match_traces(notes, config, distance, headings=None, *, variants=None):
                 ]
                 for trace in traces
             ]
-            for hands in permutations((0, 1), len(peaks)):
+            choices_of_hands = (
+                ((0,) * len(peaks), (1,) * len(peaks))
+                if all(q.shared for q in traces)
+                else permutations((0, 1), len(peaks))
+            )
+            for hands in choices_of_hands:
                 errors = [r[h] for r, h in zip(peaks, hands)]
                 candidates.append((max(errors), delay, hands, errors))
         _, delay, hands, errors = min(candidates)
@@ -654,6 +666,7 @@ def assess(
     )
     styled = match_traces(notes, config, distance, headings, variants=variants)
     gaps = {(i, u): gap for i, u, gap in (surfaces or {}).get("rails", [])}
+    masks = {(i, t): (a, b) for i, t, a, b in (surfaces or {}).get("touches", [])}
     broad = []
 
     touch_groups, fixed_touches = measure_touch(
@@ -704,6 +717,8 @@ def assess(
                     )
                     centers.append(center_error)
                     value = gaps.get((idx, t), 25) if trace.paired else center_error
+                    if trace.shared:
+                        value = masks.get((idx, t), (25, 25))[hand]
                     if abs(t * 60 - round(t * 60)) < 1e-6:
                         sampled.append(value)
                     errors.append(value)
@@ -727,6 +742,8 @@ def assess(
                 "samples": len(errors),
                 "index": idx,
             }
+            if trace.shared:
+                op["shared"] = [styled[id(q)][0] for q in trace.shared]
             broad.append(op)
         elif start == end:
             options = times[

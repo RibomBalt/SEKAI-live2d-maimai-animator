@@ -25,9 +25,11 @@ def hand_states(tasks, duration):
             # pieces of a split stroke refer to the same star head.
             event.extend([q.note.head, q.note.token])
         if q.ownership:
-            states.extend(
-                [a, b, mode, head, token] for a, b, head, token in q.ownership
-            )
+            for a, b, head, token in q.ownership:
+                state = [a, b, mode, head, token]
+                if q.co_owners:
+                    state.append(q.co_owners)
+                states.append(state)
         else:
             states.append(event)
         end = q.end

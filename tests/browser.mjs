@@ -116,6 +116,16 @@ assert.deepEqual(
   ),
   [],
 );
+// One arm may be the owner of several rails, even with different heads.
+assert.deepEqual(
+  brushEvents(
+    lane,
+    { R: [[1, 3, "touch", 0.5, "8-4", [[1.5, "2-7"]]]] },
+    60,
+    () => true,
+  ),
+  [],
+);
 // Expose a complete brush to the verifier instead of hiding the last pixel.
 assert.deepEqual(
   brushEvents(lane, { R: [[1.1, 2.1, "touch"]] }, 60, () => true),

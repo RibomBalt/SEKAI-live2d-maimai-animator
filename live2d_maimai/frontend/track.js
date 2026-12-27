@@ -68,12 +68,13 @@ function marks(route, radius) {
 export function brushEvents(n, states, radius, covered) {
   const touches = [];
   for (const [hand, rows] of Object.entries(states)) {
-    for (const [a, b, mode, head, token] of rows) {
+    for (const [a, b, mode, head, token, owners] of rows) {
       if (a >= n.end) break;
       if (
         b < n.start - 1e-7 ||
         mode !== "touch" ||
-        (head === n.head && token === n.token)
+        (head === n.head && token === n.token) ||
+        owners?.some(([h, tag]) => h === n.head && tag === n.token)
       )
         continue;
       const x = Math.max(a, n.start),

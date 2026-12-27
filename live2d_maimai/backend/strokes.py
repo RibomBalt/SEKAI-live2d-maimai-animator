@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 from math import ceil
 
+from . import shared
 from .chart import Note
 from .phrasing import beat
 
@@ -19,6 +20,9 @@ class Trace:
     folds: tuple[float, ...] = ()
     partner: Note | None = None
     sensors: tuple[Note, ...] = ()
+    # Each member retains its own scored path and uses the same physical
+    # guide. Only the first member owns a task in the hand schedule.
+    shared: tuple[Note, ...] = ()
 
     def combined(self, *, guide=False):
         parts = self.guides if guide else self.passes
@@ -30,8 +34,14 @@ class Trace:
             return self.passes[0].end, self.passes[1].start
 
     @property
+    def fixed_clock(self):
+        return bool(
+            self.sensors or (self.shared and not shared.synchronous(self.shared))
+        )
+
+    @property
     def physical(self):
-        return self.paired
+        return self.paired or bool(self.shared)
 
 
 def piece(n, first, last, begin, end):
@@ -69,10 +79,10 @@ def piece(n, first, last, begin, end):
     return replace(n, path=sorted(path, key=lambda p: p[0]))
 
 
-def split(n):
+def split(n, reference=None):
     """Leave about one key's arc on the cabinet until the final stroke."""
     span = n.end - n.start
-    length = sum(abs(x - y) for (_, x), (_, y) in pairwise(n.path))
+    length = sum(abs(x - y) for (_, x), (_, y) in pairwise((reference or n).path))
     tail = min(0.34 * length, max(0.68, min(1.02, 0.23 * length)))
     early = max(0.42, (length - tail) / 4.9)
     late = max(0.29, tail / 2.65)
@@ -370,6 +380,17 @@ def delayed(traces, delay, radius):
 
     if not delay:
         return traces
+    if traces[0].shared:
+        group = traces[0].shared
+        if not shared.synchronous(group):
+            raise ValueError("Staggered branches require their original clocks")
+        drive = shared.compress(shared.guide(group), delay)
+        guides = split(drive) if traces[0].rest else (drive,)
+        return [
+            replace(tr, passes=split(n, drive) if tr.rest else (n,), guides=guides)
+            for tr in traces
+            for n in [shared.compress(tr.source, delay)]
+        ]
     fresh = []
     for trace in traces:
         n = shift(trace.source, delay)
@@ -427,6 +448,28 @@ def staggered(a, b, radius):
     return result
 
 
+def common_strokes(notes, radius):
+    """A single guide may cover multiple independently scored branches."""
+    for group in shared.bundles(notes, radius):
+        drive = shared.guide(group)
+        # Leave a tail only if every rail has the same active interval
+        # and nothing else falls inside. No star can be paused past its end.
+        can_rest = (
+            drive.end - drive.start >= 1.9
+            and shared.synchronous(group)
+            and not any(
+                n.start < drive.end - 1e-6
+                and n.end > drive.start + 1e-6
+                and all(n is not r for r in group)
+                for n in notes
+            )
+        )
+        guides = split(drive) if can_rest else (drive,)
+        for n in group:
+            passes = split(n, drive) if can_rest else (n,)
+            yield Trace(n, passes, guides, shared=group)
+
+
 def designs(notes, config):
     """Enable palm play only for calibrated rigs and adaptive playback."""
     if config.get("slide_mode") != "adaptive" or not (config.get("cabinet") or {}).get(
@@ -475,8 +518,13 @@ def designs(notes, config):
                 result[id(trace.source)] = trace
     from .rail_contacts import covering
 
-    for trace in covering(notes, config["radius"]):
-        result[id(trace.source)] = trace
+    carrying = {id(tr.source): tr for tr in covering(notes, config["radius"])}
+    for trace in common_strokes(notes, config["radius"]):
+        # A rail with a retimed sensor has a different progress clock.
+        # Never substitute only part of a shared group.
+        if not any(id(n) in carrying for n in trace.shared):
+            result[id(trace.source)] = trace
+    result.update(carrying)
     return result
 
 
@@ -495,7 +543,10 @@ def scheduled_paths(notes, timing, cfg):
         if id(n) in selected
         and (
             selected[id(n)].rest
-            or (selected[id(n)].sensors and selected[id(n)].passes[0] is not n)
+            or (
+                (selected[id(n)].sensors or selected[id(n)].shared)
+                and selected[id(n)].passes[0] is not n
+            )
         )
     }
 
@@ -506,7 +557,7 @@ def alternatives(notes, config, windows):
     for trace in designs(notes, config).values():
         grouped.setdefault(beat(trace.source.start), []).append(trace)
     for t, group in grouped.items():
-        allowed = () if any(q.sensors for q in group) else windows.get(t, ())
+        allowed = () if any(q.fixed_clock for q in group) else windows.get(t, ())
         yield (
             t,
             {

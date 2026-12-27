@@ -163,8 +163,13 @@ def inspect_brushes(chart, brushes, tracks):
                 and b - EPSILON <= t <= e + EPSILON
                 and (
                     not owner
-                    or abs(owner[0] - note["head"]) > EPSILON
-                    or owner[1] != note["token"]
+                    or all(
+                        abs(head - note["head"]) > EPSILON or token != note["token"]
+                        for head, token in [
+                            owner[:2],
+                            *(owner[2] if len(owner) > 2 else ()),
+                        ]
+                    )
                 )
                 for b, e, m, *owner in tracks[h]
             ):

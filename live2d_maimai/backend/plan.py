@@ -56,6 +56,7 @@ class Task:
     accent: bool = False
     unison: bool = False
     ownership: tuple = ()
+    co_owners: tuple = ()
     attack: float = 0
     rail: Note | None = None
     # Indices in the source chart, including any sensors sharing this contact.
@@ -507,11 +508,18 @@ def arrange(
 ):
     """Schedule hands and expose the selected stroke intervals to the preview."""
     if traces is None and slide_mode == "adaptive":
-        from .rail_contacts import covering
+        from .strokes import designs
 
         # Direct callers use the default hand geometry. The generator
         # explicitly supplies {} for rigs without contact calibration.
-        traces = {id(q.source): q for q in covering(notes, radius)}
+        traces = designs(
+            notes,
+            {
+                "slide_mode": slide_mode,
+                "radius": radius,
+                "cabinet": {"palm_slides": True},
+            },
+        )
     sources = {id(n): (i,) for i, n in enumerate(notes)}
     chains = continuations(notes)
     connected = {
@@ -536,12 +544,16 @@ def arrange(
     # it in the chart, and lock the carrying stroke to its sensor clock.
     carried = set()
     for trace in (traces or {}).values():
+        if trace.fixed_clock:
+            variants.pop(beat(trace.source.start), None)
+        if trace.shared and trace.source is not trace.shared[0]:
+            carried.add(id(trace.source))
+            sources[id(trace.shared[0])] += sources[id(trace.source)]
         if trace.sensors:
             carried.update(id(n) for n in trace.sensors)
             sources[id(trace.source)] += tuple(
                 i for n in trace.sensors for i in sources[id(n)]
             )
-            variants.pop(beat(trace.source.start), None)
     jobs = touch_jobs(
         [n for n in jobs if id(n) not in carried], radius, sources=sources
     )
@@ -698,7 +710,13 @@ def arrange(
                     expanded.append(
                         replace(
                             Task.from_note(guide, task.events),
-                            broad=trace.paired,
+                            broad=trace.physical,
+                            co_owners=tuple(
+                                (n.head, n.token)
+                                for n in trace.shared[1:]
+                                if (n.head, n.token)
+                                != (trace.source.head, trace.source.token)
+                            ),
                             rail=trace.passes[j]
                             if trace.paired and guide.kind == "slide"
                             else None,

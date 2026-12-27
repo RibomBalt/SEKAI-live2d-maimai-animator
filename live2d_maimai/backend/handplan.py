@@ -110,6 +110,8 @@ def validate_delay(notes, t, delay, config, traces):
         raise ValueError("起划时间越过下一组滑轨启动点")
     for n in group:
         if tr := traces.get(id(n)):
+            if tr.shared and tr.fixed_clock:
+                raise ValueError("共用一只手的重合滑轨须保留各自的起点")
             if tr.sensors:
                 raise ValueError("沿轨 TOUCH 的滑轨须保留传感器时钟")
             if tr.partner and beat(tr.partner.start) != t:
@@ -248,13 +250,17 @@ def describe(notes, meta, arms, timing):
                 cuts = [a for a, *_ in task.ownership[1:]]
                 if not task.ownership and (swap := meetings.get(beat(n.start))):
                     cuts = [swap]
-                begin = task.start
-                for end in [*cuts, task.end]:
+                # A branch can join or leave a longer shared stroke.
+                begin = max(task.start, n.start)
+                for end in [*cuts, min(task.end, n.end)]:
                     spans.append([round(begin, 9), round(end, 9), hand])
                     if end != task.end:
                         hand = "L" if hand == "R" else "R"
                     begin = end
             row["info"] = {"passes": spans}
+            shared = [j for j in q.events if notes[j].kind in RAILS]
+            if len(shared) > 1:
+                row["info"]["shared"] = sorted(shared)
         else:
             # Individual hits in a fast sweep have their own clocks.
             # Multiple sensors on a continuous rail retain the chart time.
