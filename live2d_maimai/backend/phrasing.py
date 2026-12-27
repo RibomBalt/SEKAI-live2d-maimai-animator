@@ -407,7 +407,6 @@ def windows(notes, mode):
             # If the incoming hand finishes away from both branches, a
             # shared head does not magically supply a second hand at launch.
             # Offer a short transfer, within the same stroke speed budget.
-            # A coincident endpoint can be connected without any delay.
             if len(group) == 2:
                 release = max(
                     (
@@ -417,10 +416,20 @@ def windows(notes, mode):
                         and abs(q.end - t) < 1e-6
                         and (q.kind != "wifi" or q.lane)
                     ),
-                    default=0,
+                    default=None,
                 )
-                if release > 1e-5:
+                if release is not None and release > 1e-5:
                     variants[t] = [round(min(limit, max(0.024, release / 18)), 7)]
+                elif (
+                    release is not None
+                    and group[0].kind == group[1].kind == "slide"
+                    and group[0].head == group[1].head
+                    and group[0].path[0][1] == group[1].path[0][1]
+                ):
+                    # A previous slide may end right on the new shared
+                    # head. One palm stays on that key through the wait.
+                    # Let the arriving hand move to the outside of the fork.
+                    variants[t] = [beat(min(limit, 0.096))]
             # Explicit decimal waits can put the next stroke a few
             # microseconds before its predecessor releases the very same
             # key. Offer a short recovery so a single arm can join them.

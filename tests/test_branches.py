@@ -6,7 +6,7 @@ from live2d_maimai.backend.chart import parse
 from live2d_maimai.backend.geometry import key
 from live2d_maimai.backend.hands import timeline
 from live2d_maimai.backend.phrasing import beat, windows
-from live2d_maimai.backend.plan import arrange
+from live2d_maimai.backend.plan import arrange, wait_for_slide
 from live2d_maimai.backend.strokes import designs
 
 CFG = {"slide_mode": "adaptive", "radius": 340, "cabinet": {"palm_slides": True}}
@@ -51,4 +51,30 @@ def test_separate_end_and_double_launch_require_a_transfer():
         any(abs(q.start - t - dt) < 1e-6 and q.end == notes[-1].end for q in arm)
         for arm in arms
     )
+    assert before == [n.export() for n in notes]
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    ["4>8[4:1],8xpp4[4:3]*qq4[4:3]", "6-4[4:1],4pp8[4:3]*qq8[4:3]"],
+)
+def test_incoming_hand_opens_while_the_head_hand_waits(pattern):
+    _, notes = parse(f"&first=1\n&inote_5=(180){{4}}{pattern},,,E")
+    entering, first, second = [n for n in notes if n.kind == "slide"]
+    assert entering.end == pytest.approx(first.start)
+    assert abs(entering.path[-1][1] - first.path[0][1]) < 1e-6
+    before = [n.export() for n in notes]
+    arms, timing = arrange(notes, 5, traces=designs(notes, CFG))
+    dt = dict(timing)[beat(first.start)]
+    assert 0.05 < dt <= 0.1
+    for arm in arms:
+        tasks = [q for q in arm if not q.idle]
+        prior, branch = tasks[-2:]
+        assert branch.start == pytest.approx(first.start + dt)
+        assert branch.end == pytest.approx(first.end)
+        if prior.stamp is not None:
+            assert wait_for_slide(prior, branch)
+        else:
+            assert prior.end == pytest.approx(entering.end)
+            assert abs(prior.last - branch.first) * 340 > 100
     assert before == [n.export() for n in notes]
