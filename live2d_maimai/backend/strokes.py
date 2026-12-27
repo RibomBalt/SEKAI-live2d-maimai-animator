@@ -33,6 +33,14 @@ class Trace:
     inset: bool = False
     # Different launches, but the two hands play the loop together.
     pair_start: float | None = None
+    sensor_times: tuple[float, ...] = ()
+
+    def contacts(self):
+        """Original TOUCH, actual contact time and rail under this hand."""
+        times = self.sensor_times or tuple(n.start for n in self.sensors)
+        for n, t in zip(self.sensors, times, strict=True):
+            swapped = sum(t >= u for u in self.folds) % 2
+            yield n, t, self.partner if swapped else self.source
 
     def target(self, z):
         if not self.inset:
@@ -646,7 +654,12 @@ def designs(notes, config):
                 result[id(trace.source)] = trace
     from .rail_contacts import covering
 
-    carrying = {id(tr.source): tr for tr in covering(notes, config["radius"])}
+    carrying = {
+        id(tr.source): tr
+        for tr in covering(
+            notes, config["radius"], config["cabinet"].get("hand_scale", 1830)
+        )
+    }
     for trace in common_strokes(notes, config["radius"]):
         # A rail with a retimed sensor has a different progress clock.
         # Never substitute only part of a shared group.

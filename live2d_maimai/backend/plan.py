@@ -65,6 +65,8 @@ class Task:
     # Indices in the source chart, including any sensors sharing this contact.
     events: tuple[int, ...] = ()
     pair_start: float | None = None
+    # TOUCH index, actual time and the rail being followed after any handoff.
+    sensor_hits: tuple[tuple[int, float, int], ...] = ()
 
     @classmethod
     def from_note(cls, n, events=()):
@@ -830,6 +832,11 @@ def arrange(
                             Task.from_note(guide, task.events),
                             broad=trace.physical,
                             pair_start=trace.pair_start,
+                            sensor_hits=tuple(
+                                (sources[id(n)][0], tick, sources[id(rail)][0])
+                                for n, tick, rail in trace.contacts()
+                                if guide.start <= tick <= guide.end
+                            ),
                             palm_angle=trace.palm_angle,
                             co_owners=tuple(
                                 (n.head, n.token)

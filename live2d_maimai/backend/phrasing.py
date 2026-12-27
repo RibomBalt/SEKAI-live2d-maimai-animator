@@ -318,10 +318,11 @@ def shift(note, delay):
 
 
 def opening_chord(group, notes):
-    """A dense chord just after two rails activate can be taken first.
+    """Keep a dense sensor row intact while selecting its carrying rails.
 
-    Reserve all of its simultaneous sensors together. Assigning just one
-    to a passing branch would keep both palms busy for the rest of it.
+    Rows may be written as a chord or staggered within one frame.
+    When the row cannot travel with both strokes, keep the option of
+    taking it before the pair. Never claim only one of its sensors.
     """
     if len(group) != 2 or any(n.kind != "slide" for n in group):
         return ()
@@ -334,7 +335,9 @@ def opening_chord(group, notes):
         for n in notes
         if a.start + 1e-6 < n.start < a.start + limit and n.kind == "touch"
     ]
-    return row if len(row) >= 4 and len({beat(n.start) for n in row}) == 1 else ()
+    if len(row) >= 4 and max(n.start for n in row) - min(n.start for n in row) < 1 / 60:
+        return row
+    return ()
 
 
 def windows(notes, mode):

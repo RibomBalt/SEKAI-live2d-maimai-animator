@@ -102,6 +102,48 @@ def test_a_touch_off_the_rail_or_during_wait_keeps_its_own_job():
     assert not designs(chart("1-5[8:1],,,,,,,,,,C1h[8:1]"), CFG)
 
 
+def test_opening_row_is_one_continuous_pass_and_six_independent_measurements():
+    score = "&first=1\n&inote_5=(235){48}1-5[8:1]/2-5[8:1]" + "," * 13
+    _, notes = parse(score + "C1f/B2/B3/E3/B4/E5,E")
+    original = [n.export() for n in notes]
+    traces = designs(notes, CFG)
+    arms, timing = arrange(notes, 4, traces=traces)
+    assert not timing
+    assert all(sum(not task.idle for task in arm) == 2 for arm in arms)
+    assert all(sum(len(task.sensor_hits) for task in arm) == 3 for arm in arms)
+    paths = scheduled_paths(notes, timing, CFG)
+    assert set(paths) == {"2", "3"}
+    for q in notes[2:4]:
+        tr = traces[id(q)]
+        [stroke] = tr.passes
+        assert stroke.at(q.start) == pytest.approx(q.at(q.start))
+        assert stroke.at(q.end) == pytest.approx(q.at(q.end))
+        assert sum(abs(v - z) for (_, z), (_, v) in pairwise(stroke.path)) == (
+            pytest.approx(abs(q.path[-1][1] - q.path[0][1]))
+        )
+        assert all(t < u for (t, _), (u, _) in pairwise(stroke.path))
+        assert paths[str(notes.index(q))] == stroke.export()["path"]
+    assert [n.export() for n in notes] == original
+    assert not designs(notes, dict(CFG, slide_mode="follow"))
+    requests = {
+        (i, row["time"])
+        for row in surface_requests(notes, CFG)
+        for i, *_ in row.get("targets", [])
+    }
+    tail = notes[-1]
+    tr = traces[id(notes[2])]
+    tick = next(t for n, t, _ in tr.contacts() if n is tail)
+    assert tick > tail.start
+    assert {(9, tick), (9, tail.start)} <= requests
+    # At the selected instant only the wrong glove is covering E5.
+    masks = {"touches": [[9, tail.start, 0, 0], [9, tick, 25, 0]]}
+    styled = {id(tr.source): (2, tr, 0, 0, 0)}
+    _, fixed = measure_touch(notes, CFG, {}, lambda *args: 0, masks, styled)
+    assert fixed[id(tail)][2]["gap_px"] > 24
+    _, remote = parse(score + "C1f/B2/B3/E7/B4/E5,E")
+    assert not any(q.sensors for q in designs(remote, CFG).values())
+
+
 def test_mirrored_slide_keeps_both_heads_stationary_until_launch():
     notes = chart("2/7,,,,1x-5[8:1]/8x-4[8:1]")
     arms, _ = arrange(notes, 4, traces=designs(notes, CFG))

@@ -475,10 +475,13 @@ def release_candidates(notes, config):
 
 
 def surface_requests(notes, config, timing=()):
-    """Ask for independent WebGL silhouettes at the authored sensor times."""
+    """Sample the authored clock, the contact clock and nearby video frames."""
     requests = {}
     radius = config.get("radius", 340)
-    targets = {id(n) for q in designs(notes, config).values() for n in q.sensors}
+    clocks = {
+        id(n): t for q in designs(notes, config).values() for n, t, _ in q.contacts()
+    }
+    targets = set(clocks)
     others = [n for n in notes if id(n) not in targets]
     targets.update(
         id(n)
@@ -494,6 +497,7 @@ def surface_requests(notes, config, timing=()):
             if n.kind == "touch-hold"
             else {
                 n.start,
+                clocks.get(id(n), n.start),
                 *ticks(n.start - FRAME - 1e-8, n.start + FRAME + 1e-8, 60),
             }
         ):
@@ -546,17 +550,20 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
     radius = config["radius"]
     offset = (config.get("cabinet") or {}).get("touch_offset_px", (0, 0))
 
-    def measure(g, sensors, hand, peak, wide, rail=None):
+    def measure(g, sensors, hand, peak, wide, contacts=None):
         rows = []
         for n in sensors:
             i = index[id(n)]
-            t = n.start
+            t, owner = (contacts or {}).get(id(n), (n.start, None))
             frames = [
-                k for k in ticks(t - FRAME - 1e-8, t + FRAME + 1e-8, 60) if k in samples
+                k
+                for k in ticks(n.start - FRAME - 1e-8, n.start + FRAME + 1e-8, 60)
+                if k in samples
             ]
             row = {
                 "token": n.token,
-                "time": t,
+                "time": n.start,
+                "hit": t,
                 "center_px": distance(t, n.path[0][1], hand),
                 "gap_px": masks.get((i, t), (25, 25))[hand],
                 "frame_gap_px": min(
@@ -580,10 +587,11 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
                         default=max(gaps),
                     ),
                 )
-            if rail is not None:
-                row["on_slide"] = rail
+            if owner is not None:
+                row["on_slide"] = owner
             rows.append(row)
             fixed[id(n)] = hand, wide, row
+        rails = {r["on_slide"] for r in rows if "on_slide" in r}
         groups.append(
             {
                 "start": g.start,
@@ -592,15 +600,18 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
                 "wide": wide,
                 "guide_peak_px": peak,
                 "hits": rows,
-                **({"on_slide": rail} if rail is not None else {}),
+                **({"on_slide": rails.pop()} if len(rails) == 1 else {}),
             }
         )
 
     # Identify the carrier on the replayed guide first. A free hand or a
     # conveniently close but lifted glove cannot rescue an on-rail TOUCH.
-    for idx, trace, hand, peak, _ in styled.values():
+    for _, trace, hand, peak, _ in styled.values():
         if trace.sensors:
-            measure(trace.combined(guide=True), trace.sensors, hand, peak, True, idx)
+            contacts = {id(n): (t, index[id(rail)]) for n, t, rail in trace.contacts()}
+            measure(
+                trace.combined(guide=True), trace.sensors, hand, peak, True, contacts
+            )
     remaining = [n for n in notes if id(n) not in fixed]
     for stroke in touch_strokes(remaining, radius, hand_scale=hand_scale(config)):
         g = stroke.guide
@@ -744,7 +755,8 @@ def assess(
         touch = fixed_touches.get(id(n))
         if touch:
             hand, wide, hit = touch
-            t, delay = start, 0
+            t = hit["hit"]
+            delay = abs(t - start)
             err = hit["gap_px"] if wide else hit["center_px"]
             errors = [err]
             frame_error = (
@@ -1187,9 +1199,11 @@ def sample_times(notes, chart, motion):
     """Return the exact clock for comparing independent motion replays."""
     times = set(ticks(0, chart["duration"], 60))
     times.update(release_candidates(notes, chart["config"]).values())
-    carried = {
-        id(n) for q in designs(notes, chart["config"]).values() for n in q.sensors
-    }
+    carried = set()
+    for trace in designs(notes, chart["config"]).values():
+        for n, t, _ in trace.contacts():
+            carried.add(id(n))
+            times.add(t)
     for stroke in touch_strokes(
         [n for n in notes if id(n) not in carried],
         chart["config"].get("radius", 340),

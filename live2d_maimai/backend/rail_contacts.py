@@ -2,7 +2,7 @@
 
 The guide star always keeps its authored path and clock. Only the physical
 stroke can change, and the verifier samples the actual glove on both the
-rail and the original TOUCH at the original sensor time.
+rail and each original TOUCH within its one-frame timing window.
 """
 
 from cmath import exp
@@ -12,8 +12,9 @@ from itertools import pairwise
 from math import ceil
 
 from .geometry import RADII, STEP
+from .grips import fit
 from .phrasing import RAILS, beat, opening_chord
-from .strokes import Trace, wifi_tip
+from .strokes import Trace, paired, wifi_tip
 
 
 def ease(u):
@@ -375,7 +376,144 @@ def between_chords(rails, sensor, radius):
     return p, q
 
 
-def covering(notes, radius):
+def chord_pass(n, nodes, cut, fraction):
+    """One forward stroke: cross the chord, then follow the remaining line."""
+    a, b = n.path[0][1], n.path[-1][1]
+    times = {n.start, cut, n.end, *(q.start for q in nodes)}
+    count = ceil((n.end - n.start) * 720)
+    times.update(n.start + (n.end - n.start) * i / count for i in range(1, count))
+    path = []
+    for t in sorted(times):
+        if t < cut:
+            u = fraction * (t - n.start) / (cut - n.start)
+        else:
+            u = fraction + (1 - fraction) * (t - cut) / (n.end - cut)
+        path.append((t, a + (b - a) * u))
+    return replace(n, path=path)
+
+
+def opening_sweep(rails, row, radius, hand_scale):
+    """Take a dense TOUCH chord *during* two straight downward strokes.
+
+    The steeper lane of a converging pair covers the central column,
+    its neighbour the outside column. For a symmetric X, split the
+    middle column between thumbs. Both tips remain on the glass and
+    at the authored starting points until the launch.
+    """
+    if len(rails) != 2 or len(row) < 4 or any(len(q.path) != 2 for q in rails):
+        return ()
+    first, second = sorted(rails, key=lambda n: n.path[0][1].real)
+    a, b = first.path[0][1], second.path[0][1]
+    c, d = first.path[-1][1], second.path[-1][1]
+    if not (min(c.imag, d.imag) > 0.85 and max(a.imag, b.imag) < -0.3):
+        return ()
+    opposed = (
+        abs(a + b.conjugate()) < 1e-6
+        and abs(c + d.conjugate()) < 1e-6
+        and a.real < -0.85
+        and c.real > 0
+    )
+    joined = abs(c - d) < 1e-6 and min(abs(a + c), abs(b + d)) < 1e-6
+    if not (joined or opposed):
+        return ()
+    start = first.start
+    span = first.end - start
+    if not 0.105 <= span <= 0.18:
+        return ()
+    parts = []
+    for h, n in enumerate((first, second)):
+        z = n.path[0][1]
+        vertical = z.imag < -0.8
+        if opposed:
+            # The outer edge E is reached last; leave a little arc
+            # beyond the crossing for the two hands to complete.
+            nodes = tuple(
+                m
+                for m in row
+                if (
+                    m.path[0][1].real < 0
+                    if abs(m.path[0][1].real) > 0.05
+                    else m.path[0][1].imag > 0.3
+                )
+                == (h == 0)
+            )
+            # Finish the row just inside its one-frame window. An earlier
+            # chord needs a faster approach, even on the same pair of rails.
+            cut = min(start + 0.038, min(m.start for m in row) + 0.0164)
+            if cut - start < 0.026:
+                return ()
+            fraction = (RADII["E"] - 0.02 - z.imag) / (n.path[-1][1].imag - z.imag)
+            target = None
+        else:
+            nodes = tuple(m for m in row if (abs(m.path[0][1].real) < 0.28) == vertical)
+            if len(nodes) < 2:
+                return ()
+            pose = fit(tuple(m.path[0][1] for m in nodes), h, radius, hand_scale)
+            if pose is None:
+                return ()
+            target = pose.center
+            fraction = ((target - z) / (c - z)).real
+            # Travel to the chord in about two frames on the long
+            # lane and one and a half frames on the shorter one.
+            cut = start + (0.036 if vertical else 0.023)
+        if not nodes or not 0.15 < fraction < 0.9:
+            return ()
+        line = chord_pass(n, nodes, cut, fraction)
+        hits = []
+        for sensor in nodes:
+            point = sensor.path[0][1]
+            along = (point.imag - z.imag) / (line.at(cut).imag - z.imag)
+            if opposed:
+                phase = min(0.98, max(0.55, along - 0.1))
+                if point.imag > 0.6:
+                    phase = 0.98
+            elif vertical:
+                phase = min(1.01, max(0.58, along - 0.12))
+            elif abs(point.imag) < 0.05:
+                phase = 0.56
+            else:
+                phase = min(1.23, max(0.8, along))
+            tick = max(sensor.start, start + (cut - start) * phase)
+            if (
+                tick - sensor.start > 1 / 60 - 1.0e-5
+                or abs(point - line.at(tick)) * radius > 145
+            ):
+                return ()
+            hits.append(tick)
+        parts.append((n, line, nodes, tuple(hits), cut, target))
+    raw = paired([Trace(q, (q,), (q,)) for _, q, *_ in parts], radius)
+    result = []
+    for h, ((n, line, nodes, hits, cut, target), trace) in enumerate(zip(parts, raw)):
+        if not trace.paired:
+            return ()
+        guide = trace.guides[0]
+        if target is not None:
+            offset = target - guide.at(cut)
+            # Carry the pad offset through the chord and release it
+            # gradually as the hands fan out around the common end.
+            path = []
+            for t, z in guide.path:
+                weight = (
+                    (t - start) / (cut - start)
+                    if t <= cut
+                    else ((n.end - t) / (n.end - cut)) ** 2
+                )
+                path.append((t, z + weight * offset))
+            guide = replace(guide, path=path)
+        result.append(
+            replace(
+                trace,
+                source=n,
+                partner=parts[1 - h][0],
+                sensors=nodes,
+                sensor_times=hits,
+                guides=(guide,),
+            )
+        )
+    return tuple(result)
+
+
+def covering(notes, radius, hand_scale=1830):
     rails = [n for n in notes if n.kind in RAILS]
     claims = defaultdict(list)
     groups = defaultdict(list)
@@ -386,6 +524,17 @@ def covering(notes, radius):
     outer = {id(rail): hits for rail, hits in outer_runs(rails, touches, radius)}
     taken = {id(s) for hits in outer.values() for s in hits}
     chords = {}
+    pairs = defaultdict(list)
+    for rail in rails:
+        if rail.kind == "slide":
+            pairs[beat(rail.start), beat(rail.end)].append(rail)
+    for pair in pairs.values():
+        row = opening_chord(pair, touches)
+        if not row or any(id(q) in taken for q in row):
+            continue
+        for tr in opening_sweep(pair, row, radius, hand_scale):
+            chords[id(tr.source)] = tr
+            taken.update(map(id, tr.sensors))
     for n in touches:
         if id(n) in taken:
             continue

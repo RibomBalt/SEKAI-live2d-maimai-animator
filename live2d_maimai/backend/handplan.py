@@ -267,9 +267,12 @@ def describe(notes, meta, arms, timing):
                 row["info"]["shared"] = sorted(shared)
         else:
             # Individual hits in a fast sweep have their own clocks.
-            # Multiple sensors on a continuous rail retain the chart time.
+            # One continuous rail may cover several sensor times.
             hit = q.start if q.start == q.end else n.start
             row["info"] = {"hit": round(hit, 9)}
+            for idx, tick, rail in q.sensor_hits:
+                if i == idx:
+                    row["info"] = {"hit": round(tick, 9), "on_slide": rail}
             if n.kind == "hold" and q.end < n.end - 1e-6:
                 row["info"]["release"] = round(q.end, 9)
             if q.pad:

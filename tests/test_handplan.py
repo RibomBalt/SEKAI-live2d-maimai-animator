@@ -378,15 +378,43 @@ def test_compact_radial_chords_are_free_to_follow_a_full_speed_star(config):
     assert all(n["info"]["hit"] == n["time"] for n in rows[3:])
 
 
-def test_six_touches_before_two_converging_rails_use_both_palms(config, tmp_path):
-    chart = score("1-5[8:1]/2-5[8:1]" + "," * 13 + "C1f/B2/B3/E3/B4/E5", 235, 48)
+@pytest.mark.parametrize(
+    ("rails", "row", "grid", "ticks"),
+    [
+        ("1-5[8:1]/2-5[8:1]", "C1f/B2/B3/E3/B4/E5", 48, 13),
+        ("7-4[8:1]/8-4[8:1]", "B7,E7,,C1f,B6,B5,E5", 384, 100),
+        ("2-5[8:1]/7-4[8:1]", "2x/7x,C1/B3/B4/B5/E5/B6", 48, 12),
+        ("2-5[8:1]/7-4[8:1]", "2x/7x,C1/B4/B5/E5", 96, 24),
+    ],
+)
+def test_opening_touches_travel_with_the_two_rails(
+    rails, row, grid, ticks, config, tmp_path
+):
+    chart = score(rails + "," * ticks + row, 235, grid)
     plan = arrange(chart, config)
-    _, _, a, b, *sensors = plan["notes"]
-    assert a["stroke_start"] == b["stroke_start"] > sensors[0]["time"]
-    assert a["end"] - a["stroke_start"] >= 0.065 - 1e-7
+    notes = plan["notes"]
+    a, b = [n for n in notes if n["kind"] == "slide"]
+    sensors = [n for n in notes if n["kind"] == "touch"]
+    assert a["stroke_start"] == b["stroke_start"] == a["time"] < sensors[0]["time"]
     assert a["hand"] != b["hand"]
-    assert {n["hand"] for n in sensors} == {"L", "R"}
-    assert all(n["info"]["hit"] == n["time"] for n in sensors)
+    assert sum(n["hand"] == "R" for n in sensors) == len(sensors) // 2
+    for n in sensors:
+        info = n["info"]
+        rail = notes[info["on_slide"]]
+        assert rail in [a, b]
+        assert n["time"] <= info["hit"] < n["time"] + 1 / 60
+        assert any(
+            t <= info["hit"] < u and side == n["hand"]
+            for t, u, side in rail["info"]["passes"]
+        )
+    if row.startswith("2x"):
+        taps = [n for n in notes if n["kind"] == "tap"]
+        assert len(taps) == 2
+        assert all(n["info"]["hit"] == a["time"] for n in taps)
+        assert {n["hand"] for n in taps} == {"L", "R"}
+        # The R palm takes the last sensor after picking up L's branch.
+        tail = next(n for n in sensors if n["token"] == "E5")
+        assert tail["hand"] != notes[tail["info"]["on_slide"]]["hand"]
     path = tmp_path / "plan.json"
     handplan.write(path, plan)
     locks = handplan.load(path, chart[1], chart[0], config.model_dump())
