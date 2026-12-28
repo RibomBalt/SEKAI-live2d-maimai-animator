@@ -277,3 +277,61 @@ def test_open_low_nested_pair_without_moving_the_head(token):
     assert all(start == pytest.approx(tr.source.path[0][1]) for tr in (a, b))
     assert abs(start - inside) * 340 > 255
     assert a.passes[0].path == a.source.path and b.passes[0].path == b.source.path
+
+
+def test_high_mirrored_launch_leaves_room_for_the_opening_fingers():
+    centers = (-88 - 257j, 88 - 257j)
+    sensors = (-73 - 257j, 73 - 257j)
+    [move] = mirrored([centers], [sensors], [(-65, -65)], 1)
+    hands = [c + d for c, d in zip(centers, move)]
+    assert (hands[1] - hands[0]).real > 205
+    assert hands[0].imag == hands[1].imag
+    for h, (p, z) in enumerate(zip(hands, sensors)):
+        assert abs(pull(z - p, outline(h, -65, 1)[1])) < 8
+
+
+def test_opposite_loops_handoff_on_glass_then_in_air():
+    from live2d_maimai.backend.contact_states import active_intervals
+    from live2d_maimai.backend.handplan import describe
+    from live2d_maimai.backend.plan import arrange
+    from live2d_maimai.backend.strokes import scheduled_paths
+
+    meta, notes = parse("&first=1\n&inote_5=(200){4}4pp2[4:5]/8pp6[4:5],E")
+    snapshot = [n.export() for n in notes]
+    traces = designs(notes, CFG)
+    arms, timing = arrange(notes, 5, traces=traces)
+    plan = describe(notes, meta, arms, timing)["notes"]
+    paths = scheduled_paths(notes, timing, CFG)
+    for i, note in enumerate(notes):
+        if note.kind != "slide":
+            continue
+        trace = traces[id(note)]
+        near, across = trace.folds
+        a, b = trace.passes
+        assert a.start == note.start and b.end == note.end
+        assert a.start < near < a.end < across < b.start
+        assert b.start - a.end > 0.24
+        assert a.path[-1][1] == b.path[0][1]
+        assert all(
+            z in [w for part in (a, b) for _, w in part.path] for _, z in note.path
+        )
+        assert str(i) in paths
+        intervals = list(
+            active_intervals(
+                {
+                    "hand": plan[i]["hand"],
+                    "start": note.start,
+                    "end": note.end,
+                    "passes": [(a.start, a.end), (b.start, b.end)],
+                    "handoffs": list(trace.folds),
+                }
+            )
+        )
+        assert plan[i]["info"]["passes"] == [
+            [round(l, 9), round(r, 9), h] for h, l, r in intervals
+        ]
+        assert [h for h, _, _ in intervals] == list(
+            "LRL" if note.token[0] == "4" else "RLR"
+        )
+    assert [n.export() for n in notes] == snapshot
+    assert designs(notes, dict(CFG, slide_mode="follow")) == {}

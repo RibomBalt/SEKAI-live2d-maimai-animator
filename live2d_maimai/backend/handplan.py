@@ -252,6 +252,8 @@ def describe(notes, meta, arms, timing):
             for j, (owner, task) in enumerate(owners[i]):
                 if task.relay:
                     hand = owner
+                if task.exchange:
+                    hand = "L" if hand == "R" else "R"
                 cuts = [a for a, *_ in task.ownership[1:]]
                 if not task.ownership and (swap := meetings.get(beat(n.start))):
                     cuts = [swap]

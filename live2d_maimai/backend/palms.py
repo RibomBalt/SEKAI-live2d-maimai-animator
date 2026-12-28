@@ -214,6 +214,11 @@ def mirrored(points, targets, angles, scale):
         upper = min(1, max(0, (-z[0].imag / scale - 205) / 75))
         thumb = min(1, max(0, (-y - 66 + 8 * upper) / (6 - upper)))
         sag *= u * u * (3 - 2 * u) * (1 - thumb * thumb * (3 - 2 * thumb))
+        # A fresh strike spreads the fingers wider than a relaxed palm.
+        # Reserve space on the high approach, tapering back to the
+        # contact envelope before the rails actually meet.
+        opening = min(1, max(0, (distance / scale - 18) / 38))
+        margin += 12 * scale * upper * opening**2 * (3 - 2 * opening)
         growth = max(margin - edge, 0) - min(
             max(0, edge - margin), max(0, edge - distance - 72)
         )

@@ -66,6 +66,8 @@ class Task:
     # For a relay the hand lock refers to the first pass. The second
     # pass uses the other hand and keeps the original event index.
     relay: int = 0
+    # Paired slides can swap owners while both palms are off the glass.
+    exchange: bool = False
     # Indices in the source chart, including any sensors sharing this contact.
     events: tuple[int, ...] = ()
     pair_start: float | None = None
@@ -908,6 +910,13 @@ def arrange(
                             if trace.paired and guide.kind == "slide"
                             else None,
                             ownership=tuple(ownership),
+                            exchange=bool(
+                                j
+                                and any(
+                                    trace.guides[j - 1].end < s < guide.start
+                                    for s in trace.folds
+                                )
+                            ),
                             stamp=task.stamp if j == 0 else None,
                             action=task.action,
                         )
@@ -1149,6 +1158,14 @@ def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j, *, movement=None):
             yield from transition(Task.tap(leave, rest), b, rest, movement=movement)
         return
     d = abs(a.last - b.first)
+    if b.exchange:
+        # Travel in two separate lanes, first drawing the elbows apart
+        # and then closing onto the two paused sensors.
+        for t in frames(a.end, b.start):
+            u = (t - a.end) / gap
+            z = a.last + (b.first - a.last) * u**2 * (3 - 2 * u)
+            yield t, z + 0.45 * rest * sin(pi * u) ** 2
+        return
     if a.relay == 1 or b.relay == 2:
         # Leave the shared point promptly. The two palms approach it
         # from their own sides of the cabinet, with zero endpoint speed.

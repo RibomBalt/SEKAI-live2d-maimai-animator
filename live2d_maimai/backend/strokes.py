@@ -236,6 +236,47 @@ def crossings(a, b, *, gap=1e-5):
     return roots
 
 
+def loop_exchange(one, two):
+    """Return to the near sides after two opposed loops.
+
+    The first crossing is a shared sensor at C. At the next reversal
+    the palms are on opposite arcs, too far apart to trade on glass.
+    Split both arcs there, leaving a short airborne transfer. The
+    successor palm resumes at the very same point on each rail.
+    """
+    span = one.end - one.start
+    if span < 1.20:
+        return
+    roots = [
+        t
+        for t in changes(one, two)
+        if one.at(t - 1e-5).real * one.at(t + 1e-5).real < 0
+    ]
+    if (
+        len(roots) != 2
+        or abs(one.at(roots[0])) > 0.04
+        or abs(one.at(roots[1]).imag) < 0.55
+        or one.path[0][1].real * one.path[-1][1].real < 0.18
+    ):
+        return
+    cut = roots[1]
+    transfer = 0.18 + 0.20 * abs(one.at(cut))
+    ratio = (span - transfer) / span
+    stop = one.start + (cut - one.start) * ratio
+    start = stop + transfer
+    if min(stop - one.start, one.end - start) < 0.24:
+        return
+
+    def split_loop(n):
+        parts = (
+            piece(n, n.start, cut, n.start, stop),
+            piece(n, cut, n.end, start, n.end),
+        )
+        return Trace(n, parts, parts)
+
+    return split_loop(one), split_loop(two)
+
+
 def paired(g, radius, *, meetings=()):
     """Give each hand the nearest branch of symmetric, overlapping rails."""
     a, b = g
@@ -277,6 +318,9 @@ def paired(g, radius, *, meetings=()):
         for path in (one.path, two.path)
         for t, _ in path
     ) and any(abs(one.at(t)) < 0.04 for t in changes(one, two))
+    exchange = opposed and not a.rest and loop_exchange(one, two)
+    if exchange:
+        a, b = g = exchange
     if opposed and a.rest and abs(a.passes[0].path[-1][1]) < 0.20:
         # Pausing at C can split two successive rail exchanges across
         # a rest. Complete the return crossing and leave a shorter tail.
@@ -363,6 +407,8 @@ def paired(g, radius, *, meetings=()):
         times = {p.start + (p.end - p.start) * i / steps for i in range(1, steps)}
         times.update(t for r in (p, q) for t, _ in r.path)
         if opposed:
+            if exchange and p is a.passes[1]:
+                swaps.append(sum(a.rest) / 2)
             # Opposite V shapes can touch C and rebound. Only trade
             # rails if their lateral order actually changes across C.
             centers = [t for t in changes(p, q) if abs(p.at(t)) < 0.04]
