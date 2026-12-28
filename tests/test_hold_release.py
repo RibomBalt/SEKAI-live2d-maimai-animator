@@ -73,3 +73,24 @@ def test_replay_measures_whole_hold_then_each_sample_through_release():
     samples[until][1] -= 25
     samples[times[2]][1] += 25
     assert assess(notes, CFG, times, samples)[1][0]["px"] > 24
+
+
+def test_hold_before_a_fork_can_free_the_anchor_hand_early():
+    for pattern in [
+        "7h[4:1],5-2[8:1]*-8[8:1]",
+        "7h[4:1],5h[4:1],4h[4:1],5pp8[16:5]*qq2[16:5]",
+    ]:
+        meta, notes = score(pattern)
+        arms, timing = arrange(notes, 5, hand_scale=1830, hands={0: 0})
+        records = describe(notes, meta, arms, timing)["notes"]
+        [head] = [q for q in records if q["kind"] == "star"]
+        assert records[0]["hand"] == head["hand"] == "R"
+        assert [r["index"] for r in records if "release" in r["info"]] == [0]
+        until = records[0]["info"]["release"]
+        assert 0 < notes[0].end - until <= 0.09000001
+        assert until >= notes[0].start + 0.75 * (notes[0].end - notes[0].start)
+        anchor, branch = [q for q in arms[0] if not q.idle][-2:]
+        assert abs(anchor.last - branch.first) < 1e-6
+        assert {r["hand"] for r in records[-2:]} == {"L", "R"}
+    assert not hold_releases(score("7h[4:1],5-2[8:1]")[1])
+    assert not hold_releases(score("E7h[4:1],5-2[8:1]*-8[8:1]")[1])

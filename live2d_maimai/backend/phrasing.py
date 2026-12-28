@@ -14,13 +14,18 @@ def beat(t):
     return round(t, 7)
 
 
-def hold_releases(notes):
-    """Optional releases before a same-tick chord, never for TOUCH-HOLD.
+def hold_release_options(notes):
+    """Candidate release times and costs for crowded ordinary HOLD endings.
 
     Only offer the last quarter to an actual transfer. Preserve as
     much as possible of a longer hold; 90 ms suffices for a full reach.
     The original score and its displayed tail are immutable.
     """
+    branches = Counter(
+        (q.token, beat(q.head), beat(q.start)) for q in notes if q.kind == "slide"
+    )
+    forks = {(token, t) for (token, t, _), count in branches.items() if count == 2}
+    approaches = {}
     strikes = {}
     for n in notes:
         if n.kind not in RAILS:
@@ -31,6 +36,7 @@ def hold_releases(notes):
         if n.end - n.start < 0.12:
             continue
         row = strikes.get(beat(n.end), ())
+        cost = 3
         if len(row) >= 2 and (
             all(q.kind == "touch-hold" for q in row)
             or all(q.kind in {"tap", "star", "hold"} for q in row)
@@ -46,13 +52,42 @@ def hold_releases(notes):
             transfers.add(id(n))
             if row[0].path[0][1].real * n.path[-1][1].real < 0:
                 continue
+        elif len(row) == 1:
+            # A single head can require both palms at its fork. Track the
+            # key back through contiguous holds. The near hand can move
+            # onto that key one hold earlier and stay on its own side.
+            q = row[0]
+            target = q.path[0][1]
+            key = (
+                target
+                if q.kind == "star" and (q.token, beat(q.start)) in forks
+                else approaches.get(id(q))
+            )
+            if key is None:
+                continue
+            approaches[id(n)] = key
+            if (
+                abs(target - key) > 1e-6
+                or target.real * n.path[-1][1].real <= 0
+                or abs(target - n.path[-1][1]) > 1.5
+            ):
+                continue
+            # Save this fallback for a real obstruction (e.g. both arms
+            # exchanging sides in the wait), not a minor travel saving.
+            cost = 25
         else:
             continue
         distance = min(abs(n.path[-1][1] - q.path[0][1]) for q in row)
         if distance < 0.15:
             continue
-        options[id(n)] = n.end - min((n.end - n.start) / 4, 0.090, distance / 14)
+        until = n.end - min((n.end - n.start) / 4, 0.090, distance / 14)
+        options[id(n)] = until, cost
     return options
+
+
+def hold_releases(notes):
+    """The measurement clock is independent of the scheduler's choice."""
+    return {key: t for key, (t, _) in hold_release_options(notes).items()}
 
 
 def continuations(notes):
@@ -462,7 +497,9 @@ def windows(notes, mode):
                     release is not None
                     and group[0].kind == group[1].kind == "slide"
                     and group[0].head == group[1].head
-                    and group[0].path[0][1] == group[1].path[0][1]
+                    # An arc and a Bezier can reconstruct the same
+                    # numbered button a few ulps apart.
+                    and abs(group[0].path[0][1] - group[1].path[0][1]) < 1e-6
                 ):
                     # A previous slide may end right on the new shared
                     # head. One palm stays on that key through the wait.

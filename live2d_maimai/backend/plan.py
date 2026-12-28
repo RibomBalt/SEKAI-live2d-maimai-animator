@@ -13,7 +13,7 @@ from .phrasing import (
     alternation,
     beat,
     continuations,
-    hold_releases,
+    hold_release_options,
     jack_strikes,
     shift,
     stay_on_side,
@@ -101,8 +101,9 @@ def release_choices(states, options):
         alternatives = []
         for state in states:
             part = state.added[hand]
-            if not part or (end := options.get(id(part[-1].note))) is None:
+            if not part or (option := options.get(id(part[-1].note))) is None:
                 continue
+            end, cost = option
             q = part[-1]
             shortened = replace(q.note, path=[(q.start, q.first), (end, q.last)])
             task = replace(q, end=end, note=shortened)
@@ -112,7 +113,7 @@ def release_choices(states, options):
             added[hand] = (*part[:-1], task)
             alternatives.append(
                 replace(
-                    state, cost=state.cost + 3, last=tuple(last), added=tuple(added)
+                    state, cost=state.cost + cost, last=tuple(last), added=tuple(added)
                 )
             )
         states = states + alternatives
@@ -615,7 +616,9 @@ def arrange(
     links = alternation(jobs, trills)
     turns = continuity(jobs)
     wind_ups = {run.start for run in full_turns(jobs)}
-    releases = hold_releases(notes) if hand_scale and slide_mode == "adaptive" else {}
+    releases = (
+        hold_release_options(notes) if hand_scale and slide_mode == "adaptive" else {}
+    )
     runs = list(accented_runs(jobs))
     wheels = rim_links(jobs, runs)
     bridges = {}

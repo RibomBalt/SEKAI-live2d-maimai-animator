@@ -23,7 +23,11 @@ def test_arrive_at_shared_origin_once(pair):
     t = branches[0].start
     traces = designs(notes, CFG)
     arms, timing = arrange(notes, 4, traces=traces)
-    assert beat(t) not in dict(timing)
+    # The arc and loop reconstruct the same key independently. The incoming
+    # hand needs a short transfer even if their floats differ by one ulp.
+    delay = dict(timing)[beat(t)]
+    assert 0 < delay <= 0.075
+    assert windows(notes, "follow") == {}
     events = timeline(arms, 4)
     assert (
         sum(
@@ -33,7 +37,16 @@ def test_arrive_at_shared_origin_once(pair):
         )
         == 1
     )
-    targets = [q.first for arm in arms for q in arm if abs(q.start - t) < 1e-7]
+    targets = []
+    for arm in arms:
+        previous, branch = [q for q in arm if not q.idle][-2:]
+        assert branch.start == pytest.approx(t + delay)
+        assert branch.end == pytest.approx(branches[0].end)
+        if previous.stamp is not None:
+            assert wait_for_slide(previous, branch)
+        else:
+            assert previous.end == pytest.approx(t)
+        targets.append(branch.first)
     assert len(targets) == 2
     assert min(abs(z - key(key_id)) for z in targets) < 1e-9
     assert abs(targets[0] - targets[1]) * 340 > 100
