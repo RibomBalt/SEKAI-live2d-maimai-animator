@@ -392,6 +392,90 @@ def chord_pass(n, nodes, cut, fraction):
     return replace(n, path=path)
 
 
+def opening_diameters(rails, sensor, notes, radius, hand_scale):
+    """Continue simultaneous key strikes through an isolated, early C.
+
+    A single diameter leaves the other hand on its key, including any
+    long hold. On opposed diameters, lead with the lower glove, taking
+    C with the fingers just before the two hands exchange rails.
+    """
+    if len(rails) not in (1, 2) or abs(sensor.path[0][1]) > 1e-5:
+        return ()
+    first = rails[0]
+    start = first.start
+    if sensor.start - start > 1 / 60 or any(
+        q.kind != "slide"
+        or len(q.path) != 2
+        or abs(q.path[0][1] + q.path[-1][1]) > 1e-5
+        or abs(q.start - start) + abs(q.end - first.end) > 1e-6
+        for q in rails
+    ):
+        return ()
+    dual = len(rails) == 2
+    if dual and (
+        abs(first.path[0][1].imag) < 0.85
+        or abs(first.path[0][1] + rails[1].path[0][1]) > 1e-5
+    ):
+        return ()
+    strikes = [
+        q
+        for q in notes
+        if q.kind in {"tap", "star", "hold"} and beat(q.start) == beat(start)
+    ]
+    if len(strikes) != 2 or not all(
+        any(
+            n.kind != "hold" and abs(n.path[0][1] - q.path[0][1]) < 1e-5
+            for n in strikes
+        )
+        for q in rails
+    ):
+        return ()
+    if any(
+        n.kind == "touch" and n is not sensor and start <= n.start < first.end
+        for n in notes
+    ):
+        return ()
+    # Allow about 20 ms to reach C. Keep a little less longitudinal
+    # slack when the fingers must also span the space between two palms.
+    tick = min(sensor.start + 0.016, max(start + 0.020, sensor.start + 0.0078))
+    inset = (27 if dual else 56) * hand_scale / 1830
+    fraction = 0.5 - inset / (2 * radius)
+    if fraction <= 0 or tick >= start + fraction * (first.end - start):
+        return ()
+    traces = []
+    for q in rails:
+        line = chord_pass(q, [sensor], tick, fraction)
+        traces.append(Trace(q, (line,), (line,)))
+    if not dual:
+        return (replace(traces[0], sensors=(sensor,), sensor_times=(tick,)),)
+
+    rising, falling = sorted(
+        paired(traces, radius), key=lambda tr: -tr.source.path[0][1].imag
+    )
+    if len(rising.folds) != 1:
+        return ()
+    meeting = rising.folds[0]
+
+    # Stretch the descending approach uniformly up to the handoff.
+    # Pin C on the clearance path even when the crossing lies between
+    # consecutive guide samples.
+    def coast(t):
+        if start < t < meeting:
+            return meeting - (meeting - start) * abs(falling.passes[0].at(t))
+        return t
+
+    guide = falling.guides[0]
+    return (
+        replace(rising, pair_start=start, sensors=(sensor,), sensor_times=(tick,)),
+        replace(
+            falling,
+            pair_start=start,
+            passes=(chord_pass(falling.source, (), meeting, 0.5),),
+            guides=(replace(guide, path=[(coast(t), z) for t, z in guide.path]),),
+        ),
+    )
+
+
 def opening_sweep(rails, row, radius, hand_scale):
     """Take a dense TOUCH chord *during* two straight downward strokes.
 
@@ -542,6 +626,11 @@ def covering(notes, radius, hand_scale=1830):
         options = []
         busy = [q for q in rails if q.start + 1e-6 < t < q.end - 1e-6]
         if n in opening_chord(busy, touches):
+            continue
+        if all(id(q) not in outer and id(q) not in chords for q in busy) and (
+            straight := opening_diameters(busy, n, notes, radius, hand_scale)
+        ):
+            chords.update((id(tr.source), tr) for tr in straight)
             continue
         for q in busy:
             if q.lane or id(q) in outer or id(q) in chords:

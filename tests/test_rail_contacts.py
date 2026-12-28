@@ -102,6 +102,87 @@ def test_a_touch_off_the_rail_or_during_wait_keeps_its_own_job():
     assert not designs(chart("1-5[8:1],,,,,,,,,,C1h[8:1]"), CFG)
 
 
+@pytest.mark.parametrize(
+    "grid,rail,keys",
+    [(384, "1b-5[8:1]", "1b/8bh[1:2]"), (96, "8-4[8:1]", "2/8")],
+)
+def test_diameter_during_two_key_strikes_carries_the_next_c(grid, rail, keys):
+    prefix = f"&first=1\n&inote_5=(185){{{grid}}}" + rail + "," * (grid // 4)
+    _, notes = parse(prefix + keys + ",C1f,E")
+    original = [n.export() for n in notes]
+    traces = designs(notes, CFG)
+    [tr] = traces.values()
+    [(sensor, tick, source)] = tr.contacts()
+    assert tr.fixed_clock and source is tr.source and sensor is notes[-1]
+    assert 0 < tick - sensor.start <= 1 / 60
+    [line] = tr.passes
+    assert abs(line.at(tick)) * 340 < 60
+    assert sum(abs(b - a) for (_, a), (_, b) in pairwise(line.path)) == pytest.approx(2)
+    arms, delays = arrange(notes, 6, traces=traces)
+    assert not delays
+    assert scheduled_paths(notes, delays, CFG) == {
+        str(notes.index(source)): line.export()["path"]
+    }
+    owners = {i: h for h, arm in enumerate(arms) for q in arm for i in q.events}
+    launch = next(
+        n for n in notes if n.kind == "tap" and n.at(tick) == source.path[0][1]
+    )
+    assert (
+        owners[notes.index(launch)]
+        == owners[notes.index(source)]
+        == owners[len(notes) - 1]
+    )
+    for i, n in enumerate(notes):
+        if n.kind == "hold":
+            [held] = [q for q in arms[owners[i]] if i in q.events]
+            assert owners[i] != owners[
+                notes.index(source)
+            ] and held.end == pytest.approx(n.end)
+    assert [n.export() for n in notes] == original
+    assert not designs(notes, dict(CFG, slide_mode="follow"))
+    for body in ("2/7,C1f", keys + ",C1f/B1", keys + ",C1h[8:1]"):
+        _, other = parse(prefix + body + ",E")
+        assert not any(tr.sensor_times for tr in designs(other, CFG).values())
+
+
+@pytest.mark.parametrize(
+    "rails,keys", [("1x-5[8:1]/5x-1[8:1]", "1b/5b"), ("8-4[8:1]/4-8[8:1]", "8/4")]
+)
+def test_opposed_diameters_lead_with_the_low_hand_then_exchange(rails, keys):
+    score = f"&first=1\n&inote_5=(200){{384}}{rails}" + "," * 96 + keys
+    _, notes = parse(score + ",C1f,E")
+    original = [n.export() for n in notes]
+    traces = designs(notes, CFG)
+    up, down = sorted(traces.values(), key=lambda tr: -tr.source.path[0][1].imag)
+    [(sensor, t, source)] = up.contacts()
+    assert source is up.source and sensor is notes[-1]
+    assert not down.sensors and 0 < t - sensor.start <= 1 / 60
+    [meeting] = up.folds
+    assert down.folds == (meeting,) and t < meeting
+    assert abs(up.passes[0].at(t)) < abs(down.passes[0].at(t))
+    arms, delays = arrange(notes, 3, traces=traces)
+    assert not delays and all(sum(not q.idle for q in arm) == 2 for arm in arms)
+    clocks = scheduled_paths(notes, delays, CFG)
+    for tr in (up, down):
+        [line] = tr.passes
+        assert abs(line.at(meeting)) < 1e-6
+        assert all(a < b for (a, _), (b, _) in pairwise(line.path))
+        assert clocks[str(notes.index(tr.source))] == line.export()["path"]
+    assert [n.export() for n in notes] == original
+
+
+@pytest.mark.parametrize(
+    "pair", ["2<8[4:1]-4[4:1]/5pp4[2:1]", "7>1[4:1]-5[4:1]/4qq5[2:1]"]
+)
+def test_turn_into_diameter_keeps_fingers_apart_at_low_common_key(pair):
+    notes = chart(pair, 185)
+    a, b = designs(notes, CFG).values()
+    assert a.source.path[-1][1] == b.source.path[-1][1]
+    assert a.passes == (a.source,) and b.passes == (b.source,)
+    p, q = a.guides[0].path[-1][1], b.guides[0].path[-1][1]
+    assert 295 < abs(p - q) * 340 < 297
+
+
 def test_opening_row_is_one_continuous_pass_and_six_independent_measurements():
     score = "&first=1\n&inote_5=(235){48}1-5[8:1]/2-5[8:1]" + "," * 13
     _, notes = parse(score + "C1f/B2/B3/E3/B4/E5,E")

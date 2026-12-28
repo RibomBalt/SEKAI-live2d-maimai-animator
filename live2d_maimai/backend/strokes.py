@@ -238,6 +238,14 @@ def paired(g, radius, *, meetings=()):
     )
     paths = [[], []]
     swaps = []
+    # A final diameter after a turn arrives next to a returning loop
+    # at a much steeper angle. At a low common key the inside fingertips
+    # otherwise clear the other lane before the two strokes finish.
+    diameter_turn = any(
+        len(q.path) > 2 and abs(q.path[-2][1] + q.path[-1][1]) < 1e-5
+        for q in (one, two)
+    )
+    low_clearance = 16 if diameter_turn else 4
     for p, q in zip(a.passes, b.passes):
         # Preserve corners and densely sample bends at the meeting.
         steps = ceil((p.end - p.start) * 240)
@@ -355,7 +363,11 @@ def paired(g, radius, *, meetings=()):
                     spread = max(0, min(1, (abs(middle.real) - 0.65) / 0.24))
                     # At a low finish the two hands lie almost flat.
                     # Keep the two outer fingertip pixels apart there too.
-                    margin += 4 / radius * max(0, min(1, (middle.imag - 0.72) / 0.16))
+                    margin += (
+                        low_clearance
+                        / radius
+                        * max(0, min(1, (middle.imag - 0.72) / 0.16))
+                    )
                     margin += 8 / radius * spread * spread * (3 - 2 * spread)
                 if shared and joined:
                     # At the low outside edge both forearms point across
