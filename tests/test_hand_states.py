@@ -225,3 +225,24 @@ def test_coincident_wifi_press_accepts_only_near_identical_physical_contacts():
     assert validate_tracks(tracks, 2, observed(1.0))
     tracks["L"].pop(1)
     assert validate_tracks(tracks, 2, hits)
+
+
+def test_a_raised_glove_cannot_win_a_subpixel_tie():
+    from live2d_maimai.backend.verify import assess, contact_lift
+
+    [note] = score("5")
+    camera = {"articulation": True, "reach_depth": 470}
+    config = {"center": [0, 0], "radius": 340, "cabinet": camera}
+    z = 340 * note.at(1)
+    motion = {
+        "Curves": [
+            {"Id": "ParamArmR9", "Segments": [0, 0.56]},
+            {"Id": "ParamArmL9", "Segments": [0, 0]},
+        ]
+    }
+    _, [hit] = assess([note], config, [1], {1: (z + 0.03, z + 0.04)}, motion=motion)
+    assert hit["hand"] == "L" and "coincident_hand" not in hit
+    assert contact_lift(motion, camera, [hit])["maximum"] == 0
+    motion["Curves"][1]["Segments"][1] = 0.7
+    _, hits = assess([note], config, [1], {1: (z + 0.03, z + 0.04)}, motion=motion)
+    assert contact_lift(motion, camera, hits)["maximum"] > 35

@@ -419,3 +419,13 @@ def test_opening_touches_travel_with_the_two_rails(
     handplan.write(path, plan)
     locks = handplan.load(path, chart[1], chart[0], config.model_dump())
     assert arrange(chart, config, locks) == plan
+
+
+def test_button_during_split_launch_reuses_the_waiting_palm(tmp_path, config):
+    chart = score("3-7[8:1],5<4[4:1]*p4[4:1],5", bpm=114)
+    rows = arrange(chart, config)["notes"]
+    assert rows[2]["hand"] == rows[3]["hand"] == rows[5]["hand"] == "R"
+    assert rows[4]["hand"] == "L"
+    assert rows[3]["stroke_start"] > rows[5]["time"]
+    locks = patch(tmp_path / "flip.json", chart, config, [{"index": 5, "hand": "L"}])
+    assert arrange(chart, config, locks)["notes"][5]["hand"] == "L"

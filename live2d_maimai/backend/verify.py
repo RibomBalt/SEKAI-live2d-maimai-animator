@@ -759,6 +759,7 @@ def assess(
     variants = handplan.launches(notes, config, manual_starts)
     strokes = read_strokes(notes, config, distance, variants=variants)
     camera = config.get("cabinet") or {}
+    depth = lift_curves(motion) if motion and camera.get("articulation") else {}
     headings = (
         palms.replay_angles(motion)
         if motion and camera.get("native") and camera.get("articulation")
@@ -926,6 +927,28 @@ def assess(
                 ),
                 default=err,
             )
+        # Resolve a subpixel tie using the independently measured
+        # depth channel. A hovering glove cannot rescue a missing press.
+        coincident = False
+        if (
+            n.kind in ("tap", "star")
+            and not pad
+            and start == end
+            and err <= 0.08
+            and (other := distance(t, n.path[0][1], 1 - hand)) <= 0.08
+        ):
+            if depth:
+                raised = [
+                    abs(height(t, *depth[side])) * 0.14 * camera["reach_depth"] > 0.1
+                    for side in "RL"
+                ]
+                if raised[hand] and not raised[1 - hand]:
+                    hand = 1 - hand
+                    err = other
+                    errors = [err]
+                coincident = not any(raised)
+            else:
+                coincident = True
         record = {
             "token": n.token,
             "hand": "RL"[hand],
@@ -940,16 +963,7 @@ def assess(
         }
         if early:
             record.update(early)
-        if (
-            n.kind in ("tap", "star")
-            and not pad
-            and start == end
-            and err <= 0.08
-            and (other := distance(t, n.path[0][1], 1 - hand)) <= 0.08
-        ):
-            # Both palms can coincide at an opening fan. Their order
-            # within Cubism's subpixel fitting error does not identify
-            # the pressing hand. Record both independent observations.
+        if coincident:
             record["coincident_hand"] = "RL"[1 - hand]
             record["coincident_px"] = other
         if n.kind == "wifi" and not n.lane:

@@ -55,7 +55,7 @@ def test_concentric_arc_preserves_inside_and_outside_branches(token):
     assert b.guides[0].path[0] != b.source.path[0]
 
 
-@pytest.mark.parametrize(("height", "angle"), [(0, -62), (-340, -65)])
+@pytest.mark.parametrize(("height", "angle"), [(0, -62), (0, -65), (-340, -65)])
 def test_mirrored_crossing_uses_fingers_in_centre_and_thumb_at_rim(height, angle):
     # At a similar wrist pitch, the 11103 centre crossing and the 798
     # upper crossing require different parts of the hand to stay in contact.
@@ -226,3 +226,54 @@ def test_staggered_loops_use_separate_starts_but_share_both_crossings(body):
         assert x[2] != y[2]
         assert x[1] == y[1]
     assert source == [n.export() for n in notes]
+
+
+@pytest.mark.parametrize(
+    "pair",
+    [
+        "1V73[4:1]/6V83[4:1]",
+        "3V16[4:1]/8V26[4:1]",
+        "1V37[4:1]/2-7[4:1]",
+        "3bV16[8:27]/8bV26[8:27]",
+    ],
+)
+def test_outside_bends_exchange_on_the_approach_and_keep_the_common_tail(pair):
+    _, notes = parse(f"&first=1\n&inote_5=(184){{4}}{pair},E")
+    original = [n.export() for n in notes]
+    a, b = designs(notes, CFG).values()
+    [t] = a.folds
+    assert b.folds == a.folds
+    assert abs(a.passes[0].at(t) - b.passes[0].at(t)) * 340 <= 12
+    assert a.rest == b.rest
+    assert bool(a.rest) == ("27" in pair)
+    for tr in (a, b):
+        assert tr.passes[0].start < t < tr.passes[0].end
+        assert tr.passes[-1].end == tr.source.end
+        assert tr.passes[-1].path[-1] == tr.source.path[-1]
+        for u, z in tr.source.path[1:-1]:
+            assert any(abs(q - z) < 1e-6 for p in tr.passes for _, q in p.path)
+    assert [n.export() for n in notes] == original
+
+
+def test_opposed_loops_finish_both_exchanges_before_taking_a_break():
+    _, notes = parse("&first=1\n&inote_5=(188){4}1qq6[1:2]/5qq2[1:2],E")
+    a, b = designs(notes, CFG).values()
+    assert a.rest == pytest.approx(b.rest)
+    assert len(a.folds) == 2 and a.folds == b.folds
+    for tr in (a, b):
+        early, tail = tr.passes
+        assert early.start < min(tr.folds) < max(tr.folds) < early.end
+        assert early.end < tail.start
+        assert early.path[-1][1] == tail.path[0][1]
+        assert tr.guides[0].path[-1][1] == pytest.approx(tr.guides[1].path[0][1])
+        assert tail.end == tr.source.end
+
+
+@pytest.mark.parametrize("token", ["5<4[4:1]*p4[4:1]", "4>5[4:1]*q5[4:1]"])
+def test_open_low_nested_pair_without_moving_the_head(token):
+    _, notes = parse(f"&first=1\n&inote_5=(114){{4}}{token},E")
+    a, b = designs(notes, CFG).values()
+    start, inside = (tr.guides[0].path[0][1] for tr in (a, b))
+    assert all(start == pytest.approx(tr.source.path[0][1]) for tr in (a, b))
+    assert abs(start - inside) * 340 > 255
+    assert a.passes[0].path == a.source.path and b.passes[0].path == b.source.path

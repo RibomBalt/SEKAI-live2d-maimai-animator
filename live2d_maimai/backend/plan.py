@@ -509,6 +509,27 @@ def routes(
                         and abs(other.last - last[active].first) < 1
                     ):
                         cost += 150
+                # A second button stroke can arrive underneath a palm
+                # waiting for the launch of a split star. Reuse the palm
+                # over that key instead of threading the other glove
+                # through it. This is a preference, never a hand lock.
+                if (
+                    len(sustained) == 2
+                    and all(q.note and q.note.kind == "slide" for q in sustained)
+                    and abs(sustained[0].first - sustained[1].first) > 0.20
+                ):
+                    for h, part in enumerate(added):
+                        waiting = state.last[h]
+                        tap = state.last[1 - h]
+                        if (
+                            part
+                            and wait_for_slide(waiting, part[0])
+                            and tap.action == "tap"
+                            and tap.start == tap.end
+                            and waiting.end + 0.15 < tap.start < t - 1e-6
+                            and abs(tap.first - waiting.last) < 1e-6
+                        ):
+                            cost += 18
                 strike = state.strike
                 for hand, part in enumerate(added):
                     if any(q.stamp is not None for q in part):

@@ -106,11 +106,11 @@ def piece(n, first, last, begin, end):
     return replace(n, path=sorted(path, key=lambda p: p[0]))
 
 
-def split(n, reference=None):
+def split(n, reference=None, *, tail_limit=1.02):
     """Leave about one key's arc on the cabinet until the final stroke."""
     span = n.end - n.start
     length = sum(abs(x - y) for (_, x), (_, y) in pairwise((reference or n).path))
-    tail = min(0.34 * length, max(0.68, min(1.02, 0.23 * length)))
+    tail = min(0.34 * length, max(0.68, min(tail_limit, 0.23 * length)))
     early = max(0.42, (length - tail) / 4.9)
     late = max(0.29, tail / 2.65)
     if span < 1.90 or length < 1.0 or span - early - late < 1.05:
@@ -135,8 +135,8 @@ def changes(a, b):
     return roots
 
 
-def crossings(a, b):
-    """Exact simultaneous crossings, including inside two linear segments."""
+def crossings(a, b, *, gap=1e-5):
+    """Crossings with reversed lateral order, including inside a segment."""
     times = sorted({t for n in (a, b) for t, _ in n.path})
     roots = []
     for t, u in pairwise(times):
@@ -152,7 +152,7 @@ def crossings(a, b):
             r = t + (u - t) * z.real / (z.real - w.real)
         if (
             a.start + 1e-6 < r < a.end - 1e-6
-            and abs(a.at(r) - b.at(r)) < 1e-5
+            and abs(a.at(r) - b.at(r)) < gap
             and (a.at(r - 1e-6) - b.at(r - 1e-6)).real
             * (a.at(r + 1e-6) - b.at(r + 1e-6)).real
             < 0
@@ -165,14 +165,35 @@ def crossings(a, b):
 def paired(g, radius, *, meetings=()):
     """Give each hand the nearest branch of symmetric, overlapping rails."""
     a, b = g
+    one, two = a.source, b.source
+    shared = abs(one.path[0][1] - two.path[0][1]) < 1e-5
+    joined = abs(one.path[-1][1] - two.path[-1][1]) < 1e-5
+    # Two straight approaches to an outside bend can meet just before
+    # the turn. Unequal final legs put them a few pixels apart at the
+    # exchange. Keep both scored rails intact, including each corner.
+    bends = (
+        not meetings
+        and joined
+        and not shared
+        and abs(one.start - two.start) + abs(one.end - two.end) < 1e-6
+        and max(len(n.path) for n in (one, two)) == 3
+        and all(abs(z) > 0.99 for n in (one, two) for _, z in n.path)
+    )
+    if bends and crossings(one, two, gap=12 / radius):
+        if a.rest and b.rest:
+            # Give the two hands one rest interval. The cut is at the
+            # same relative progress, not the same number of pixels.
+            def align(trace):
+                parts = split(trace.source, one)
+                return replace(trace, passes=parts, guides=parts)
+
+            a, b = g = align(a), align(b)
+        meetings = crossings(a.passes[0], b.passes[0], gap=12 / radius)
     if len(a.passes) != len(b.passes) or any(
         abs(p.start - q.start) + abs(p.end - q.end) > 1e-5
         for p, q in zip(a.passes, b.passes)
     ):
         return g
-    one, two = a.source, b.source
-    shared = abs(one.path[0][1] - two.path[0][1]) < 1e-5
-    joined = abs(one.path[-1][1] - two.path[-1][1]) < 1e-5
     # A straight diameter has just two vertices, both on the rim.
     # Opposite traversals therefore also pass the tilted reflection
     # test below. Use the centre rule exclusively, including its one
@@ -182,6 +203,14 @@ def paired(g, radius, *, meetings=()):
         for path in (one.path, two.path)
         for t, _ in path
     ) and any(abs(one.at(t)) < 0.04 for t in changes(one, two))
+    if opposed and a.rest and abs(a.passes[0].path[-1][1]) < 0.20:
+        # Pausing at C can split two successive rail exchanges across
+        # a rest. Complete the return crossing and leave a shorter tail.
+        def finish_loop(trace):
+            parts = split(trace.source, tail_limit=0.68)
+            return replace(trace, passes=parts, guides=parts)
+
+        a, b = g = finish_loop(a), finish_loop(b)
     # Tilted reflection symmetry can continue through a chained
     # arc and loop. Only exchange at a simultaneous meeting. A pair
     # with a common head and tail follows its rotating chord instead.
@@ -219,17 +248,25 @@ def paired(g, radius, *, meetings=()):
     # Start on the side of the outgoing arc, including shared heads.
     if radial or meetings:
         sign0 = next(
-            1 if z.real > two.at(t).real else -1
-            for t, z in one.path
-            if abs((z - two.at(t)).real) > 1e-5
+            (
+                1 if z.real > two.at(t).real else -1
+                for t, z in one.path
+                if abs((z - two.at(t)).real) > 1e-5
+            ),
+            sign0,
         )
     # Concentric arcs can reverse their lateral order with more than
     # a palm of vertical space. Follow the rotating separation vector
     # instead of exchanging arms across that open space.
+    chord_arc = min(len(n.path) for n in (one, two)) == 2 and any(
+        len(n.path) > 3 and all(abs(z) > 0.99 for _, z in n.path) for n in (one, two)
+    )
     nested = (
         shared
         and joined
-        and min((z - two.at(t)).real * sign0 for t, z in one.path) < -0.22
+        and (
+            chord_arc or min((z - two.at(t)).real * sign0 for t, z in one.path) < -0.22
+        )
         and all(
             abs(z - two.at(t)) > 0.12
             for t, z in one.path
@@ -263,7 +300,11 @@ def paired(g, radius, *, meetings=()):
         elif meetings or mirrored or radial:
             # The tips of two V-shaped rails may meet at C and return
             # to their original sides. Keep their contact and ownership.
-            roots = meetings or crossings(p, q)
+            roots = (
+                [t for t in meetings if p.start < t < p.end]
+                if meetings
+                else crossings(p, q)
+            )
             swaps.extend(roots)
             times.update(roots)
         work = [[], []]
@@ -278,12 +319,14 @@ def paired(g, radius, *, meetings=()):
             if opposed:
                 # Two opposite loops can meet at the centre twice. Switch
                 # branches there, not when the hands are a diameter apart.
-                if sum(t > u for u in roots) % 2:
+                if sum(t > u for u in swaps) % 2:
                     x, y = y, x
                 fade = max(0, min(1, (0.54 - abs(x.imag)) / 0.26))
                 edge = abs(x.real)
                 single = len(centers) == 1
-                high = single or t < 0.5 * (p.start + p.end)
+                # A break between the two passes must not restart
+                # the approach to an already completed crossing.
+                high = single or (p is a.passes[0] and t < 0.5 * (p.start + p.end))
                 margin = (127 if high else 54) / radius
                 outside = (
                     max(margin, edge) + max(0, 0.09 - abs(edge - margin)) ** 2 / 0.36
@@ -292,7 +335,7 @@ def paired(g, radius, *, meetings=()):
                 if abs(x.real) < 1e-5:
                     before = p.at(t - 1e-5).real
                     sign = (1 if before > 0 else -1) * (-1) ** sum(
-                        t - 1e-5 > u for u in roots
+                        t - 1e-5 > u for u in swaps
                     )
                 x = complex(x.real + (sign * outside - x.real) * fade, x.imag)
                 y = -x
@@ -316,6 +359,11 @@ def paired(g, radius, *, meetings=()):
                     * abs(direction.real) ** 4
                     * max(0, min(1, 0.46 + (x + y).imag * 0.48))
                 ) / radius
+                # When the common head is at the bottom the thumbs
+                # face each other. Open the inside glove a little further
+                # before the trajectories start to diverge.
+                low = max(0, min(1, (one.path[0][1].imag - 0.70) / 0.20))
+                width += 32 / radius * low * max(0, 1 - u / 0.20) ** 2
                 amount = max(0, width - abs(v))
                 taper = min(1, 5 * min(u, 1 - u))
                 alpha = 0.5 * taper * taper * (3 - 2 * taper)
@@ -324,6 +372,24 @@ def paired(g, radius, *, meetings=()):
                 y -= amount * direction * (1 - share)
                 x /= max(1, abs(x))
                 y /= max(1, abs(y))
+                # Clamping to the rim can consume most of the separation
+                # on an oblique approach. Recover the missing distance in
+                # the chord direction without moving the planted palm.
+                span = abs(x - y)
+                if 1e-6 < span < 198 / radius:
+                    edge = max(0, 1 - min(u, 1 - u) / 0.15)
+                    extra = (198 / radius - span) * edge**2 * (3 - 2 * edge)
+                    spread = extra * (x - y) / span
+                    x += spread * share
+                    y -= spread * (1 - share)
+                    x /= max(1, abs(x))
+                    y /= max(1, abs(y))
+                if u < 0.20 and one.path[0][1].imag > 0.7:
+                    # At the bottom the inside fingertips need to lead
+                    # the wrist as the pair starts to rotate.
+                    dip = 14j / radius * min(1, u / 0.03) * (1 - u / 0.20)
+                    x += dip
+                    y += dip
             elif mirrored:
                 # Round off the approach rather than reversing at a cusp.
                 sign = 1 if one.path[0][1].real > 0 else -1
@@ -375,6 +441,15 @@ def paired(g, radius, *, meetings=()):
                     # between the fingers there. Ease the two palms inward.
                     u = min(1, max(0, (abs(middle.real) - 0.62) / 0.20))
                     margin -= 20 / radius * height * u * u * (3 - 2 * u)
+                    # Reserve room to unfold the inside hand at launch,
+                    # while keeping the outside palm over the only head.
+                    margin += (
+                        22
+                        / radius
+                        * height
+                        * u**2
+                        * max(0, 1 - (t - p.start) / 0.055) ** 2
+                    )
                 vertical = abs((x - y).imag)
                 u = max(0, min(1, (vertical - 0.34) / 0.47))
                 margin *= 1 - u * u * (3 - 2 * u)
@@ -411,6 +486,11 @@ def paired(g, radius, *, meetings=()):
                     # Bring the finger pads over a common low endpoint.
                     inward = min(1, (t - p.start) / 0.06)
                     sag += 20j / radius * cover * height * inward * (2 * share)
+                elif shared and radial:
+                    # On tilted mirror loops the next meeting can be
+                    # above C. Keep it on the fingers of both gloves.
+                    above = max(0, 1 - ((middle.imag + 0.36) / 0.23) ** 2)
+                    sag += 60j / radius * cover * above**2 * (2 * share)
                 x += sag
                 y += sag
                 # A thumb covers less of the sensor below it than a
