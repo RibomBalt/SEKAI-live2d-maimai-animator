@@ -261,3 +261,55 @@ def test_option_validation_rejects_conflicts(tmp_path):
         == 2
     )
     assert render["main"](["--dry-run", str(archive), "--model-config", "x"]) == 2
+
+
+def test_single_preset_override_reaches_generation_and_output_name(tmp_path, capsys):
+    source = make_zip(tmp_path / "x.adx", "&inote_5=1,E")
+    conf = tmp_path / "costume.yml"
+    conf.write_text("preset: 15nene_unit\nsuffix: -new")
+    target = tmp_path / "out"
+    args = ["--dry-run", str(source), "--model-config", str(conf), "-o", str(target)]
+    assert render["main"](args) == 0
+    log = capsys.readouterr().out
+    assert str(conf) in log and "-d5-new.mp4" in log
+    assert not target.exists()
+    assert render["main"](args + ["--model", "v2_15nene_unit"]) == 2
+    assert render["main"](args + ["--mode", "chart"]) == 2
+
+
+@pytest.mark.parametrize("fast", [False, True])
+def test_parallel_stages_publish_before_launch_and_isolate_failure(
+    tmp_path, monkeypatch, fast
+):
+    from threading import Barrier
+
+    folder = tmp_path / "out"
+    source = make_zip(tmp_path / "x.adx", "&inote_3=1,E\n&inote_4=2,E\n&inote_5=3,E")
+    done = set()
+    rendered = set()
+    gate = Barrier(3, timeout=10)
+
+    def generate(task, *_):
+        if not fast:
+            gate.wait()
+        done.add(task.difficulty)
+        if task.difficulty == 5:
+            raise render["TaskError"]("failed test song")
+
+    def export(task, *_):
+        assert done == {3, 4, 5} and not fast
+        rendered.add(task.difficulty)
+
+    scope = render["run"].__globals__
+    monkeypatch.setitem(scope, "ensure_tools", lambda: None)
+    monkeypatch.setitem(scope, "generate_task", generate)
+    monkeypatch.setitem(scope, "render_task", export)
+    args = [str(source), "--all-difficulties", "-j", "3", "-o", str(folder)]
+    if fast:
+        args.append("--fail-fast")
+    assert render["main"](args) == 1
+    summary = json.loads((folder / "manifest.json").read_text())["summary"]
+    if fast:
+        assert summary == {"cancelled": 2, "failed": 1} and done == {5}
+    else:
+        assert summary == {"success": 2, "failed": 1} and rendered == {3, 4}

@@ -390,41 +390,29 @@ def expand_tasks(
     return tasks, errors
 
 
-def predict_sids(
-    tasks: list[Task], mode: str, config_path: Path, model_arg: str | None
-) -> None:
-    """尽量提前算出 sid，便于生成前跳过已存在视频和解析手序目录。
-
-    失败时保持 None，由生成命令的实际输出解析，不阻断主流程。
-    """
+def predict_sids(tasks: list[Task], ctx: Context) -> None:
+    """与单次生成共用模型选择及命名规则，先检查批内输出冲突。"""
     try:
-        import live2d_maimai.cli as cli_module
         from live2d_maimai.backend.config import Config
         from live2d_maimai.backend.ik import model_file
-    except Exception:  # noqa: BLE001
-        return
+        from live2d_maimai.cli import song_id, source_id
+    except ImportError as exc:
+        raise ScriptError(
+            "请在项目中使用 uv run python scripts/render-videos.py"
+        ) from exc
     try:
-        config = Config.read(config_path)
-        if mode == "chart":
-            model = None
-            selected = config
-        else:
-            model = model_file(config.model_path(model_arg))
-            selected = config.for_model(model)
+        config = Config.read(ctx.config_path, ctx.args.model_config)
+        model = None
+        if ctx.mode == "full":
+            model = model_file(config.model_path(ctx.model_arg))
+            if ctx.args.model_config and config.profile_name(
+                model
+            ) != config.profile_name(config.model):
+                raise ScriptError("--model 和 --model-config 选择了不同的模型预设")
         for task in tasks:
-            try:
-                base = cli_module.source_id(task.source)
-                try:
-                    task.sid = cli_module.song_id(
-                        base, task.difficulty, model, selected
-                    )
-                except TypeError:
-                    task.sid = cli_module.song_id(base, task.difficulty, model)
-            except Exception:  # noqa: BLE001
-                task.sid = None
-    except Exception:  # noqa: BLE001
-        for task in tasks:
-            task.sid = None
+            task.sid = song_id(source_id(task.source), task.difficulty, model, config)
+    except (OSError, ValueError) as exc:
+        raise ScriptError(f"模型或配置不可用 {exc}") from exc
 
 
 def output_paths(task: Task, ctx: Context) -> tuple[list[Path], Path | None]:
@@ -505,6 +493,8 @@ def generate_command(task: Task, ctx: Context, total: int) -> list[str]:
         "-d",
         str(task.difficulty),
     ]
+    if ctx.mode == "full" and ctx.args.model_config:
+        cmd.extend(["--model-config", str(ctx.args.model_config)])
     if ctx.mode == "full" and ctx.model_arg:
         cmd.extend(["--model", ctx.model_arg])
     if ctx.args.note_speed is not None:
@@ -624,6 +614,7 @@ def task_entry(task: Task, ctx: Context) -> dict:
         "seconds": ctx.args.seconds,
         "native": ctx.args.native,
         "model": ctx.model_arg,
+        "model_config": str(ctx.args.model_config) if ctx.args.model_config else None,
         "config": str(ctx.config_path),
         "status": task.status,
         "outputs": [str(path) for path in task.outputs],
@@ -649,7 +640,12 @@ def generate_task(task: Task, ctx: Context, total: int, console: Console) -> Non
     matches = list(SID_RE.finditer(output))
     if not matches:
         raise TaskError(f"无法从生成输出解析曲目 ID，详见 {task.log}")
-    task.sid = matches[-1].group(1)
+    published = matches[-1].group(1)
+    if task.sid and published != task.sid:
+        raise TaskError(
+            f"预期曲目 ID {task.sid}，实际生成 {published}，请检查运行期间的配置变化"
+        )
+    task.sid = published
     assign_outputs(task, ctx)
 
 
@@ -666,13 +662,11 @@ def render_task(task: Task, ctx: Context, console: Console) -> None:
 
 
 def validate_options(args: argparse.Namespace) -> tuple[str, str | None]:
-    if args.model_config is not None:
-        raise ScriptError(
-            "--model-config 尚未实现；当前请使用 --config 和 config.yml 中的 arm_profiles"
-        )
     if args.mode == "full" and args.no_motion:
         raise ScriptError("--mode full 与 --no-motion 冲突")
     mode = args.mode or ("chart" if args.no_motion else "full")
+    if mode == "chart" and args.model_config is not None:
+        raise ScriptError("--model-config 只适用于带模型的导出")
     if args.format == "video" and args.layer is not None:
         raise ScriptError("--layer 仅在 --format mp4-pair/webm/both 时有效")
     if mode == "chart" and args.layer not in (None, "chart"):
@@ -843,7 +837,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--model-config",
         type=Path,
-        help="TODO：模型专属配置接口，当前未实现",
+        help="选择或覆盖单个模型预设的 YAML 文件，和 maimai generate 共用校验",
     )
     parser.add_argument(
         "--native",
@@ -890,7 +884,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--jobs",
         type=positive_int,
         default=1,
-        help="脚本层并行导出任务数，默认 1",
+        help="生成和导出各阶段的任务并发数，默认 1。--fail-fast 时串行执行",
     )
     parser.add_argument(
         "--progress",
@@ -947,6 +941,8 @@ def run(args: argparse.Namespace) -> int:
     if manifest_path.exists() and manifest_path.is_dir():
         raise ScriptError(f"--manifest 不是文件: {manifest_path}")
 
+    if args.model_config:
+        args.model_config = user_path(args.model_config)
     model_arg = resolve_model_arg(args.model)
     specs = parse_difficulty_spec(args.difficulty, args.all_difficulties)
     sources = discover_sources(args.sources)
@@ -990,7 +986,7 @@ def run(args: argparse.Namespace) -> int:
     )
 
     os.chdir(ROOT)
-    predict_sids(tasks, mode, config_path, model_arg)
+    predict_sids(tasks, ctx)
     for task in tasks:
         if task.sid:
             assign_outputs(task, ctx)
@@ -1024,12 +1020,30 @@ def run(args: argparse.Namespace) -> int:
                 )
             seen_outputs[output] = task
 
-    failures = 0
-    skipped = 0
-    succeeded = 0
-    cancelled = 0
     pending_generate: list[Task] = []
-    ready: list[Task] = []
+
+    def generate(task):
+        task.log.write_text("", encoding="utf-8")
+        console.out(
+            f"[任务 {task.index + 1}/{len(tasks)}] {task.source.name} d{task.difficulty} 生成 {ctx.mode}"
+        )
+        generate_task(task, ctx, len(tasks), console)
+        return "ready"
+
+    def render(task):
+        console.out(
+            f"[任务 {task.index + 1}/{len(tasks)}] {task.source.name} d{task.difficulty} 导出 {args.format}"
+        )
+        render_task(task, ctx, console)
+        return "success"
+
+    def perform(task, worker):
+        try:
+            task.status = worker(task)
+        except (TaskError, ScriptError, OSError) as exc:
+            task.status = "failed"
+            task.error = str(exc)
+            console.err(f"失败: {task_label(task)}: {exc}")
 
     try:
         with launch_environment(args) as env:
@@ -1038,7 +1052,6 @@ def run(args: argparse.Namespace) -> int:
                 task.log = log_dir / f"{task.index + 1:02d}-{log_slug(task)}.log"
                 if task.sid and outputs_exist(task) and not args.force:
                     task.status = "skipped"
-                    skipped += 1
                     console.out(
                         f"跳过（已存在）: {', '.join(str(p) for p in task.outputs)}"
                     )
@@ -1046,90 +1059,43 @@ def run(args: argparse.Namespace) -> int:
                 else:
                     pending_generate.append(task)
 
+            # Publish every catalog entry before browsers snapshot /songs.
+            # Only the small read/merge/replace section is serialized in the CLI.
             stop = bool(source_errors and args.fail_fast)
-            for task in pending_generate:
-                if stop:
-                    task.status = "cancelled"
-                    cancelled += 1
-                    manifest.set(("task", task.index), task_entry(task, ctx))
-                    continue
-                assert task.log is not None
-                task.log.write_text("", encoding="utf-8")
-                console.out(
-                    f"[任务 {task.index + 1}/{len(tasks)}] "
-                    f"{task.source.name} d{task.difficulty} "
-                    f"生成 {ctx.mode}"
-                )
-                try:
-                    generate_task(task, ctx, len(tasks), console)
-                    if outputs_exist(task) and not args.force:
-                        task.status = "skipped"
-                        skipped += 1
-                        console.out(
-                            f"跳过（已存在）: {', '.join(str(p) for p in task.outputs)}"
-                        )
-                    else:
-                        task.status = "ready"
-                        ready.append(task)
-                except (TaskError, ScriptError) as exc:
-                    task.status = "failed"
-                    task.error = str(exc)
-                    failures += 1
-                    console.err(f"失败: {task_label(task)}: {exc}")
-                    if args.fail_fast:
-                        stop = True
-                manifest.set(("task", task.index), task_entry(task, ctx))
-
-            jobs = 1 if args.fail_fast else args.jobs
-            if jobs <= 1 or len(ready) <= 1:
-                for task in ready:
-                    if stop:
-                        task.status = "cancelled"
-                        cancelled += 1
+            for worker, batch in (
+                (generate, pending_generate),
+                (render, tasks),
+            ):
+                group = [
+                    task
+                    for task in batch
+                    if worker is generate or task.status == "ready"
+                ]
+                if args.fail_fast or args.jobs == 1:
+                    for task in group:
+                        if stop:
+                            task.status = "cancelled"
+                        else:
+                            perform(task, worker)
+                            stop = args.fail_fast and task.status == "failed"
                         manifest.set(("task", task.index), task_entry(task, ctx))
-                        continue
-                    console.out(
-                        f"[任务 {task.index + 1}/{len(tasks)}] "
-                        f"{task.source.name} d{task.difficulty} 导出 {args.format}"
-                    )
-                    try:
-                        render_task(task, ctx, console)
-                        task.status = "success"
-                        succeeded += 1
-                    except (TaskError, ScriptError) as exc:
-                        task.status = "failed"
-                        task.error = str(exc)
-                        failures += 1
-                        console.err(f"失败: {task_label(task)}: {exc}")
-                        if args.fail_fast:
-                            stop = True
-                    manifest.set(("task", task.index), task_entry(task, ctx))
-            else:
-                with ThreadPoolExecutor(max_workers=jobs) as pool:
-                    futures = {}
-                    for task in ready:
-                        console.out(
-                            f"[任务 {task.index + 1}/{len(tasks)}] "
-                            f"{task.source.name} d{task.difficulty} "
-                            f"导出 {args.format}"
-                        )
-                        futures[pool.submit(render_task, task, ctx, console)] = task
-                    for future in as_completed(futures):
-                        task = futures[future]
-                        try:
+                elif group:
+                    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+                        jobs = {
+                            pool.submit(perform, task, worker): task for task in group
+                        }
+                        for future in as_completed(jobs):
                             future.result()
-                            task.status = "success"
-                            succeeded += 1
-                        except (TaskError, ScriptError) as exc:
-                            task.status = "failed"
-                            task.error = str(exc)
-                            failures += 1
-                            console.err(f"失败: {task_label(task)}: {exc}")
-                        manifest.set(("task", task.index), task_entry(task, ctx))
+                            task = jobs[future]
+                            manifest.set(("task", task.index), task_entry(task, ctx))
     except KeyboardInterrupt:
         console.err("已中断导出；已生成分段缓存可在相同参数下复用。")
         return 130
 
+    failures = sum(task.status == "failed" for task in tasks)
+    succeeded = sum(task.status == "success" for task in tasks)
+    skipped = sum(task.status == "skipped" for task in tasks)
+    cancelled = sum(task.status == "cancelled" for task in tasks)
     console.out(
         f"完成。成功: {succeeded}，跳过: {skipped}，失败: {failures}，"
         f"取消: {cancelled}；清单: {manifest_path}"

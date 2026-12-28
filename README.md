@@ -154,7 +154,9 @@ uv run python scripts/render-videos.py 'maimai-assets/adx/[DX] 7 Wonders.zip' -d
 uv run python scripts/render-videos.py --dry-run --all-difficulties
 ```
 
-难度名称 `easy/basic/advanced/expert/master/remaster` 与 `maidata` 保持同步，也支持数字难度键、`highest`（默认）和 `all`；`--format` 可选 `video`、`mp4-pair`、`webm`、`both`，`--mode chart`/`--no-motion` 仅谱面，`--layer` 用于透明格式。`--start`/`--seconds` 仅允许最终恰好一个导出任务；默认跳过已存在的完整输出，`--force` 强制重跑；输出目录中的 `manifest.json` 和 `logs/` 记录每个任务。`-j/--jobs` 并行导出任务，生成阶段始终串行，并发生成限制与后续 catalog 隔离等源码待办见 [KNOWN_ISSUES.md](KNOWN_ISSUES.md#批量执行脚本待办)。
+难度名称 `easy/basic/advanced/expert/master/remaster` 与 `maidata` 保持同步，也支持数字难度键、`highest`（默认）和 `all`。`--format` 可选 `video`、`mp4-pair`、`webm`、`both`。`--mode chart` 或 `--no-motion` 只导出谱面，`--layer` 指定透明图层。`--start` 和 `--seconds` 只用于单个任务。默认跳过已有完整输出，换过模型设置或修改过手序后可用 `--force` 重跑。输出目录的 `manifest.json` 和 `logs/` 记录每个任务。
+
+`-j/--jobs` 控制并行曲目数。先并行生成，等曲目清单更新完成后再并行渲染。`--render-jobs` 控制每首曲目同时渲染的分段数。两者乘积是同时运行的渲染浏览器数上限。内存有限时可从 `-j 2 --render-jobs 1` 开始。`--fail-fast` 会按顺序处理任务，首次失败后取消后续任务。`--model-config` 可加载一个模型预设的 YAML，和 `maimai generate` 共用校验及输出命名。并发写入同一 ID 的限制见 [批量执行说明](KNOWN_ISSUES.md#批量执行脚本待办)。
 
 使用 `uv run maimai --config config/config.local.yml generate ...` 可加载其他 Pydantic V2 配置。所有生成命令都会打印曲目 ID。输入可为 ZIP 或目录，支持单一嵌套曲目目录，封面 `bg.png` 可缺省。编码为 UTF-8，可带 BOM。只读指定的三个文件。音符落在实际音频外、模型不可达或谱面语法不支持时，生成器报错，避免静默删音符。
 
@@ -375,3 +377,9 @@ V2 画面右侧对应角色左臂。上臂第一轴分别试转 +20 和 −25，
 3. **移除引用**：删除 README 中的视频链接，改为提示读者按上述命令在本地生成后查看。
 
 图片、JSON 等静态证据素材已复制到 `docs/evidence/`，并在 README 中直接引用 `docs/` 路径。
+
+## LICENSE和素材声明
+
+程序本体[MIT](LICENSE)。
+
+仓库内托管的素材（包括Live2D模型、运行时）的权利归版权所属者所有，本项目仅用于个人学习目的，不得用于任何商业目的或盈利行为。
