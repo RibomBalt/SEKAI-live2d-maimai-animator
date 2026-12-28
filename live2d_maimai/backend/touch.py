@@ -144,6 +144,51 @@ def inner_ring(row, notes, radius, scale):
     return ()
 
 
+def side_sweeps(sensors, radius, scale):
+    """Sweep a half-panel in two downward strokes. Every pad is measured."""
+    points = [n.path[0][1] for n in sensors]
+    if not any(abs(z) < 1e-6 for z in points):
+        return ()
+    outer = int(sum(z.real for z in points) > 0)
+    sign = 1 - 2 * outer
+    if any(sign * z.real > 1e-6 for z in points):
+        return ()
+    # The near hand takes the outside and lower pads. A diagonal split
+    # leaves the other hand an approach from above the centre.
+    slope = 2**0.5 - 1
+    ordered = sorted(
+        sensors, key=lambda n: sign * n.path[0][1].real - slope * n.path[0][1].imag
+    )
+    middle = (len(sensors) + 1) // 2
+    result = []
+    for hand, part in ((outer, ordered[:middle]), (1 - outer, ordered[middle:])):
+        pts = tuple(n.path[0][1] * radius for n in part)
+        if hand:
+            pts = tuple(-z.conjugate() for z in pts)
+        pose = short_sweep(pts, scale, limit=260)
+        if not pose:
+            return ()
+        a, b, angle = pose
+        if hand:
+            a, b = -a.conjugate(), -b.conjugate()
+        if a.imag > b.imag:
+            a, b = b, a
+        t = part[0].start
+        result.append(
+            brush(
+                part,
+                hand,
+                a,
+                b,
+                angle,
+                radius,
+                scale,
+                interval=(t - 0.0158, t + 0.0158),
+            )
+        )
+    return tuple(result)
+
+
 def broad_chord(row, notes, radius, hand_scale):
     """Cover dense TOUCH clusters while reserving any simultaneous key."""
     if not hand_scale or len(row) < 5:
@@ -179,6 +224,8 @@ def broad_chord(row, notes, radius, hand_scale):
             for h, (part, sign) in enumerate(zip(sides, (-1, 1)))
         )
     sensors = [n for n in row if n.kind == "touch"]
+    if not busy and len(sensors) == len(row) and len(sensors) > 8:
+        return side_sweeps(sensors, radius, scale)
     strikes = [n for n in row if n.kind in ("tap", "star")]
     fan = [n for n in row if n.kind == "wifi" and n.lane]
     if not busy and across_fan(fan, [n for n in row if n.kind != "wifi"]):

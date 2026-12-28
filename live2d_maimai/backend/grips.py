@@ -113,7 +113,7 @@ def fit(points, side, radius, hand_scale):
 
 
 @lru_cache(maxsize=128)
-def short_sweep(points, scale):
+def short_sweep(points, scale, limit=185):
     """Find a short straight stroke meeting every pad, in R-hand coordinates.
 
     Project the inscribed circles of the glove onto a candidate line. Each
@@ -152,7 +152,7 @@ def short_sweep(points, scale):
                     a = min(max(end for _, end in s) for s in spans)
                     b = max(min(start for start, end in s if end >= a) for s in spans)
                     cost = b - a + 0.016 * (angle - preferred) ** 2
-                    if 1 < b - a < 185 and (best is None or cost < best[0]):
+                    if 1 < b - a < limit and (best is None or cost < best[0]):
                         x, y = (complex(v, offset) * unit for v in (a, b))
                         if x.real > y.real:
                             x, y = y, x

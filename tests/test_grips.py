@@ -279,3 +279,28 @@ def test_full_panel_counts_distinct_actual_hits_and_keeps_uncovered_gaps():
     missing, _ = assess(notes, CFG, times, samples, {"touches": masks[:-1]})
     assert not missing["group_credits"]
     assert missing["misses"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "A6/A7/A8/D6/D7/D8/D1/E6/E7/E8/E1/B7/C",
+        "A3/A2/A1/D4/D3/D2/D1/E4/E3/E2/E1/B2/C",
+    ],
+)
+def test_dense_side_panel_uses_two_strokes_without_group_credit(body):
+    meta, notes = score(body)
+    strokes = list(touch_strokes(notes, 340, hand_scale=1830))
+    assert sorted(len(p.sensors) for p in strokes) == [6, 7]
+    assert {id(q) for p in strokes for q in p.sensors} == {id(q) for q in notes}
+    for stroke in strokes:
+        assert stroke.guide.kind == "touch_sweep"
+        (_, a), (_, b) = stroke.guide.path
+        assert a.imag < b.imag and abs(a - b) * 340 < 260
+        assert all(abs(u - notes[0].start) < 1 / 60 for u in stroke.sensor_times)
+    arms, delays = arrange(notes, 4, hand_scale=1830)
+    assert not delays
+    assert all(len([q for q in arm if not q.idle]) == 1 for arm in arms)
+    plan = handplan.describe(notes, meta, arms, delays)["notes"]
+    assert len(plan) == 13
+    assert all("group" not in row["info"] for row in plan)
