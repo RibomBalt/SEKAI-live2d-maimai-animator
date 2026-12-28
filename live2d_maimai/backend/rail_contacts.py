@@ -406,12 +406,16 @@ def opening_diameters(rails, sensor, notes, radius, hand_scale):
     if sensor.start - start > 1 / 60 or any(
         q.kind != "slide"
         or len(q.path) != 2
-        or abs(q.path[0][1] + q.path[-1][1]) > 1e-5
         or abs(q.start - start) + abs(q.end - first.end) > 1e-6
         for q in rails
     ):
         return ()
-    dual = len(rails) == 2
+    # A concurrent off-centre chord keeps its own speed. Only the glove
+    # actually passing through C needs an early approach to the sensor.
+    diameters = [q for q in rails if abs(q.path[0][1] + q.path[-1][1]) <= 1e-5]
+    if not diameters:
+        return ()
+    dual = len(diameters) == 2
     if dual and (
         abs(first.path[0][1].imag) < 0.85
         or abs(first.path[0][1] + rails[1].path[0][1]) > 1e-5
@@ -443,7 +447,7 @@ def opening_diameters(rails, sensor, notes, radius, hand_scale):
     if fraction <= 0 or tick >= start + fraction * (first.end - start):
         return ()
     traces = []
-    for q in rails:
+    for q in diameters:
         line = chord_pass(q, [sensor], tick, fraction)
         traces.append(Trace(q, (line,), (line,)))
     if not dual:

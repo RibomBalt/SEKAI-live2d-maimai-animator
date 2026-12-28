@@ -372,3 +372,32 @@ def test_low_wifi_spreads_between_the_displayed_rays(head, chord):
     assert any(len(r.get("rails", [])) == 4 for r in req)
     assert [n.export() for n in notes] == original
     assert not designs(notes, {**CFG, "slide_mode": "follow"})
+
+
+def test_early_c_uses_only_the_diameter_in_a_mixed_pair():
+    # The 2→5 and 4→8 stars launch with two key strikes. C arrives
+    # 3.8 ms later, too early for a separate press and return.
+    prefix = "&first=1\n&inote_5=(163){384}2x-5b[8:1]/4x-8b[8:1]" + "," * 96
+    _, notes = parse(prefix + "2b/4b>5p4[4:13],C1f,E")
+    c = next(n for n in notes if n.kind == "touch")
+    keys = [
+        n
+        for n in notes
+        if n.token in {"2b", "4b>5p4[4:13]"} and n.kind in {"star", "tap"}
+    ]
+    rails = [n for n in notes if n.kind == "slide" and n.start < c.start]
+    original = [q.export() for q in notes]
+    traces = designs(notes, CFG)
+    [tr] = [q for q in traces.values() if q.sensors]
+    assert tr.source is rails[1] and tr.fixed_clock
+    [(pad, time, source)] = tr.contacts()
+    assert pad is c and source is rails[1]
+    assert 0 < time - c.start < 1 / 60
+    assert abs(tr.passes[0].at(time)) * 340 < 60
+    arms, delays = arrange(notes, 9, traces=traces)
+    owners = {i: h for h, arm in enumerate(arms) for q in arm for i in q.events}
+    for rail, key in zip(rails, keys, strict=True):
+        assert owners[notes.index(rail)] == owners[notes.index(key)]
+    assert owners[notes.index(c)] == owners[notes.index(rails[1])]
+    assert str(notes.index(rails[0])) not in scheduled_paths(notes, delays, CFG)
+    assert [q.export() for q in notes] == original
