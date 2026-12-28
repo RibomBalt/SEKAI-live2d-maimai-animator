@@ -184,3 +184,30 @@ def focus_track(stage):
     eyes = smooth([target[min(i + 4, n - 1)] for i in range(n)], 3)
     head = smooth([target[min(i + 1, n - 1)] for i in range(n)], 7)
     return zip(eyes, head, blink_track(stage))
+
+
+def smile_track(stage):
+    """Focus on a rise in effort, then relax after the run, at 30 Hz.
+
+    An unbroken dense section should not keep the brow furrowed for the
+    entire chorus. Compare effort to the surrounding phrase. Give the
+    clearest releases a separate, slower smile and exhalation.
+    """
+    fast = smooth([r[4] for r in stage], 9)
+    slow = smooth(fast, 48)
+    n = len(fast)
+    falls = [fast[max(0, i - 13)] - fast[min(n - 1, i + 8)] for i in range(n)]
+    release = [0.0] * n
+    last = -90
+    for i, drop in enumerate(falls):
+        if drop < 0.27 or i - last < 78 or drop < max(falls[max(0, i - 14) : i + 15]):
+            continue
+        last = i
+        size = 0.45 + 0.55 * ease((drop - 0.27) / 0.37)
+        # The mouth reaches its widest point just after the shoulders settle.
+        for j in range(i, min(n, i + 50)):
+            release[j] = size * pulse((j - i - 13) / 30, 0.42, 1.18)
+    for effort, baseline, relief in zip(fast, slow, release, strict=True):
+        rise = ease((effort - baseline + 0.035) / 0.21)
+        focus = ease((effort - 0.68) / 0.29) * (0.18 + 0.82 * rise)
+        yield effort, focus, relief

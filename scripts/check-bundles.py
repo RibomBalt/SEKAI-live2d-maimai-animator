@@ -114,8 +114,8 @@ def workspace(base):
     return work
 
 
-def check(source, level, model, output, focus, cache):
-    sid = song_id(source_id(source), level, model)
+def check(source, level, model, config, output, focus, cache):
+    sid = song_id(source_id(source), level, model, config)
     work = workspace(sid)
     log = work / "check.log"
     clip = output / f"{source.stem}-d{level}.mp4"
@@ -211,7 +211,8 @@ def main():
         parser.error("--focus expects an object keyed by name-dN")
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    model = model_file(ROOT / Config.read(ROOT / "config/config.yml").model)
+    config = Config.read(ROOT / "config/config.yml")
+    model = model_file(ROOT / config.model)
     queue = []
     results = []
     for src in sources:
@@ -229,6 +230,7 @@ def main():
                 src,
                 d,
                 model,
+                config,
                 out,
                 focus.get(f"{src.stem}-d{d}"),
                 args.keep_cache,
@@ -247,7 +249,7 @@ def main():
                 KeyError,
                 subprocess.CalledProcessError,
             ) as err:
-                sid = song_id(source_id(src), d, model)
+                sid = song_id(source_id(src), d, model, config)
                 log = f"tmp/check-bundles/{sid}/check.log"
                 row.update(sid=sid, error=str(err), log=log)
                 status = f"FAIL {err} ({log})"

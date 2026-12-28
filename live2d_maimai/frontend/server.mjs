@@ -77,6 +77,7 @@ export async function serve(port = 0, preview) {
     return {
       id,
       model,
+      profile: s.profile,
       track,
       level: +level,
       preview,
@@ -86,16 +87,13 @@ export async function serve(port = 0, preview) {
       textures: Object.keys(s.files).filter((name) => name.startsWith("atlas")),
     };
   });
-  function rank(model) {
-    if (model === "v2_15nene_unit") return 0;
-    if (model === "15nene_unit") return 1;
-    return model === "仅谱面" ? 3 : 2;
+  function rank(song) {
+    const entry = catalog[song.id];
+    return entry.priority ?? (entry.files["model.moc3"] ? 1e6 : 1e6 + 1);
   }
   songs.sort(
     (a, b) =>
-      rank(a.model) - rank(b.model) ||
-      a.track.localeCompare(b.track) ||
-      b.level - a.level,
+      rank(a) - rank(b) || a.track.localeCompare(b.track) || b.level - a.level,
   );
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://localhost").pathname;

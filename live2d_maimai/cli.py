@@ -11,10 +11,11 @@ from pydantic import ValidationError
 from .backend import handplan
 from .backend.bundle import audio_duration, unpack
 from .backend.chart import difficulties, fields, parse
-from .backend.config import Config, Preview
+from .backend.config import Config, Preview, model_folder
 from .backend.ik import model_file, probe, reachability
 from .backend.motion import generate, schedule_score
 from .backend.phrasing import jack_pads
+from .backend.storage import exclusive, register, save
 from .backend.strokes import scheduled_paths
 
 OUT = Path("artifacts")
@@ -26,28 +27,48 @@ NAMES = {
 }
 
 
-def save(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    )
-
-
 def source_id(source):
     return NAMES.get(
         source.stem, hashlib.sha256(str(source.resolve()).encode()).hexdigest()[:12]
     )
 
 
-def song_id(base, level, model):
-    sid = f"{base}-d{level}"
+def model_suffix(model, config):
     if model is None:
-        sid += "-chart"
-    elif model.parent.name == "v2_15nene_unit":
-        sid += "-v2"
-    elif model.parent.name != "15nene_unit":
-        sid += "-" + hashlib.sha256(str(model.resolve()).encode()).hexdigest()[:8]
-    return sid
+        return "-chart"
+    profile = config.profile(model)
+    if profile and profile.suffix is not None:
+        return profile.suffix
+    path = config.model_path(model).resolve()
+    return "-" + hashlib.sha256(str(path).encode()).hexdigest()[:8]
+
+
+def song_id(base, level, model, config):
+    return f"{base}-d{level}" + model_suffix(model, config)
+
+
+def list_presets(config):
+    default = config.profile_name(config.model)
+    print("  预设  |  后缀  |  身体倍率 / 原点 Y / 掌面倍率  |  模型路径")
+    for name, profile in config.arm_profiles.items():
+        if not profile.path:
+            continue
+        cam = config.for_model(name).cabinet
+        framing = (
+            f"{cam.body_scale:g} / {cam.body_origin_y} / {cam.hand_scale:g}"
+            if cam
+            else "原生"
+        )
+        mark = "*" if default == name else " "
+        suffix = profile.suffix if profile.suffix is not None else "路径摘要"
+        try:
+            model_file(profile.path)
+            info = ""
+        except ValueError as exc:
+            info = f"  （不可用 {exc}）"
+        print(
+            f"{mark} {name}  |  {suffix or '无'}  |  {framing}  |  {profile.path}{info}"
+        )
 
 
 def plan_path(sid, source, target):
@@ -70,14 +91,14 @@ def protect(outputs, *inputs):
 
 
 def plan_only(args, config):
-    model = model_file(args.model or config.model)
+    model = model_file(config.model_path(args.model))
     config = config.for_model(model)
     CAT.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=CAT.parent) as cache:
         text = unpack(args.source, Path(cache))
         duration = audio_duration(Path(cache) / "track.mp3")
     meta, notes = parse(text, args.difficulty)
-    sid = song_id(source_id(args.source), meta["difficulty"], model)
+    sid = song_id(source_id(args.source), meta["difficulty"], model, config)
     target = plan_path(sid, args.plan_in, args.output)
     if args.template and not args.output:
         target = target.with_name("template.json")
@@ -120,9 +141,19 @@ def build(
         raise ValueError("No playable inote")
     for level in levels:
         meta, notes = parse(text, level)
-        publish(
-            meta, notes, config, model, rig, duration, media, base, output, **options
-        )
+        with exclusive(song_id(base, meta["difficulty"], model, config)):
+            publish(
+                meta,
+                notes,
+                config,
+                model,
+                rig,
+                duration,
+                media,
+                base,
+                output,
+                **options,
+            )
 
 
 def publish(
@@ -140,14 +171,14 @@ def publish(
     plan_out=None,
     max_attempts=3,
 ):
-    sid = song_id(base, meta["difficulty"], model)
+    sid = song_id(base, meta["difficulty"], model, config)
     chart = OUT / f"{sid}.chart.json"
     if model is None:
         chart = output or chart
     else:
         output = output or OUT / f"{sid}.motion3.json"
 
-    cfg = config.model_dump(exclude={"model", "arm_profiles"})
+    cfg = config.model_dump(exclude={"model", "arm_profiles", "face"})
     timing = []
     performance = {}
     files = {"chart.json": chart, "track.mp3": media / "track.mp3"}
@@ -194,15 +225,22 @@ def publish(
     )
     if (media / "bg.png").exists():
         files["bg.png"] = media / "bg.png"
-    catalog = json.loads(CAT.read_text()) if CAT.exists() else {}
     label = " · 仅谱面" if model is None else ""
-    if model and model.parent.name != "15nene_unit":
-        label = " · " + model.parent.name
-    catalog[sid] = {
+    name = config.profile_name(model)
+    profile = config.arm_profiles.get(name)
+    if model and (not profile or profile.suffix != ""):
+        label = " · " + files["model.moc3"].stem
+    entry = {
+        "native": bool(model and config.cabinet and config.cabinet.native),
         "title": f"{meta['title']} · {meta['difficulty']}{label}",
         "files": {k: str(v.resolve()) for k, v in files.items()},
     }
-    save(CAT, catalog)
+    if profile:
+        entry["profile"] = name
+        entry["priority"] = list(config.arm_profiles).index(name)
+        if profile.checks:
+            entry["checks"] = profile.checks.model_dump(exclude_none=True)
+    register(CAT, sid, entry)
     print(
         f"{sid}  {len(notes)} records  {duration:.4f}s  {output or chart}", flush=True
     )
@@ -220,6 +258,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", type=Path, default=Path("config/config.yml"))
     sub = ap.add_subparsers(dest="action", required=True)
+    costume = argparse.ArgumentParser(add_help=False)
+    costume.add_argument(
+        "--model-config", type=Path, help="选择或覆盖一个模型预设的 YAML 文件"
+    )
+    sub.add_parser(
+        "presets", parents=[costume], help="列出配置中可选的同族模型、取景和输出后缀"
+    )
     commands = {
         "generate": "生成 motion3 和同步预览",
         "plan": "仅拆解谱面，导出手序 JSON，不运行姿态求解",
@@ -228,18 +273,28 @@ def main():
         "probe": "测量手部可达性",
     }
     for name, help_text in commands.items():
-        cmd = sub.add_parser(name, help=help_text)
+        cmd = sub.add_parser(
+            name, parents=[] if name == "chart" else [costume], help=help_text
+        )
         if name in ("generate", "batch", "chart"):
             cmd.add_argument(
                 "--note-speed", type=float, help="音符流速，每秒经过的判定环半径数"
             )
             cmd.add_argument("--note-size", type=float, help="音符大小倍率")
         if name != "chart":
-            cmd.add_argument("--model", type=Path, help="模型目录或 model3.json")
+            models = cmd.add_mutually_exclusive_group() if name == "probe" else cmd
+            models.add_argument(
+                "--model", type=Path, help="预设名、模型目录或 model3.json"
+            )
         if name == "batch":
             cmd.add_argument("--all-difficulties", action="store_true")
         if name == "probe":
-            cmd.add_argument("--all-models", action="store_true")
+            models.add_argument(
+                "--all-models", action="store_true", help="探测当前模型的同级目录"
+            )
+            models.add_argument(
+                "--all-presets", action="store_true", help="仅探测配置中有路径的预设"
+            )
         if name in ("generate", "chart", "plan"):
             cmd.add_argument("source", type=Path)
             cmd.add_argument("-d", "--difficulty", type=int)
@@ -351,6 +406,7 @@ def run(ap, args):
             outputs,
             args.source,
             args.config,
+            getattr(args, "model_config", None),
             getattr(args, "plan_in", None),
             getattr(args, "model", None),
         )
@@ -399,14 +455,24 @@ def run(ap, args):
     if args.action == "report":
         from .backend.report import report
 
-        report()
+        report(config=Config.read(args.config))
         return
     if args.action == "verify":
         from .backend.verify import verify_all
 
         verify_all(args.songs, args.strict_frames, args.strict_slides)
         return
-    config = Config.read(args.config)
+    custom = getattr(args, "model_config", None)
+    config = Config.read(args.config, custom)
+    if (
+        custom
+        and getattr(args, "model", None)
+        and config.profile_name(args.model) != config.profile_name(config.model)
+    ):
+        ap.error("--model 和 --model-config 选择了不同的模型预设")
+    if args.action == "presets":
+        list_presets(config)
+        return
     if args.action == "plan":
         plan_only(args, config)
         return
@@ -426,21 +492,24 @@ def run(ap, args):
         build(args.source, config, None, None, args.difficulty, args.output)
         return
     if args.action == "probe":
-        targets = (
-            sorted(
-                Path("public/models/15nene").glob("*/*.model3.json"),
-                key=lambda p: (p.parent.name != "v2_15nene_unit", p),
+        if args.all_models:
+            folder = model_folder(config.model)
+            targets = sorted(
+                folder.parent.glob("*/*.model3.json"),
+                key=lambda p: (p.parent != folder, p),
             )
-            if args.all_models
-            else [args.model or config.model]
-        )
+        elif args.all_presets:
+            targets = [p.path for p in config.arm_profiles.values() if p.path]
+        else:
+            targets = [args.model or config.model]
         report = {}
         for target in targets:
             model, rig = probe(target, config)
-            report[model.parent.name] = reachability(
-                model, rig, config.for_rig(rig, model)
-            )
-        if args.all_models:
+            name = config.profile_name(model) or model.parent.name
+            report[name] = reachability(model, rig, config.for_rig(rig, model))
+        if args.all_presets:
+            save(OUT / "evidence" / "presets.json", report)
+        elif args.all_models:
             save(OUT / "evidence" / "reachability.json", report)
         if not report or max(r["maximum_px"] for r in report.values()) > 24:
             raise SystemExit(1)

@@ -1,4 +1,5 @@
-model: public/models/15nene/v2_15nene_unit
+# Change this line to select a preset. See docs/MODELS.md.
+model: v2_15nene_unit
 center: [960, 598]
 radius: 340
 scale: 3000
@@ -9,6 +10,8 @@ slide_mode: adaptive
 star_clock: chart
 # Anticipation, weight transfer, impact, recovery and hand opening.
 dynamics: true
+# Broad closed-mouth smile. Use expressions: false to disable the entire layer.
+face: {smile: 0.90, smile_form: 0.50, opening: 1.0}
 
 # TAPs, star heads, holds and TOUCH appear 1.28 / note_speed seconds early.
 # Speed is in ring radii per second. Size is relative to the old 64 px
@@ -29,24 +32,59 @@ cabinet:
   posture: true
   articulation: true
 
-# Both unit costumes use the same deeper stance. Other rigs keep the
-# independently measured projection above unless explicitly configured.
+# A preset can override the shared palm bindings and camera framing.
+# Entries are listed in preview and report order. Shoulder/cuff landmarks
+# are used only by the independent WebGL checks, never to drive the pose.
 arm_profiles:
-  15nene_unit: &unit_arm_geometry
-    # One motion drives both the unmodified model and the cabinet view.
-    native: {center_y: 702, radius: 204}
-    upper_length: 420
-    forearm_length: 375
-    reach_depth: 470
-    stabilize_elbows: true
-    palm_slides: true
-    # Mirrored vertex offset from the broad contact patch, outward and up.
-    touch_offset_px: [14, 10]
   v2_15nene_unit:
-    <<: *unit_arm_geometry
-    # Axial cloth depth as a fraction of upper arm length. The bell
-    # and shoulder cap stay together when the arm points at the camera.
+    path: public/models/15nene/v2_15nene_unit
+    suffix: "-v2"
+    <<: &unit_arm_geometry
+      native: {center_y: 702, radius: 204}
+      upper_length: 420
+      forearm_length: 375
+      reach_depth: 470
+      stabilize_elbows: true
+      palm_slides: true
+      # Mirrored vertex offset from the broad contact patch, outward and up.
+      touch_offset_px: [14, 10]
+    # Axial cloth depth as a fraction of upper arm length.
     sleeve_drop: 0.46
+    checks:
+      shoulders: [[[20, 343], [367, 369, 371]], [[32, 344], [338, 340, 346]]]
+      cuffs:
+        arms:
+          - [72, 23, 16, 43, 20, 343, 367, 369, 370, 371, 373, 106, 108, 3]
+          - [202, 345, 346, 338, 340, 32, 344, 45, 46, 47, 372, 200, 157, 10]
+        masks: [[23, 368], [46, 339]]
+        bodice: [96, 294, 293, 292, 291, 290, 289, 333, 276]
+        front: [[367, 369], [338, 340]]
+        limit_px: 24
+  15nene_unit:
+    <<: *unit_arm_geometry
+    path: public/models/15nene/15nene_unit
+    suffix: ""
+    checks:
+      shoulders: [[[253], [251]], [[57], [229]]]
+  v2_14emu_unit:
+    <<: *unit_arm_geometry
+    path: public/ref-models/14emu/v2_14emu_unit
+    suffix: "-emu-v2"
+    # 14emu face_normal_01, face_smile_01, face_smile_02. A blink
+    # on the third pose gives face_smile_03. No speech or lip scaling.
+    face:
+      smile: 1.0
+      opening: 0.22
+      poses:
+        mouth_form: [0, 0.5, 1]
+        eye_form: [0, -1, -1]
+        eye_smile: [0, 1, 1]
+        brow_form: [0.2, 0, 0]
+        cheek02: [1, 1, 1]
+    framing: {body_scale: 1678, body_origin_y: 789, hand_scale: 1861}
+    sleeve_drop: 0.46
+    checks:
+      shoulders: [[[ArtMesh], [276]], [[10], [358]]]
 
 # Model right hand (screen left), then model left hand.
 arms:

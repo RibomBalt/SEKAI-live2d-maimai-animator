@@ -1,4 +1,4 @@
-"""Generation of the two unit rigs, including the bare-model path."""
+"""Generation of the configured unit rigs, including the bare-model path."""
 
 from cmath import phase, rect
 from math import cos, pi, radians, sin
@@ -14,10 +14,17 @@ from live2d_maimai.backend.plan import Task, impact_offset
 from live2d_maimai.backend.unit import UnitArm
 
 
-@pytest.fixture(scope="module", params=["v2_15nene_unit", "15nene_unit"])
+@pytest.fixture(
+    scope="module", params=["v2_15nene_unit", "15nene_unit", "v2_14emu_unit"]
+)
 def unit(request):
     config = Config.read()
-    model, rig = probe(config.model.parent / request.param, config)
+    if (
+        not config.model_path(request.param).exists()
+        and request.param == "v2_14emu_unit"
+    ):
+        pytest.skip("Optional reference model absent")
+    model, rig = probe(request.param, config)
     return rig, config.for_rig(rig, model)
 
 
@@ -25,7 +32,9 @@ def test_native_circle_is_a_uniform_view_change(unit):
     _, cfg = unit
     cam = cfg.cabinet
     plane = cam.native
-    assert plane.radius == cfg.radius * cam.body_scale / cfg.scale
+    assert plane.radius == pytest.approx(
+        cfg.radius * cam.body_scale / cfg.scale, abs=1e-9
+    )
     assert plane.center_y == pytest.approx(
         cam.body_origin_y + (cfg.center[1] - cfg.origin_y) * cam.body_scale / cfg.scale
     )

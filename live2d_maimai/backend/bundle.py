@@ -7,6 +7,8 @@ from contextlib import nullcontext
 from pathlib import Path
 from zipfile import ZipFile
 
+from .storage import staged
+
 
 def unpack(source, folder):
     source = Path(source)
@@ -39,7 +41,8 @@ def unpack(source, folder):
                 continue
             with (
                 src.open(key) if archive else (source / key).open("rb") as stream,
-                dest.open("wb") as out,
+                staged(dest) as candidate,
+                candidate.open("wb") as out,
             ):
                 shutil.copyfileobj(stream, out)
     return (folder / "maidata.txt").read_text(encoding="utf-8-sig")

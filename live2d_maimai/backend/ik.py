@@ -7,6 +7,8 @@ from collections import defaultdict
 from math import ceil, floor
 from pathlib import Path
 
+from .storage import exclusive, staged
+
 WEB = Path(__file__).resolve().parents[1] / "frontend"
 
 
@@ -19,12 +21,15 @@ def model_file(model):
         model = files[0]
     if not model.is_file():
         raise ValueError(f"找不到模型文件 {model}")
+    if not model.name.endswith(".model3.json"):
+        raise ValueError(f"请指定 .model3.json 文件或模型目录 {model}")
     return model
 
 
 def probe(model, config):
+    model = model_file(config.model_path(model))
+    config = config.for_model(model)
     profile = json.dumps(config.model_dump(include={"arms"})["arms"])
-    model = model_file(model)
     refs = json.loads(model.read_text())["FileReferences"]
     moc = model.parent / refs["Moc"]
     digest = hashlib.sha256(
@@ -34,12 +39,27 @@ def probe(model, config):
         + Path("public/live2dcubismcore.min.js").read_bytes()
     ).hexdigest()
     cache = Path("tmp") / f"{digest}.json"
-    cache.parent.mkdir(exist_ok=True)
     if not cache.exists():
-        subprocess.run(
-            ["node", WEB / "browser.mjs", "probe", moc, cache, profile], check=True
+        with exclusive(f"probe-{digest}"):
+            if not cache.exists():
+                with staged(cache) as target:
+                    subprocess.run(
+                        ["node", WEB / "browser.mjs", "probe", moc, target, profile],
+                        check=True,
+                    )
+    rig = json.loads(cache.read_text())
+    preset = config.profile(model)
+    if (
+        preset
+        and preset.native
+        and config.cabinet
+        and config.cabinet.articulation
+        and not config.for_rig(rig, model).cabinet.native
+    ):
+        raise ValueError(
+            f"模型 {model} 缺少预设要求的 unit 关节或参数范围，请校对绑定或关闭 native"
         )
-    return model, json.loads(cache.read_text())
+    return model, rig
 
 
 def clamp(x, limit):

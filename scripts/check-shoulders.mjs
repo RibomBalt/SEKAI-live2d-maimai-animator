@@ -5,25 +5,7 @@ import fs from "node:fs";
 import { serve } from "../live2d_maimai/frontend/server.mjs";
 import { launch } from "../live2d_maimai/frontend/chrome.mjs";
 
-// Independent landmarks on the two supplied atlases. The camera itself
-// discovers the moving layers by probing the model, without this list.
-const parts = {
-  v2_15nene_unit: [
-    [
-      [20, 343],
-      [367, 369, 371],
-    ],
-    [
-      [32, 344],
-      [338, 340, 346],
-    ],
-  ],
-  "15nene_unit": [
-    [[253], [251]],
-    [[57], [229]],
-  ],
-};
-
+// Landmarks come from the preset and are independent of layer discovery.
 async function check({ song, texture, names }) {
   if (window.failure) throw Error(window.failure);
   const { data, rig } = demo,
@@ -87,7 +69,7 @@ async function check({ song, texture, names }) {
   const layers = names.map((groups) =>
     groups.map((ids) =>
       ids.map((name) => {
-        const id = "ArtMesh" + name;
+        const id = typeof name === "number" ? "ArtMesh" + name : name;
         const i = d.ids.indexOf(id);
         if (i < 0 || d.maskCounts[i] || d.textureIndices[i] !== 0)
           throw Error("Invalid seam mesh " + id);
@@ -200,8 +182,7 @@ try {
   const songs = await (await fetch(base + "/songs")).json();
   if (ids.length === 1 && ids[0] === "--all-difficulties") {
     ids.length = 0;
-    for (const { id, model } of songs)
-      if (Object.hasOwn(parts, model)) ids.push(id);
+    for (const { id } of songs) if (catalog[id].checks?.shoulders) ids.push(id);
     if (!ids.length)
       throw Error("Generate unit motions before checking the shoulders");
   } else if (!ids.length) {
@@ -209,12 +190,15 @@ try {
   }
   for (const song of ids) {
     const entry = songs.find((s) => s.id === song);
-    if (!entry?.verified || !Object.hasOwn(parts, entry.model))
-      throw Error("Run maimai verify on a supported unit model first: " + song);
+    const names = catalog[song]?.checks?.shoulders;
+    if (!names)
+      throw Error(
+        "Generate with checks.shoulders in the selected preset: " + song,
+      );
+    if (!entry?.verified) throw Error("Run maimai verify first: " + song);
     const folder = "artifacts/evidence/" + song;
     const report = JSON.parse(fs.readFileSync(folder + "/report.json", "utf8"));
-    const texture = entry.textures[0],
-      names = parts[entry.model];
+    const texture = entry.textures[0];
     const page = await br.newPage();
     await page.goto(base + "/?song=" + song);
     await page.waitForFunction(() => window.demo || window.failure);

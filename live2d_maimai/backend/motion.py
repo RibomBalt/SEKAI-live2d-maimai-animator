@@ -1,8 +1,9 @@
 import sys
 
 from . import dynamics, handplan, palms, posture
-from .articulation import bake_projection, gesture
+from .articulation import bake_projection, ease, gesture
 from .clearance import coordinate, reach_over, rim_transfers, stagger_elbows, wind_up
+from .config import FaceStyle
 from .hands import flourishes, look_down, timeline
 from .ik import Arm
 from .plan import PoseError, ScheduleError, arrange
@@ -111,11 +112,33 @@ def costume_motion(stage, faces):
         params.update({k: fade * max(-0.4, min(0.4, v)) for k, v in values.items()})
 
 
-def expression(stage, duration):
+def smile_pose(poses, level, blink, opening, fade):
+    """Interpolate the actor's expression poses, with an independent blink."""
+    i = int(level > 1)
+    weight = ease(level - i)
+
+    def sample_pose(values):
+        return fade * (values[i] + (values[i + 1] - values[i]) * weight)
+
+    channels = {
+        "ParamMouthForm": sample_pose(poses.mouth_form),
+        "ParamMouthOpenY": fade * opening,
+        "ParamCheek02": sample_pose(poses.cheek02),
+    }
+    for side in "LR":
+        channels[f"ParamEye{side}Open"] = 1 - fade * blink
+        channels[f"ParamEye{side}Form"] = sample_pose(poses.eye_form)
+        channels[f"ParamEye{side}Smile"] = sample_pose(poses.eye_smile)
+        channels[f"ParamBrow{side}Form"] = sample_pose(poses.brow_form)
+    return channels
+
+
+def expression(stage, duration, style=None):
     """Fixate before the reach and relax the face as the phrase resolves."""
     lag = 0.0
-    for row, (gaze, head, blink) in zip(
-        stage, dynamics.focus_track(stage), strict=True
+    style = style or FaceStyle()
+    for row, (gaze, head, blink), (effort, focus, relief) in zip(
+        stage, dynamics.focus_track(stage), dynamics.smile_track(stage), strict=True
     ):
         t, lean, _, pressure, energy, pulse, *turn = row
         yaw = turn[0] if turn else 0
@@ -124,39 +147,76 @@ def expression(stage, duration):
         lag += 0.16 * (head.real - lag)
         sway = fade * 0.59 * (lag - head.real)
         tension = 0.72 * energy + 0.28 * pulse
+        # Lift the corners across a phrase, not once per note. Keep a
+        # small smile even during steady work. The peak of the smile is
+        # inside the MouthForm range on many rigs; the maximum is an O.
+        warmth = min(
+            1, 0.88 - 0.09 * effort - 0.57 * focus + 0.16 * breath + 0.48 * relief
+        )
+        face = {
+            "ParamAngleZ": fade
+            * (-4.1 * head.real - 0.39 * lean + 1.25 * (0.5 - breath)),
+            "ParamAngleX": fade * (11.4 * head.real + 2.2 * lag - 0.33 * yaw),
+            "ParamAngleY": -fade
+            * (
+                2.15
+                + 4.6 * energy
+                + 8.4 * head.imag
+                + 1.45 * pulse
+                + 1.6 * (0.5 - breath)
+            ),
+            "ParamEyeballY": -fade * (0.23 + 0.47 * gaze.imag),
+            "ParamEyeballX": fade * (0.59 * gaze.real - 0.15 * lag),
+            "ParamHairFront": sway * 0.8,
+            "ParamHairSide": sway * 0.76,
+            "ParamHairBack": sway * 0.4,
+            "ParamSkirtSwing": -sway * 0.51,
+        }
+        if style.poses and style.smile:
+            # The authored poses already set the expression of the whole
+            # face. Leave lip scale, brow offsets and extra blush at rest.
+            level = style.smile * (min(1, (warmth - 0.18) / 0.76) + relief)
+            opening = style.opening * style.smile * relief**2
+            face.update(smile_pose(style.poses, level, blink, opening, fade))
+            yield t, face
+            continue
+
+        smile = fade * style.smile * warmth
+        brighten = fade * style.smile * relief
+        brow = (
+            fade * (0.1 - 0.33 * tension)
+            + smile * (0.23 + 0.09 * effort)
+            + 0.10 * brighten
+        )
+        angle = fade * (0.08 - 0.29 * energy) + 0.23 * smile * effort
         lids = 1 - fade * (0.99 * blink + 0.085 * tension * (1 - blink))
-        yield (
-            t,
+        lids += (1 - blink) * (0.075 * smile + 0.018 * brighten)
+        old_form = fade * (0.31 + 0.14 * breath - 0.37 * energy)
+        exhale = (1 - breath) ** 2
+        opening = (0.032 + 0.14 * energy) * (0.24 + 0.54 * (1 - breath) + 0.21 * pulse)
+        happy = (0.018 + 0.11 * exhale + 0.04 * effort + 0.30 * relief) * style.opening
+        face.update(
             {
-                "ParamAngleZ": fade
-                * (-4.1 * head.real - 0.39 * lean + 1.25 * (0.5 - breath)),
-                "ParamAngleX": fade * (11.4 * head.real + 2.2 * lag - 0.33 * yaw),
-                "ParamAngleY": -fade
-                * (
-                    2.15
-                    + 4.6 * energy
-                    + 8.4 * head.imag
-                    + 1.45 * pulse
-                    + 1.6 * (0.5 - breath)
-                ),
-                "ParamMouthForm": fade * (0.31 + 0.14 * breath - 0.37 * energy),
+                "ParamMouthForm": (1 - style.smile) * old_form
+                + style.smile_form * smile,
                 "ParamMouthOpenY": fade
-                * (0.032 + 0.14 * energy)
-                * (0.24 + 0.54 * (1 - breath) + 0.21 * pulse),
+                * ((1 - style.smile) * opening + style.smile * happy),
+                "ParamMouthScaleX": 0.80 * smile + 0.16 * brighten,
+                "ParamMouthScaleY": 0.38 * smile + 0.23 * brighten,
+                "ParamCheek": 0.16 * smile + 0.22 * brighten,
                 "ParamEyeLOpen": lids,
                 "ParamEyeROpen": lids,
-                "ParamEyeballY": -fade * (0.23 + 0.47 * gaze.imag),
-                "ParamEyeballX": fade * (0.59 * gaze.real - 0.15 * lag),
-                "ParamBrowLY": fade * (0.1 - 0.33 * tension + 0.065 * pressure.real),
-                "ParamBrowRY": fade * (0.1 - 0.33 * tension - 0.065 * pressure.real),
-                "ParamBrowLAngle": fade * (0.08 - 0.29 * energy),
-                "ParamBrowRAngle": fade * (0.08 - 0.29 * energy),
-                "ParamHairFront": sway * 0.8,
-                "ParamHairSide": sway * 0.76,
-                "ParamHairBack": sway * 0.4,
-                "ParamSkirtSwing": -sway * 0.51,
-            },
+                "ParamEyeLSmile": 0.76 * smile + 0.22 * brighten,
+                "ParamEyeRSmile": 0.76 * smile + 0.22 * brighten,
+                "ParamBrowLY": brow + 0.065 * fade * pressure.real,
+                "ParamBrowRY": brow - 0.065 * fade * pressure.real,
+                "ParamBrowLForm": 0.84 * smile,
+                "ParamBrowRForm": 0.84 * smile,
+                "ParamBrowLAngle": angle,
+                "ParamBrowRAngle": angle,
+            }
         )
+        yield t, face
 
 
 def joint_keys(points, tasks, solve):
@@ -467,7 +527,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
             if name in changed:
                 continue
             curves.append(curve(name, [(0, value)], duration, ranges))
-    faces = list(expression(stage, duration)) if config.expressions else []
+    faces = list(expression(stage, duration, config.face)) if config.expressions else []
     look_down(faces, breaks)
     if faces and "ParamHairSideA" in ranges and "ParamHairBackA" in ranges:
         costume_motion(stage, faces)

@@ -186,7 +186,7 @@ def test_exchange_only_at_a_shared_vertex_of_both_outer_arcs():
 
 def test_low_key_tucks_the_arm_and_shortens_only_the_projection():
     cfg = Config.read()
-    cam = cfg.cabinet.model_copy(update=dict(cfg.arm_profiles["v2_15nene_unit"]))
+    cam = cfg.for_model(cfg.model).cabinet
     palm = 320j
     heading = low_bearing(palm, -6, cam)
     elbow = predict_elbow(palm, 0j, heading, -4, 0, cam)
@@ -198,7 +198,7 @@ def test_low_key_tucks_the_arm_and_shortens_only_the_projection():
 
 def test_rapid_low_sweep_reserves_lateral_reach_without_wrist_twist():
     cfg = Config.read()
-    cam = cfg.cabinet.model_copy(update=dict(cfg.arm_profiles["v2_15nene_unit"]))
+    cam = cfg.for_model(cfg.model).cabinet
     palm = 150 + 384j
     bend = -2
     relaxed = projectable_bearing(palm, 0, bend, cam)
@@ -251,7 +251,7 @@ def test_rapid_outer_arc_eases_into_tangent_without_cutting_or_extending(delay):
 
 def test_outer_hold_keeps_the_wrapped_feasible_arm_sector():
     cfg = Config.read()
-    cam = cfg.cabinet.model_copy(update=dict(cfg.arm_profiles["v2_15nene_unit"]))
+    cam = cfg.for_model(cfg.model).cabinet
     # A small shift of the shoulder as the opposite hand strikes must not
     # rotate the planted forearm through the other end of the reach cone.
     for y in range(145, 165):

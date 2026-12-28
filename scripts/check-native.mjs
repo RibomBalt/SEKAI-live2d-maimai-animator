@@ -380,17 +380,16 @@ const args = process.argv.slice(2);
 const digest = (f) =>
   createHash("sha256").update(fs.readFileSync(f)).digest("hex");
 try {
-  const all = Object.keys(catalog).filter((id) =>
-    catalog[id].files["model.moc3"]?.match(/\/(v2_)?15nene_unit\.moc3$/),
-  );
+  const all = Object.keys(catalog).filter((id) => catalog[id].native);
   const songs =
     args[0] === "--all-difficulties"
       ? all
       : args.length
         ? args
         : all.filter((id) =>
-            /^(7-wonders-d5|tsunagite-d6|umiyuri-d5)(-v2)?$/.test(id),
+            /^(7-wonders-d5|tsunagite-d6|umiyuri-d5)(-|$)/.test(id),
           );
+  if (!songs.length) throw Error("Generate and verify a native motion first");
   for (const song of songs) {
     const { files } = catalog[song];
     const path = "artifacts/evidence/" + song + "/",

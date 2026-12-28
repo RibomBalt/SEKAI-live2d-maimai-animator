@@ -11,6 +11,7 @@ import yaml
 
 from live2d_maimai.backend.chart import parse
 from live2d_maimai.backend.config import Config
+from live2d_maimai.backend.ik import model_file
 from live2d_maimai.backend.phrasing import shift
 from live2d_maimai.backend.report import digest
 from live2d_maimai.backend.verify import (
@@ -22,6 +23,7 @@ from live2d_maimai.backend.verify import (
     summarize,
     ticks,
 )
+from live2d_maimai.cli import model_suffix
 
 
 def read(root, song):
@@ -145,7 +147,11 @@ def compare(song, reference):
     }
 
 
-def record(reference, model, *, neutral=False):
+def record(reference, config, *, neutral=False):
+    path = model_file(config.model)
+    moc = json.loads(path.read_text(encoding="utf-8"))["FileReferences"]["Moc"]
+    model = Path(moc).stem
+    suffix = model_suffix(path, config)
     catalog = json.loads((reference / "tmp/catalog.json").read_text())
     songs = sorted(
         s
@@ -172,29 +178,44 @@ def record(reference, model, *, neutral=False):
         ),
         "songs": {s: compare(s, reference) for s in songs},
     }
-    suffix = "-v2" if model == "v2_15nene_unit" else ""
     name = "posture" if neutral else "contacts"
     out = Path(f"artifacts/evidence/{name}-comparison{suffix}.json")
     out.write_text(json.dumps(data, indent=2) + "\n")
     print(out)
+    return songs
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--legacy", action="store_true", help="Check 15nene_unit")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--legacy", action="store_true", help="Check the preset with no suffix"
+    )
+    selection.add_argument("--model", help="Preset name, directory or model3.json")
+    selection.add_argument("--model-config", type=Path, help="Select one preset YAML")
     parser.add_argument(
         "--reference",
         type=Path,
         help="Compare to an existing verified project instead of regenerating",
     )
     args = parser.parse_args()
-    model = "15nene_unit" if args.legacy else "v2_15nene_unit"
-    if args.reference:
-        record(args.reference, model)
-        return
-    cfg = Config.read().model_dump(mode="json")
+    config = Config.read(model_config=args.model_config)
     if args.legacy:
-        cfg["model"] = "public/models/15nene/15nene_unit"
+        args.model = next(
+            (
+                key
+                for key, profile in config.arm_profiles.items()
+                if profile.suffix == ""
+            ),
+            None,
+        )
+        if not args.model:
+            parser.error("No preset with an empty suffix")
+    config.model = model_file(config.model_path(args.model)).resolve()
+    if args.reference:
+        record(args.reference, config)
+        return
+    cfg = config.model_dump(mode="json")
     cfg["cabinet"]["posture"] = False
     cfg["expressions"] = False
     with TemporaryDirectory(dir="tmp") as temp:
@@ -205,9 +226,8 @@ def main():
         (root / "config/config.yml").write_text(yaml.safe_dump(cfg))
         for command in ("batch", "verify"):
             subprocess.run(["maimai", command], cwd=root, check=True)
-        record(root, model, neutral=True)
-        for song in ("tsunagite-d6-v2", "tsunagite-d6"):
-            if (root / "artifacts" / f"{song}.motion3.json").is_file():
+        for song in record(root, config, neutral=True):
+            if song.startswith("tsunagite-d6"):
                 subprocess.run(
                     ["node", Path(__file__).with_name("compare.mjs"), root, song],
                     check=True,

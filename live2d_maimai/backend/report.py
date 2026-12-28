@@ -3,9 +3,12 @@
 import csv
 import hashlib
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 from statistics import median
+
+from .config import Config, model_folder
 
 
 def digest(path):
@@ -577,8 +580,13 @@ def slide_index(root, rows, filename):
         )
 
 
+def output_suffix(song):
+    match = re.search(r"-d[0-9]+(?P<suffix>-[a-zA-Z0-9_-]+)?$", song)
+    return (match["suffix"] or "") if match else ""
+
+
 def compare_technique(root, rows):
-    suffix = "-v2" if rows[0]["model"] == "v2_15nene_unit.moc3" else ""
+    suffix = output_suffix(rows[0]["song"])
     summary = root / f"evidence/technique{suffix}.json"
     if not summary.exists():
         return
@@ -918,7 +926,7 @@ def joints(root, rows):
 
 def evidence(root, rows):
     hashes = {r["song"]: r["motion_sha256"] for r in rows}
-    suffix = "-v2" if rows[0]["model"] == "v2_15nene_unit.moc3" else ""
+    suffix = output_suffix(rows[0]["song"])
     links = []
     for song, name, caption in [
         ("tsunagite-d6", "jacks", "17 连内外键"),
@@ -1166,14 +1174,17 @@ def pictures(root, videos):
                 yield f"[独立谱面和手元的四色触摸长按]({ref})"
 
 
-def report(root=Path("artifacts")):
+def report(root=Path("artifacts"), config=None):
     # Never count a chart twice in a model's accuracy totals.
     groups = defaultdict(list)
     for r in measured(root):
         groups[Path(r["model"]).stem].append(r)
     if not groups:
         raise ValueError("No matching reports")
-    first = ("v2_15nene_unit", "15nene_unit")
+    profiles = (config or Config.read()).arm_profiles
+    first = [
+        model_folder(p.path).name if p.path else name for name, p in profiles.items()
+    ]
     order = [m for m in first if m in groups] + sorted(groups.keys() - set(first))
     files = {
         m: ("RESULTS.md" if i == 0 else f"RESULTS-{m}.md") for i, m in enumerate(order)

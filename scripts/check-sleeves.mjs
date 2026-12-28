@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { launch } from "../live2d_maimai/frontend/chrome.mjs";
 import { serve } from "../live2d_maimai/frontend/server.mjs";
 
-async function inspect({ song, textures, native }) {
+async function inspect({ song, textures, native, checks }) {
   const { loadModel } = await import("/core.js");
   const { renderer, player, nativeView } = await import("/renderer.js");
   const base = "/data/" + song + "/";
@@ -23,19 +23,13 @@ async function inspect({ song, textures, native }) {
 
   // Independent landmarks on the V2 costume. Exclude the torso and hair
   // so they cannot cover a failure. Keep both forearms in front.
-  const arms = [
-    [72, 23, 16, 43, 20, 343, 367, 369, 370, 371, 373, 106, 108, 3],
-    [202, 345, 346, 338, 340, 32, 344, 45, 46, 47, 372, 200, 157, 10],
-  ];
+  const { arms, masks, bodice, front, limit_px: limit } = checks.cuffs;
   function mesh(n) {
-    const index = d.ids.indexOf("ArtMesh" + n);
+    const index = d.ids.indexOf(typeof n === "number" ? "ArtMesh" + n : n);
     if (index < 0) throw Error("Missing sleeve test mesh " + n);
     return index;
   }
-  for (const [h, [skin, stencil]] of [
-    [23, 368],
-    [46, 339],
-  ].entries()) {
+  for (const [h, [skin, stencil]] of masks.entries()) {
     const i = mesh(stencil);
     if (!d.masks[mesh(skin)].includes(i)) throw Error("Unexpected sleeve clip");
     if (
@@ -94,18 +88,9 @@ async function inspect({ song, textures, native }) {
   // looks detached. On the most inward reach in each half-second bin
   // compare actual framebuffer colours with and without the cap.
   function visibility() {
-    const caps = [
-      [20, 343],
-      [32, 344],
-    ].map((row) => row.map(mesh));
-    const front = [96, 294, 293, 292, 291, 290, 289, 333, 276].map(mesh);
+    const caps = checks.shoulders.map(([cap]) => cap.map(mesh));
     const show = caps.map(
-      (c, k) =>
-        new Set([
-          ...front,
-          ...c,
-          ...[k === 0 ? 367 : 338, k === 0 ? 369 : 340].map(mesh),
-        ]),
+      (c, k) => new Set([...bodice.map(mesh), ...c, ...front[k].map(mesh)]),
     );
     const frame = pixels.slice();
     function compare(t, k, whole) {
@@ -145,8 +130,6 @@ async function inspect({ song, textures, native }) {
     };
   }
   const frames = Math.ceil(60 * duration - 1e-8);
-  // About one third of the width of the elbow on this costume.
-  const limit = 24;
   const values = [];
   const peaks = new Map();
   for (let i = 0; i < frames; i++) {
@@ -194,20 +177,23 @@ try {
     ids.splice(
       0,
       ids.length,
-      ...songs.filter((s) => s.model === "v2_15nene_unit").map((s) => s.id),
+      ...songs.filter((s) => catalog[s.id].checks?.cuffs).map((s) => s.id),
     );
   if (!ids.length)
     ids.push("7-wonders-d5-v2", "tsunagite-d6-v2", "umiyuri-d5-v2");
   for (const song of ids) {
     const entry = songs.find((s) => s.id === song);
-    if (entry?.model !== "v2_15nene_unit" || !entry.verified)
-      throw Error("Verify a V2 unit motion first: " + song);
+    const checks = catalog[song]?.checks;
+    if (!checks?.cuffs)
+      throw Error("Generate with checks.cuffs in the selected preset: " + song);
+    if (!entry?.verified) throw Error("Run maimai verify first: " + song);
     const page = await br.newPage();
     await page.goto(base + "/cubism.js");
     await page.addScriptTag({ url: "/cubism.js" });
     const file = catalog[song].files;
     const result = {
       song,
+      checks,
       method:
         "60 Hz WebGL replay of both V2 sleeves and arms only. Largest contiguous pink square, measured at 1:3 scale. The cap must also be visible over the bodice at inward reach peaks. Full-frame visibility includes intentional hair and forearm occlusion.",
       motion_sha256: sha(file["motion.json"]),
@@ -225,6 +211,7 @@ try {
       const mode = native ? "native" : "cabinet";
       const data = await page.evaluate(inspect, {
         song,
+        checks,
         textures: entry.textures,
         native,
       });

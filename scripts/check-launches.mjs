@@ -361,11 +361,7 @@ try {
   const all = await (await fetch(base + "/songs")).json();
   if (ids.length === 1 && ids[0] === "--all-difficulties") {
     ids.length = 0;
-    ids.push(
-      ...all
-        .filter((s) => ["v2_15nene_unit", "15nene_unit"].includes(s.model))
-        .map((s) => s.id),
-    );
+    ids.push(...all.filter((s) => s.profile).map((s) => s.id));
     if (!ids.length)
       throw Error("Generate motions before checking slide timing");
   }

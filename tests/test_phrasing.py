@@ -316,7 +316,7 @@ def test_side_reach_relaxes_the_waist_without_changing_contact():
 @pytest.mark.parametrize("side", [0, 1])
 def test_v2_elbow_anticipation_leaves_wrist_flexion_and_lift_intact(side):
     cfg = Config.read()
-    camera = cfg.cabinet.model_copy(update=dict(cfg.arm_profiles["v2_15nene_unit"]))
+    camera = cfg.for_model(cfg.model).cabinet
     quiet = cfg.model_copy(
         update={"cabinet": camera.model_copy(update={"stabilize_elbows": False})}
     )
