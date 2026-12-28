@@ -277,3 +277,20 @@ def test_long_hold_braces_without_locking_or_moving_contacts():
     assert angles[40] == -77 - 20 * (clocks[40] - 1)
     assert 4 < angles[60] - angles[140] < 10
     assert angles[160] == -77 - 20 * (clocks[160] - 1)
+
+
+def test_wide_shared_slide_release_begins_after_the_tail():
+    from live2d_maimai.backend.articulation import Linear
+    from live2d_maimai.backend.plan import Task
+
+    rail = score("2p6[8:1]", 4)[-1]
+    stroke = Task.from_note(rail)
+    stroke.broad = True
+    stroke.rail = rail
+    stroke.last = -1.28 + 0.44j
+    tap = Task.tap(rail.end + 0.34, point("8"), rail.end + 0.34)
+    lift = Linear(retraction([stroke, tap]))
+    assert lift(rail.end) == lift(tap.start) == 0
+    assert lift(rail.end + 0.025) > 0.4
+    stroke.last = point("6")
+    assert Linear(retraction([stroke, tap]))(rail.end + 0.025) < 0.15

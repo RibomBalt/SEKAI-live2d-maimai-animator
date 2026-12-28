@@ -189,7 +189,17 @@ def retraction(tasks):
                 lift.extend([(arrive, 0), (leave, 0)])
                 travel(leave, q.start)
             else:
-                travel(previous.end, q.start, release=previous.pad, press=q.pad)
+                # Two palms sharing a slide endpoint can put the outer
+                # centre beyond the side of the rim. Retract it promptly
+                # after the last contact, before the forearm goes end-on.
+                outside = (
+                    previous.rail is not None
+                    and previous.broad
+                    and abs(previous.last.real) > 1
+                )
+                travel(
+                    previous.end, q.start, release=previous.pad or outside, press=q.pad
+                )
         lift.extend([(q.start, 0), (q.end, 0)])
     return lift
 
