@@ -16,3 +16,13 @@
 
 - [x] **多点 TOUCH-HOLD**　同一时刻松开、同时或逐个加入的一组相邻传感器，可用一掌保持或分成两组。验收按各自的开始时间、结束时间和 240 Hz 采样逐手测量。在 11992 第 5 难度 10.53 与 138.03 秒，三点同时保持，最大间隙分别为 6.1 和 15.1 px。12001 第 6 难度 40 秒的四点同时保持和 86.67–89.33 秒的逐点加入均通过，全曲 V2 共 716 项无漏判。
 - [ ] **长按不同时松开**　相邻长按的结束时刻不一致、需要在保持期间换手时，仍走常规逐音排手。
+
+## 批量执行脚本待办
+
+已新增批量全流程入口 `scripts/render-videos.py`，替代未入库的 `tmp/scripts/generate-videos.sh`，覆盖多 `.adx`/`.zip`/目录输入、难度名称/最高/全部、完整 MP4 与透明双 MP4/WebM、单任务时间范围、输出目录、模型与配置透传、手序加载/暂存、Chrome 路径与 GPU 开关、跳过/强制重跑和 manifest 汇总。以下为仍需处理的并发与后续源码修改：
+
+- [ ] **并发生成与 catalog 隔离**　当前 `maimai generate` / `maimai chart` 在 `publish()` 中直接读改写 `tmp/catalog.json`，没有文件锁或原子写，多个生成进程并发时会丢清单条目。第一版脚本先生成阶段串行、渲染导出阶段再并行。后续可考虑让每次运行或每个任务使用不同文件名的 catalog（例如 `tmp/catalog-<run-id>.json` 或 `tmp/catalog/<id>.json`），通过 CLI 参数或环境变量传入，并让读取清单的入口统一加载：`live2d_maimai/cli.py`、`live2d_maimai/backend/video.py`、`alpha.py`、`audit.py`、`verify.py`、`live2d_maimai/frontend/server.mjs`，以及直接读取 `tmp/catalog.json` 的验收脚本；或为 catalog 增加文件锁与原子替换。修改时须保持默认 `tmp/catalog.json` 行为兼容。
+- [x] **chart-only 成片冒烟验证**　已验证 `maimai chart` 生成的 `<ID>-chart` 条目可由 `maimai video` 导出带音轨 MP4，也可由 `maimai alpha --layer chart` 导出透明双 MP4；暂不需要修改 video/exporter。
+- [x] **GPU 与 Chrome 启动参数（第一版）**　`scripts/render-videos.py` 已在临时目录生成 wrapper 并设置 `CHROME` 环境变量实现 `--gpu auto/on/off`，`auto` 默认不改变现有行为；机器相关的 WSL/D3D12 仍通过 `--chrome` 包装脚本传入。后续若需更精细控制，可再扩展 `live2d_maimai/frontend/chrome.mjs` 读取环境变量并保持默认路径兼容。
+- [ ] **模型专属配置接口**　第一版只透传现有 `--model` / `--config`，暂不规范化任意 `model3.json` 的独立配置；后续再定义 `--model-config` 或统一 profile 校验接口，并同步更新脚本与文档。
+- [x] **README 同步**　已补充 `scripts/render-videos.py` 的正式用法、默认输出目录、manifest 及与 `scripts/check-bundles.py` 的分工和本待办链接。

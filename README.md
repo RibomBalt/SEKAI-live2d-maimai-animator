@@ -138,6 +138,24 @@ pnpm exec prettier --check 'live2d_maimai/frontend/**/*.{mjs,js,css,html}' tests
 
 `scripts/check-slides.py` 在临时目录用原谱时钟重新生成 V2 的全部难度，需先生成并验证 V2 全部 13 张谱面。脚本对动作内容不同的谱面重新做浏览器验收，把对照中未通过的项目也保留在[起划对照数据](docs/evidence/slide-clock-comparison-v2.json)中，默认动作和清单不变。
 
+批量导出使用 `uv run python scripts/render-videos.py`（在仓库根目录运行），统一处理多输入、多难度选择、完整 MP4/透明双 MP4/WebM、单任务时间范围、输出目录、模型与配置透传、手序加载/暂存、Chrome/GPU 选择及 manifest 汇总。例如：
+
+```sh
+# 默认处理 maimai-assets/adx/*.zip 的每首最高难度，输出到 artifacts/videos/render
+uv run python scripts/render-videos.py
+
+# 指定多首/目录，按难度名称选择，仅谱面成片
+uv run python scripts/render-videos.py 'maimai-assets/adx/[DX] 7 Wonders.zip' 'maimai-assets/adx/[DX] 系ぎて.zip' --difficulty master --mode chart
+
+# 单任务片段，透明双 MP4，指定模型和 Chrome 包装脚本
+uv run python scripts/render-videos.py 'maimai-assets/adx/[DX] 7 Wonders.zip' -d 5 --format mp4-pair --layer overlay --start 22 --seconds 2 --model v2_15nene_unit --chrome tmp/scripts/chrome-nvidia.sh
+
+# 只打印展开后的任务与命令，不执行
+uv run python scripts/render-videos.py --dry-run --all-difficulties
+```
+
+难度名称 `easy/basic/advanced/expert/master/remaster` 与 `maidata` 保持同步，也支持数字难度键、`highest`（默认）和 `all`；`--format` 可选 `video`、`mp4-pair`、`webm`、`both`，`--mode chart`/`--no-motion` 仅谱面，`--layer` 用于透明格式。`--start`/`--seconds` 仅允许最终恰好一个导出任务；默认跳过已存在的完整输出，`--force` 强制重跑；输出目录中的 `manifest.json` 和 `logs/` 记录每个任务。`-j/--jobs` 并行导出任务，生成阶段始终串行，并发生成限制与后续 catalog 隔离等源码待办见 [KNOWN_ISSUES.md](KNOWN_ISSUES.md#批量执行脚本待办)。
+
 使用 `uv run maimai --config config/config.local.yml generate ...` 可加载其他 Pydantic V2 配置。所有生成命令都会打印曲目 ID。输入可为 ZIP 或目录，支持单一嵌套曲目目录，封面 `bg.png` 可缺省。编码为 UTF-8，可带 BOM。只读指定的三个文件。音符落在实际音频外、模型不可达或谱面语法不支持时，生成器报错，避免静默删音符。
 
 | 位置 | 内容 |
