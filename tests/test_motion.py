@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from live2d_maimai.backend.bundle import unpack
 from live2d_maimai.backend.chart import parse
 from live2d_maimai.backend.config import Config
+from live2d_maimai.backend.contact_states import active_intervals
 from live2d_maimai.backend.geometry import key
 from live2d_maimai.backend.motion import curve, simplify
 from live2d_maimai.backend.plan import samples, schedule
@@ -182,6 +183,42 @@ def test_evaluator_distinguishes_subframe_hit():
     assert stats["timing_ms"]["maximum"] == pytest.approx(12)
 
 
+def assert_replayed_plan(sid, report):
+    """Compare player observations with the exported choices, including handoffs."""
+    plan = json.loads(Path(f"artifacts/evidence/{sid}/plan.json").read_text())
+    hits = json.loads(Path(f"tmp/{sid}.contacts.json").read_text())
+    assert len(hits) == report["contacts"]
+    scored = []
+    for i, n in enumerate(plan["notes"]):
+        assert n["index"] == i
+        if n["kind"] == "wifi" and n["lane"] == 0:
+            assert n["hand"] == "both"
+            continue
+        scored.append(n)
+    for n, h in zip(scored, hits, strict=True):
+        assert (n["kind"], n["token"]) == (h["kind"], h["token"])
+        assert abs(n["time"] - h["start"]) < 1e-6
+        assert n["hand"] in (h["hand"], h.get("coincident_hand")), n
+        info = n["info"]
+        assert info.get("on_slide") == h.get("on_slide"), n
+        if "stroke_start" in n:
+            assert abs(n["stroke_start"] - h["stroke_start"]) < 1e-6
+            for (a, b, side), (hand, u, v) in zip(
+                info["passes"], active_intervals(h), strict=True
+            ):
+                assert side == hand and max(abs(a - u), abs(b - v)) < 1e-6, n
+        else:
+            at = h["at"] if h["start"] == h["end"] else h["start"]
+            assert abs(info["hit"] - at) < 1e-6, n
+            assert (
+                abs(info.get("release", h["end"]) - h.get("release", h["end"])) < 1e-6
+            )
+            # A trill can continue across repeated taps on the original
+            # outer key, without splitting into two distinct surfaces.
+            if "pad" in info or "pad" in h:
+                assert info["pad"] == h.get("pad", h["token"][0]), n
+
+
 @pytest.mark.parametrize(
     "model,suffix", [("v2_15nene_unit", "-v2"), ("15nene_unit", "")]
 )
@@ -213,6 +250,7 @@ def test_evidence_matches_distributed_motion(model, suffix):
         assert count == meta["TotalSegmentCount"]
         assert count + len(motion["Curves"]) == meta["TotalPointCount"]
         report = json.loads(Path(f"artifacts/evidence/{id}/report.json").read_text())
+        assert_replayed_plan(id, report)
         assert report["model"] == moc.name and report["moc_sha256"] == moc_hash
         if suffix == "-v2":
             names = {curve["Id"] for curve in motion["Curves"]}
