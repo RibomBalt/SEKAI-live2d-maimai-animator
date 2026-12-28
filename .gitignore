@@ -47,3 +47,6 @@ Thumbs.db
 !/maimai-assets/videos/.gitkeep
 /maimai-assets/simulator/*
 !/maimai-assets/simulator/.gitkeep
+
+# 补充adx暂不入库
+maimai-assets/adx-more-example
