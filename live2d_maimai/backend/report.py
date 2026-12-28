@@ -43,6 +43,8 @@ def samples(root, song):
 def playback(rows, root):
     total = sum(r["contacts"] for r in rows)
     misses = sum(len(r["misses"]) for r in rows)
+    credits = sum(len(r.get("group_credits", [])) for r in rows)
+    releases = [h for r in rows for h in r.get("early_releases", [])]
     over = sum(r["over_8ms"] for r in rows)
     fixed = sum(len(r["frame60_misses"]) for r in rows)
     bound = sum(b["min_misses"] for r in rows for b in r["frame60_bounds"])
@@ -69,13 +71,43 @@ def playback(rows, root):
     passed = sum(r["passed"] for r in rows)
     peak = max(r["position_px"]["maximum"] for r in rows)
     late = max(r["timing_ms"]["maximum"] for r in rows)
+    if credits:
+        position = (
+            f"其中 {total - misses - credits:,} 个直接命中，{credits:,} 个由同组触点计入。"
+            "组判保留原始掌面间隙，表中的 25 px 表示超出 24 px 搜索范围。"
+        )
+    else:
+        position = f"全部直接测量，最大位置误差 **{peak:.3f} px**。"
     yield from [
         (
             f"Chrome 运行 Cubism Core 并用 WebGL 2 回放。{passed} / {len(rows)} 份动作通过默认检查。"
             f"计入帧间扫键、掌面覆盖、内外键纵连、WiFi 双手展开、错位、留尾和交汇处换手后，**{total - misses:,} / {total:,} 个接触命中**。"
-            f"最大位置误差 **{peak:.3f} px**，最大时间偏差 **{late:.3f} ms**，其中 {over} 个接触超过 8 ms 的目标。"
+            f"{position}最大时间偏差 **{late:.3f} ms**，其中 {over} 个接触超过 8 ms 的目标。"
         ),
         "",
+        *(
+            [
+                (
+                    "- **整屏 TOUCH**　同拍的 B、D、E 各八点和中央 C 组成完整的 25 点阵。"
+                    "两掌都完成规划的扫动、每点都有实测样本且至少 13 点直接命中时，才计入其余点。"
+                    "固定帧漏采仍逐个触点统计。"
+                )
+            ]
+            if credits
+            else []
+        ),
+        *(
+            [
+                (
+                    f"- **提前松手**　{len(releases)} 条普通 HOLD 使用尾段候补，最短保持比例 "
+                    f"{min(h['retained_fraction'] for h in releases):.2%}，"
+                    f"最多提前 {max(h['end'] - h['release'] for h in releases) * 1000:.2f} ms。"
+                    "TOUCH-HOLD 全程检查。"
+                )
+            ]
+            if releases
+            else []
+        ),
         *(
             [
                 f"- **内外键纵连**　同号内屏 A 区和外键均可计分。若固定要求外键中心，{outer_only} 次内屏击打超出 24 px。"
@@ -127,6 +159,7 @@ def handplay(rows, root):
     traces = [q for r in scores for q in r["palm_slides"]]
     gestures = [e for r in scores for e in r["hand_states"]["gestures"]]
     brushes = [q for r in scores for q in r.get("brushes", [])]
+    on_slide = [h for h in hits if "on_slide" in h]
     yield from [
         "",
         "## 掌面覆盖与离屏动作",
@@ -145,6 +178,17 @@ def handplay(rows, root):
         (
             f"- 掌心控制偏差最大为 {max(r['control_px']['maximum'] for r in scores):.3f} px。"
             f"共检查 {len(hits)} 个宽 Touch 感应点，其中 {sum(h['center_px'] > 24 for h in hits)} 个距指定掌心超过 24 px。"
+        ),
+        *(
+            [
+                (
+                    f"- {len(on_slide)} 个 TOUCH 由划轨手沿途处理。"
+                    f"该手的最大掌面间隙为 {max(h['gap_px'] for h in on_slide):.3f} px，"
+                    f"最大时间偏差为 {max(abs(h['hit'] - h['time']) for h in on_slide) * 1000:.3f} ms。"
+                )
+            ]
+            if on_slide
+            else []
         ),
         (
             f"- 分掌滑轨共检查 {sum(q['samples'] for q in pairs):,} 个时刻，"
@@ -760,6 +804,56 @@ def technique(rows):
                 )
 
 
+def native_playback(root, rows):
+    """Only compare the original model when the motion and both views match."""
+    web = Path(__file__).resolve().parents[1] / "frontend"
+    hashes = {
+        "renderer_sha256": digest(web / "renderer.js"),
+        "camera_sha256": digest(web / "camera.js"),
+    }
+    verified = []
+    for r in rows:
+        path = root / "evidence" / r["song"] / "native.json"
+        if not path.is_file():
+            continue
+        data = json.loads(path.read_text())
+        if all(
+            r.get(k) and r[k] == data.get(k)
+            for k in ("song", "motion_sha256", "chart_sha256", "moc_sha256")
+        ) and all(data.get(k) == v for k, v in hashes.items()):
+            verified.append(data)
+    if not verified:
+        return
+    frames = sum(d["frames"] for d in verified)
+    shots = [shot for d in verified for shot in d["pixels"]]
+    yield from [
+        "",
+        "## 原生模型回放对照",
+        "",
+        (
+            f"有 {len(verified)} 份当前版本的对照记录，{sum(d['passed'] for d in verified)} 份通过。"
+            f"独立的 Cubism Core 实例按时间顺序读取动作参数，逐帧比较 {frames:,} 帧的可见顶点和蒙版，"
+            f"另选 {len(shots)} 帧做整图比较，差异像素共 {sum(p['mismatch'] for p in shots):,} 个。"
+        ),
+        "",
+        (
+            "对照的是原生模式，关闭物理、自动眨眼及其他叠加动作。"
+            "机台模式另做尺寸投影。这里未运行第三方播放器。"
+        ),
+        "",
+        "| 动作 | 帧数 | 掌心采样时刻 | 掌心最大偏差 (px) | 顶点最大偏差 (px) | 原生对照 |",
+        "| --- | ---: | ---: | ---: | ---: | --- |",
+    ]
+    for d in verified:
+        name = d["song"]
+        status = "通过" if d["passed"] else "未通过"
+        yield (
+            f"| {name} | {d['frames']:,} | {d['samples']:,} | "
+            f"{d['palm_error_px']:.5f} | {d['vertex_error_px']:.5f} | "
+            f"[{status}](evidence/{name}/native.json) |"
+        )
+
+
 def joints(root, rows):
     measured = [r["rest"] for r in rows if r.get("rest", {}).get("intervals")]
     if measured:
@@ -1096,6 +1190,7 @@ def report(root=Path("artifacts")):
             *compare_technique(root, rows),
             *technique(rows),
             *motion(rows),
+            *native_playback(root, rows),
             *launches(root, rows),
             *slide_index(
                 root,

@@ -224,3 +224,74 @@ def test_slide_index_distinguishes_wait_from_delayed_start(tmp_path):
     assert entry["token"] == stroke["token"]
     assert not list(slide_index(tmp_path, [], "EMPTY.csv"))
     assert not (tmp_path / "EMPTY.csv").exists()
+
+
+def test_native_comparison_matches_model_motion_chart_and_both_views(tmp_path):
+    from pathlib import Path
+
+    from live2d_maimai.backend.report import native_playback
+
+    folder = tmp_path / "evidence" / "song"
+    folder.mkdir(parents=True)
+    target = folder / "native.json"
+    row = {
+        "song": "song",
+        "motion_sha256": "motion",
+        "chart_sha256": "chart",
+        "moc_sha256": "model",
+    }
+    hashes = {
+        f"{name}_sha256": digest(Path(f"live2d_maimai/frontend/{name}.js"))
+        for name in ("renderer", "camera")
+    }
+    result = {
+        **row,
+        **hashes,
+        "passed": True,
+        "samples": 52,
+        "frames": 40,
+        "palm_error_px": 0.005,
+        "vertex_error_px": 0.001,
+        "pixels": [{"mismatch": 0}],
+    }
+    target.write_text(json.dumps(result))
+    text = "\n".join(native_playback(tmp_path, [row]))
+    assert "40 | 52 | 0.00500 | 0.00100 | [通过]" in text
+    assert "未运行第三方播放器" in text
+    for key in [*row, *hashes]:
+        target.write_text(json.dumps({**result, key: "obsolete"}))
+        assert not list(native_playback(tmp_path, [row]))
+    target.write_text(
+        json.dumps({**result, "passed": False, "pixels": [{"mismatch": 7}]})
+    )
+    text = "\n".join(native_playback(tmp_path, [row]))
+    assert "差异像素共 7 个" in text
+    assert "[未通过]" in text
+
+
+def test_report_separates_group_credits_and_early_releases(tmp_path):
+    from live2d_maimai.backend.report import playback
+
+    row = {
+        "song": "group",
+        "contacts": 26,
+        "misses": [],
+        "group_credits": [{}] * 9,
+        "early_releases": [{"retained_fraction": 0.84, "end": 1.0, "release": 0.92}],
+        "over_8ms": 1,
+        "frame60_misses": [{}] * 11,
+        "frame60_bounds": [],
+        "retimed": [],
+        "follow_misses": [],
+        "trills": [],
+        "alternated": 0,
+        "passed": True,
+        "position_px": {"p95": 25, "maximum": 25},
+        "timing_ms": {"maximum": 10},
+        "coverage": 1,
+    }
+    output = "\n".join(playback([row], tmp_path))
+    assert "17 个直接命中，9 个由同组触点计入" in output
+    assert "25 px 表示超出" in output
+    assert "84.00%" in output and "80.00 ms" in output
+    assert "漏采 11 个接触" in output
