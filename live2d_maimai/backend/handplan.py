@@ -110,6 +110,8 @@ def validate_delay(notes, t, delay, config, traces):
         raise ValueError("起划时间越过下一组滑轨启动点")
     for n in group:
         if tr := traces.get(id(n)):
+            if tr.relay:
+                raise ValueError("分手接力的滑轨须保留起划时间和中途换手窗口")
             if tr.shared and tr.fixed_clock:
                 raise ValueError("共用一只手的重合滑轨须保留各自的起点")
             if tr.sensors:
@@ -241,12 +243,15 @@ def describe(notes, meta, arms, timing):
             continue
         if not owners[i]:
             raise ValueError(f"手序未覆盖 {label(notes, i)}")
+        owners[i].sort(key=lambda item: item[1].start)
         side, q = owners[i][0]
         row["hand"] = side
         if n.kind in RAILS:
             spans = []
             hand = side
-            for j, (_, task) in enumerate(owners[i]):
+            for j, (owner, task) in enumerate(owners[i]):
+                if task.relay:
+                    hand = owner
                 cuts = [a for a, *_ in task.ownership[1:]]
                 if not task.ownership and (swap := meetings.get(beat(n.start))):
                     cuts = [swap]

@@ -63,6 +63,9 @@ class Task:
     palm_angle: float | None = None
     attack: float = 0
     rail: Note | None = None
+    # For a relay the hand lock refers to the first pass. The second
+    # pass uses the other hand and keeps the original event index.
+    relay: int = 0
     # Indices in the source chart, including any sensors sharing this contact.
     events: tuple[int, ...] = ()
     pair_start: float | None = None
@@ -141,7 +144,7 @@ def travel(before, after, side):
         before.action == "touch"
         and after.note is not None
         and after.note.kind in RAILS
-        and d > 1.0
+        and d > 0.5
     )
     return (
         d * d
@@ -450,7 +453,11 @@ def routes(
         assigned = [taps[i] for i in order]
         if anchor is not None:
             assigned.append(sustained[anchor])
-        return all(hands.get(i, hand) == hand for q in assigned for i in q.events)
+        return all(
+            i not in hands or hands[i] == (hand ^ (q.relay == 2))
+            for q in assigned
+            for i in q.events
+        )
 
     for plan in sequences(taps, sustained):
         if hands and not all(
@@ -538,7 +545,7 @@ def routes(
                             cost += links[t][1]
                         strike = (t, hand)
                 continuation = state.continuation
-                if chains:
+                if chains or any(q.relay for q in sustained):
                     for hand, part in enumerate(added):
                         for q in part:
                             if not q.note or q.note.kind != "slide":
@@ -546,10 +553,17 @@ def routes(
                             idx = q.events[0]
                             if continuation and continuation[0] == idx:
                                 if hand != continuation[1]:
+                                    if q.relay == 2:
+                                        cost = float("inf")
+                                        break
                                     cost += 65
                                 continuation = None
-                            if idx in chains:
+                            if q.relay == 1:
+                                continuation = (idx, 1 - hand)
+                            elif chains and idx in chains:
                                 continuation = (chains[idx], hand)
+                if cost == float("inf"):
+                    continue
                 key = tuple((q.end, q.last) for q in last), strike, continuation
                 if key not in candidates or candidates[key].cost > cost:
                     candidates[key] = State(
@@ -672,6 +686,18 @@ def arrange(
         hand_scale=hand_scale,
         placements=placements,
     )
+    # Schedule the two parts separately so the free hand can actually
+    # reach the intervening chord. Keep both tied to the one source id.
+    relays = {}
+    for trace in (traces or {}).values():
+        if trace.relay:
+            jobs.remove(trace.source)
+            for order, segment in enumerate(trace.guides, 1):
+                sources[id(segment)] = sources[id(trace.source)]
+                relays[id(segment)] = order
+                jobs.append(segment)
+    if relays:
+        jobs.sort(key=lambda n: beat(n.start))
     # A free palm covers a run of compact chords while the other
     # strokes. Don't rush the slide to let a hand switch halfway
     # through the run. Delays remain available for locks and conflicts.
@@ -764,6 +790,7 @@ def arrange(
                     for n, source in zip(stay_on_side(row), row)
                 ]
                 for q in tasks:
+                    q.relay = relays.get(id(q.note), 0)
                     if placement := placements.get(id(q.note)):
                         q.grips = placement.grips
                         if placement.sensor_times:
@@ -1122,6 +1149,17 @@ def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j, *, movement=None):
             yield from transition(Task.tap(leave, rest), b, rest, movement=movement)
         return
     d = abs(a.last - b.first)
+    if a.relay == 1 or b.relay == 2:
+        # Leave the shared point promptly. The two palms approach it
+        # from their own sides of the cabinet, with zero endpoint speed.
+        for t in frames(a.end, b.start):
+            u = (t - a.end) / gap
+            near = t - a.end if a.relay == 1 else b.start - t
+            arc = min(1, near / min(gap, 0.285))
+            z = a.last + (b.first - a.last) * u**2 * (3 - 2 * u)
+            z += (0.28 * rest - 0.035j) * sin(pi * arc) ** 2
+            yield t, z
+        return
     if (
         (a.accent or b.accent)
         and (a.accent or a.wheel)

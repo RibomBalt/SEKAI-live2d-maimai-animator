@@ -59,9 +59,15 @@ class Trace:
             return self.passes[0].end, self.passes[1].start
 
     @property
+    def relay(self):
+        """A single rail changes palms while neither hand is sliding."""
+        return self.partner is None and bool(self.folds)
+
+    @property
     def fixed_clock(self):
         return bool(
             self.pair_start is not None
+            or self.relay
             or self.sensors
             or (self.shared and not shared.synchronous(self.shared))
         )
@@ -120,6 +126,74 @@ def split(n, reference=None, *, tail_limit=1.02):
         piece(n, n.start, cut, n.start, n.start + early),
         piece(n, cut, n.end, n.end - late, n.end),
     )
+
+
+def rim_relay(n, notes):
+    """Trade a long arc under a TOUCH pattern moving the other way.
+
+    The first palm can leave the lower rim for the next chord while
+    the second comes down from the top. They reach the same point at
+    *different* instants. Both passes preserve the entire source path.
+    """
+    span = n.end - n.start
+    if (
+        span < 1.2
+        or n.path[0][1].imag > -0.30
+        or n.path[-1][1].imag > -0.30
+        or any(abs(z) < 0.98 for _, z in n.path)
+    ):
+        return
+    low, bottom = max(n.path, key=lambda p: p[1].imag)
+    if bottom.imag < 0.98 or not 0.33 < (low - n.start) / span < 0.72:
+        return
+    side = 1 if n.at((n.start + low) / 2).real > 0 else -1
+    if n.path[-1][1].real * side > -0.30:
+        return
+    rows = {}
+    touch = False
+    for m in notes:
+        if m is n or m.start > n.end + 1e-6 or m.end < n.start - 1e-6:
+            continue
+        if m.kind not in ("tap", "touch"):
+            return
+        touch |= m.kind == "touch"
+        rows.setdefault(beat(m.start), []).append(m.path[0][1])
+    if not touch:
+        return
+    for (t, chord), (u, row) in pairwise(sorted(rows.items())):
+        center = sum(chord) / len(chord)
+        through_center = abs(center) < 0.1 and all(
+            z.imag > 0.32 and z.real * side > 0.1 for z in row
+        )
+        if (
+            center.real * side > 0.16
+            or (
+                not through_center
+                and (center.imag > -0.38 or min(z.real * side for z in row) < 0.32)
+            )
+            or not t - 0.16 < low < u + 0.16
+            or u - t < 0.30
+        ):
+            continue
+        # Trade near the bottom, edging towards the approaching palm
+        # if the high contact would otherwise leave too little room.
+        # A quarter second permits a smooth transfer of a full diameter.
+        cut = min(low + 0.18, max(low, t + 0.10))
+        stop = min(cut - 0.102, u - 0.245)
+        start = max(cut + 0.102, t + 0.25)
+        if (
+            n.at(cut).imag < 0.75
+            or stop < t - 0.1
+            or start > u + 0.1
+            or min((stop - n.start) / (cut - n.start), (n.end - start) / (n.end - cut))
+            < 0.64
+        ):
+            continue
+        parts = (
+            piece(n, n.start, cut, n.start, stop),
+            piece(n, cut, n.end, start, n.end),
+        )
+        return Trace(n, parts, parts, folds=((stop + start) / 2,))
 
 
 def changes(a, b):
@@ -722,6 +796,9 @@ def designs(notes, config):
             endings.setdefault(beat(n.end), []).append(n)
     result = {}
     for (start, end), group in grouped.items():
+        if len(group) == 1 and (relay := rim_relay(group[0], notes)):
+            result[id(group[0])] = relay
+            continue
         if end - start < 1.9 and len(group) != 2 and len(endings[end]) != 2:
             continue
         overlaps = [

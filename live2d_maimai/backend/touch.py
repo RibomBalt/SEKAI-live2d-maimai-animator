@@ -2,7 +2,7 @@
 
 from cmath import phase, rect
 from dataclasses import dataclass, replace
-from itertools import groupby, permutations
+from itertools import groupby, pairwise, permutations
 from math import ceil, radians
 
 from .chart import Note
@@ -445,11 +445,42 @@ def held_turn(hold, notes, radius, hand_scale):
     return out
 
 
+def close_touches(notes, radius, hand_scale):
+    """Two distinct TOUCH clocks can fall inside a single video frame.
+
+    Keep both times and cover the short interval with one grip. Exclude
+    chords and longer sequences, which need the full group planner.
+    """
+    taps = sorted((n for n in notes if n.kind == "touch"), key=lambda n: n.start)
+    for i, (a, b) in enumerate(pairwise(taps)):
+        if (
+            not 1e-6 < b.start - a.start <= 1 / 60
+            or i
+            and a.start - taps[i - 1].start <= 1 / 60
+            or i + 2 < len(taps)
+            and taps[i + 2].start - b.start <= 1 / 60
+        ):
+            continue
+        points = (a.path[0][1], b.path[0][1])
+        if not 1 < abs(points[0] - points[1]) * radius <= 100:
+            continue
+        grips = tuple(fit(points, h, radius, hand_scale) for h in (0, 1))
+        if all(grips):
+            z = midpoint((a, b))
+            guide = Note(
+                "touch_grip", a.token, "", [(a.start, z), (b.start, z)], a.head
+            )
+            yield TouchStroke(guide, (a, b), grips, (a.start, b.start))
+
+
 def touch_strokes(notes, radius, *, hand_scale=None):
     """Recognize a run from geometry and timing, never the song name."""
     releases = set()
     claimed = set()
     if hand_scale:
+        for stroke in close_touches(notes, radius, hand_scale):
+            claimed.update(map(id, stroke.sensors))
+            yield stroke
         holds = sorted(
             (n for n in notes if n.kind == "touch-hold" and n.start < n.end),
             key=lambda n: (beat(n.end), n.start),

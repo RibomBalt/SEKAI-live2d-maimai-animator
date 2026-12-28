@@ -86,7 +86,12 @@ def fit(points, side, radius, hand_scale):
     scale = hand_scale / 1830
     if abs(a - b) > 197 * scale + 38:
         return None
-    preferred = -78 + 63 * min(1, max(0, (center.imag + 40) / 300))
+    # Favour a lowered elbow under the contact, especially for a grip
+    # above the shoulder. A few more pixels inside a pad are not worth
+    # turning the arm horizontal. Both hands use mirrored coordinates.
+    high = min(1, max(0, (200 - center.imag) / 200))
+    outside = min(1, max(-1, -center.real / 200))
+    preferred = -49 - 31 * high - 15 * outside
     best = None
     for angle in range(-120, 26, 5):
         w = rect(scale, radians(angle))
@@ -103,8 +108,9 @@ def fit(points, side, radius, hand_scale):
             if gap > 19:
                 continue
             score = (
-                max(-12, gap)
-                + 0.0015 * (angle - preferred) ** 2
+                max(-6, gap)
+                + 0.008 * (angle - preferred) ** 2
+                + 0.065 * max(0, -103 - angle) ** 2
                 + 0.001 * abs(c - center) ** 2
             )
             if not best or score < best[0]:

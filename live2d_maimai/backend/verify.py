@@ -707,8 +707,12 @@ def guide_errors(traces, hands, distance, headings, config):
                 config["cabinet"]["hand_scale"],
             )
     return [
-        max(distance(u, p.at(u), h) for p in guides for u in checkpoints(p))
-        for guides, h in zip(paths, hands)
+        max(
+            distance(u, p.at(u), h ^ (trace.relay and j == 1))
+            for j, p in enumerate(guides)
+            for u in checkpoints(p)
+        )
+        for guides, h, trace in zip(paths, hands, traces)
     ]
 
 

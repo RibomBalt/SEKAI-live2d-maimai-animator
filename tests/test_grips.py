@@ -132,7 +132,7 @@ def test_arc_with_touch_chords_preserves_both_strikes_and_rail():
         "8/1>8[4:5],,E1/B1/B8,,E3,E4,E5,E6,"
         "7/8>7[4:5],,E7/D7,E8/D8,E1/D1,E2/D2,E3/D3,E4/D4,5/3h[4:1],E"
     )
-    arms, timing = arrange(notes, 9, hand_scale=1830)
+    arms, timing = arrange(notes, 9, "follow", hand_scale=1830)
     assert timing == []
     paths, _ = coordinate(arms, 340, stabilize_elbows=True)
     original = [dict(path) for path in paths]
@@ -304,3 +304,26 @@ def test_dense_side_panel_uses_two_strokes_without_group_credit(body):
     plan = handplan.describe(notes, meta, arms, delays)["notes"]
     assert len(plan) == 13
     assert all("group" not in row["info"] for row in plan)
+
+
+def test_upper_chord_grips_keep_the_elbow_below_the_hand():
+    _, notes = score("E1/B1/B8,E8h[4:1]/D8h[4:1]/A8h[4:1]")
+    strikes = list(touch_strokes(notes, 340, hand_scale=1830))
+    assert len(strikes) == 2
+    for q in strikes:
+        assert len(q.sensors) == 3
+        assert -105 <= q.grips[0].angle <= -60
+        assert q.grips[0].gap < 19
+
+
+def test_adjacent_touch_clocks_keep_both_ticks_in_one_palm():
+    meta, notes = parse("&first=1\n&inote_5=(160){192}B4,E5,E")
+    arms, timing = arrange(notes, 3, hand_scale=1830)
+    handplan_rows = handplan.describe(notes, meta, arms, timing)["notes"]
+    [grip] = [q for tasks in arms for q in tasks if q.events]
+    assert grip.first == grip.last
+    assert grip.events == (0, 1)
+    assert [r["info"]["hit"] for r in handplan_rows] == pytest.approx(
+        [n.start for n in notes]
+    )
+    assert grip.end - grip.start == pytest.approx(1 / 128)

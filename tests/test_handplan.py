@@ -370,7 +370,8 @@ def test_mixed_touch_chord_keeps_the_hold_and_frees_both_sides_at_release(config
 
 def test_compact_radial_chords_are_free_to_follow_a_full_speed_star(config):
     rows = arrange(
-        score("7/8>7[4:5],,E7/D7,E8/D8,E1/D1,E2/D2,E3/D3,E4/D4", 160), config
+        score("7/8>7[4:5],,E7/D7,E8/D8,E1/D1,E2/D2,E3/D3,E4/D4", 160),
+        config.model_copy(update={"slide_mode": "follow"}),
     )["notes"]
     assert rows[2]["stroke_start"] == rows[2]["time"]
     assert rows[2]["hand"] == rows[1]["hand"]
@@ -429,3 +430,59 @@ def test_button_during_split_launch_reuses_the_waiting_palm(tmp_path, config):
     assert rows[3]["stroke_start"] > rows[5]["time"]
     locks = patch(tmp_path / "flip.json", chart, config, [{"index": 5, "hand": "L"}])
     assert arrange(chart, config, locks)["notes"][5]["hand"] == "L"
+
+
+@pytest.mark.parametrize(
+    "body,first",
+    [
+        ("8/1>8[4:5],,E1/B1/B8,,E3,E4,E5,E6", "L"),
+        ("7/8>7[4:5],,E7/D7,E8/D8,E1/D1,E2/D2,E3/D3,E4/D4", "L"),
+        ("1/8<1[4:5],,E1/B1/B8,,E7,E6,E5,E4", "R"),
+    ],
+)
+def test_rim_relay_changes_hands_in_air_and_round_trips(tmp_path, config, body, first):
+    from live2d_maimai.backend.strokes import designs
+    from live2d_maimai.backend.verify import guide_errors
+
+    chart = score(body, 160)
+    _, notes = chart
+    original = [n.export() for n in notes]
+    output = arrange(chart, config)
+    rail = output["notes"][2]
+    assert rail["stroke_start"] == rail["time"]
+    assert rail["hand"] == first
+    a, b = rail["info"]["passes"]
+    assert a[1] + 0.12 < b[0]
+    assert a[2] == first and b[2] != first
+    assert all(x["time"] == x["info"]["hit"] for x in output["notes"][3:])
+    [trace] = designs(notes, config.model_dump()).values()
+    assert trace.relay
+    r, s = trace.passes
+    assert r.path[-1][1] == s.path[0][1]
+    assert r.start == notes[2].start and s.end == notes[2].end
+    assert all(z in [w for _, w in r.path + s.path] for _, z in notes[2].path)
+
+    def distance(t, z, h):
+        return 0 if h == int(t >= s.start) else 100
+
+    assert guide_errors([trace], (0,), distance, None, {}) == [0]
+    assert guide_errors([trace], (1,), distance, None, {}) == [100]
+    locks = patch(tmp_path / "replay.json", chart, config, output["notes"])
+    assert arrange(chart, config, locks) == output
+    assert [n.export() for n in notes] == original
+    with pytest.raises(ValueError, match="分手接力"):
+        patch(
+            tmp_path / "late.json",
+            chart,
+            config,
+            [{"index": 2, "stroke_start": rail["time"] + 0.2}],
+        )
+
+
+def test_center_touch_leaves_the_other_palm_at_the_star(config):
+    chart = score("2>7[8:7],C1,,8,1,2", 160)
+    head, rail, pad, *_ = arrange(chart, config)["notes"]
+    assert rail["hand"] == head["hand"] == "L"
+    assert pad["hand"] == "R"
+    assert rail["stroke_start"] == pad["info"]["hit"]
+    assert rail["info"]["passes"][-1][-1] == "R"
