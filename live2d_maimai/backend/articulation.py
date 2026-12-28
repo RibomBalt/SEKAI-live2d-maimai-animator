@@ -502,7 +502,10 @@ def gesture(
         ):
             t = clocks[i]
             w = ease((0.23 - max(q.start - t, t - q.end, 0)) / 0.20)
-            headings[i] += w * (q.palm_angle - bends[i] - headings[i])
+            aim = q.palm_angle
+            if q.grips:
+                aim = q.grips[side].heading(q.start, q.end, t)
+            headings[i] += w * (aim - bends[i] - headings[i])
     yield 8, [(t, (v + 45) / 2.5) for t, v in zip(clocks, headings)]
     yield 9, lift
 

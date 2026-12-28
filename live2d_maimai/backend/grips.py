@@ -4,7 +4,20 @@ from cmath import rect
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from itertools import combinations, product
-from math import radians
+from math import ceil, radians, sqrt
+
+
+@dataclass(frozen=True, slots=True)
+class Roll:
+    anchor: complex
+    destination: complex
+    angle: float
+    side: int
+
+    def progress(self, a, b, t):
+        start, stop = max(a + 0.035, b - 0.43), b - 0.022
+        u = min(1, max(0, (t - start) / (stop - start)))
+        return u * u * (3 - 2 * u)
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,12 +27,37 @@ class Grip:
     # Signed distance to the closest conservative pad, in canvas pixels.
     gap: float
     join: tuple[float, complex] | None = None
+    roll: Roll | None = None
+
+    def heading(self, a, b, t):
+        if not self.roll:
+            return self.angle
+        return self.angle + (self.roll.angle - self.angle) * self.roll.progress(a, b, t)
 
     def path(self, guide):
         """Roll from a single held sensor onto the next without releasing."""
+        if guide.kind in {"touch_sweep", "touch_group"}:
+            return guide
         a, b = guide.start, guide.end
         if a == b:
             return replace(guide, path=[(a, self.center)])
+        if roll := self.roll:
+            # Interpolate where the held point lies *on the glove*. A
+            # straight line in screen space can lift it out of the palm
+            # halfway through a quarter-turn.
+            def direction(angle):
+                return rect(1, radians(angle) * (1 - 2 * roll.side))
+
+            start = (self.center - roll.anchor) / direction(self.angle)
+            end = (roll.destination - roll.anchor) / direction(roll.angle)
+            begin = max(a, b - 0.43)
+            steps = ceil((b - begin) * 120)
+            path = [(a, self.center)] if begin > a else []
+            for i in range(steps + 1):
+                t = begin + (b - begin) * i / steps
+                local = start + (end - start) * roll.progress(a, b, t)
+                path.append((t, roll.anchor + direction(self.heading(a, b, t)) * local))
+            return replace(guide, path=path)
         if not self.join:
             return replace(guide, path=[(a, self.center), (b, self.center)])
         t, z = self.join
@@ -71,6 +109,54 @@ def fit(points, side, radius, hand_scale):
             )
             if not best or score < best[0]:
                 best = score, Grip(complex(c.real * sign, c.imag) / radius, angle, gap)
+    return best[1] if best else None
+
+
+@lru_cache(maxsize=128)
+def short_sweep(points, scale):
+    """Find a short straight stroke meeting every pad, in R-hand coordinates.
+
+    Project the inscribed circles of the glove onto a candidate line. Each
+    sensor allows a union of intervals on that line. The first interval
+    to expire bounds the start. Stop as soon as every sensor is reached.
+    """
+    from .palms import PADS
+
+    center = sum(points) / len(points)
+    preferred = -56 if center.imag > 0 else -90
+    best = None
+    for angle in range(-105, 16, 5):
+        glove = [(z * rect(scale, radians(angle)), r * scale + 12) for z, r in PADS]
+        for aim in range(0, 180, 10):
+            unit = rect(1, radians(aim))
+            targets = [z * unit.conjugate() for z in points]
+            pads = [(z * unit.conjugate(), r) for z, r in glove]
+            bias = (center * unit.conjugate()).imag - sum(
+                p.imag for p, _ in pads
+            ) / len(pads)
+            for j in range(-10, 11):
+                offset = bias + j * 7
+                spans = []
+                for z in targets:
+                    choices = []
+                    for p, r in pads:
+                        dy = z.imag - offset - p.imag
+                        if abs(dy) <= r:
+                            x = z.real - p.real
+                            dx = sqrt(r * r - dy * dy)
+                            choices.append((x - dx, x + dx))
+                    if not choices:
+                        break
+                    spans.append(choices)
+                else:
+                    a = min(max(end for _, end in s) for s in spans)
+                    b = max(min(start for start, end in s if end >= a) for s in spans)
+                    cost = b - a + 0.016 * (angle - preferred) ** 2
+                    if 1 < b - a < 185 and (best is None or cost < best[0]):
+                        x, y = (complex(v, offset) * unit for v in (a, b))
+                        if x.real > y.real:
+                            x, y = y, x
+                        best = cost, (x, y, angle)
     return best[1] if best else None
 
 

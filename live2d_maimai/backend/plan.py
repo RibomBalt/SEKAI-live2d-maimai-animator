@@ -66,7 +66,7 @@ class Task:
     events: tuple[int, ...] = ()
     pair_start: float | None = None
     # TOUCH index, actual time and the rail being followed after any handoff.
-    sensor_hits: tuple[tuple[int, float, int], ...] = ()
+    sensor_hits: tuple[tuple[int, float, int | None], ...] = ()
 
     @classmethod
     def from_note(cls, n, events=()):
@@ -639,19 +639,19 @@ def arrange(
             sources[id(trace.source)] += tuple(
                 i for n in trace.sensors for i in sources[id(n)]
             )
-    grips = {}
+    placements = {}
     jobs = touch_jobs(
         [n for n in jobs if id(n) not in carried],
         radius,
         sources=sources,
         hand_scale=hand_scale,
-        grips=grips,
+        placements=placements,
     )
     # A free palm covers a run of compact chords while the other
     # strokes. Don't rush the slide to let a hand switch halfway
     # through the run. Delays remain available for locks and conflicts.
     spread_runs = set()
-    if grips:
+    if placements:
         for n in jobs:
             if n.kind != "slide" or n.end - n.start < 0.7:
                 continue
@@ -661,7 +661,7 @@ def arrange(
                 if n.start - 1e-6 < m.start < n.end - 1e-6 and m is not n
             ]
             if (
-                any(id(m) in grips for m in during)
+                any(id(m) in placements for m in during)
                 and all(m.kind in ("touch", "touch_grip", "touch_pad") for m in during)
                 and all(b.start - a.start > 0.15 for a, b in pairwise(during))
             ):
@@ -739,7 +739,15 @@ def arrange(
                     for n, source in zip(stay_on_side(row), row)
                 ]
                 for q in tasks:
-                    q.grips = grips.get(id(q.note), ())
+                    if placement := placements.get(id(q.note)):
+                        q.grips = placement.grips
+                        if placement.sensor_times:
+                            q.sensor_hits = tuple(
+                                (k, tick, None)
+                                for k, tick in zip(
+                                    q.events, placement.sensor_times, strict=True
+                                )
+                            )
                 previous = current
                 if sum(q.end > q.start for q in tasks) > 2:
                     current = []

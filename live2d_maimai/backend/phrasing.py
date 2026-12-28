@@ -429,7 +429,7 @@ def windows(notes, mode):
                     # A previous slide may end right on the new shared
                     # head. One palm stays on that key through the wait.
                     # Let the arriving hand move to the outside of the fork.
-                    variants[t] = [beat(min(limit, 0.096))]
+                    variants[t] = [beat(min(limit, 0.075))]
             # Explicit decimal waits can put the next stroke a few
             # microseconds before its predecessor releases the very same
             # key. Offer a short recovery so a single arm can join them.

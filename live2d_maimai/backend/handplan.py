@@ -272,7 +272,11 @@ def describe(notes, meta, arms, timing):
             row["info"] = {"hit": round(hit, 9)}
             for idx, tick, rail in q.sensor_hits:
                 if i == idx:
-                    row["info"] = {"hit": round(tick, 9), "on_slide": rail}
+                    row["info"] = {"hit": round(tick, 9)}
+                    if rail is not None:
+                        row["info"]["on_slide"] = rail
+                    elif q.note.kind == "touch_group":
+                        row["info"]["group"] = "full_panel"
             if n.kind == "hold" and q.end < n.end - 1e-6:
                 row["info"]["release"] = round(q.end, 9)
             if q.pad:

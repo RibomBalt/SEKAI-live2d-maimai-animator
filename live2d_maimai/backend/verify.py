@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 from bisect import bisect_left, bisect_right
-from collections import Counter
+from collections import Counter, defaultdict
 from itertools import combinations, groupby, pairwise, permutations
 from math import atan2, ceil, degrees, floor, hypot, pi, sin
 from pathlib import Path
@@ -30,7 +30,7 @@ from .phrasing import (
 )
 from .strokes import alternatives, designs, scheduled_paths
 from .sweeps import wheel_runs
-from .touch import palm_offset, touch_strokes
+from .touch import full_panel, palm_offset, touch_strokes
 
 FRAME = 1 / 60
 
@@ -483,11 +483,12 @@ def surface_requests(notes, config, timing=()):
     }
     targets = set(clocks)
     others = [n for n in notes if id(n) not in targets]
-    targets.update(
-        id(n)
-        for s in touch_strokes(others, radius, hand_scale=hand_scale(config))
-        for n in s.sensors
-    )
+    for stroke in touch_strokes(others, radius, hand_scale=hand_scale(config)):
+        targets.update(id(n) for n in stroke.sensors)
+        if stroke.sensor_times:
+            clocks.update(
+                zip(map(id, stroke.sensors), stroke.sensor_times, strict=True)
+            )
     for i, n in enumerate(notes):
         if id(n) not in targets:
             continue
@@ -613,6 +614,7 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
                 trace.combined(guide=True), trace.sensors, hand, peak, True, contacts
             )
     remaining = [n for n in notes if id(n) not in fixed]
+    panels = defaultdict(list)
     for stroke in touch_strokes(remaining, radius, hand_scale=hand_scale(config)):
         g = stroke.guide
         times = checkpoints(g)
@@ -623,7 +625,22 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
                 if pose
                 for pad in [pose.path(g)]
             )
-            measure(g, stroke.sensors, hand, peak, True)
+            contacts = None
+            if stroke.sensor_times:
+                contacts = {
+                    id(n): (t, None)
+                    for n, t in zip(stroke.sensors, stroke.sensor_times, strict=True)
+                }
+            measure(g, stroke.sensors, hand, peak, True, contacts)
+            if (
+                g.kind == "touch_group"
+                and peak <= 24
+                and all(
+                    (index[id(n)], t) in masks
+                    for n, t in zip(stroke.sensors, stroke.sensor_times, strict=True)
+                )
+            ):
+                panels[beat(g.head)].extend(stroke.sensors)
             continue
         wide = any(n.token.startswith("B") for n in stroke.sensors)
         peak, hand = min(
@@ -632,6 +649,23 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
             for shift in [palm_offset(h, offset, radius) if wide else 0j]
         )
         measure(g, stroke.sensors, hand, peak, wide)
+    for panel in panels.values():
+        if not full_panel(panel):
+            continue
+        hits = [fixed[id(n)][2] for n in panel]
+        direct = sorted(
+            r["hit"]
+            for r in hits
+            if r["gap_px"] <= 24 and abs(r["hit"] - r["time"]) <= FRAME
+        )
+        # The complete panel is connected. Require real contacts on at
+        # least 51% of its distinct sensors before crediting the others.
+        required = ceil(len(hits) * 0.51)
+        if len(direct) >= required:
+            for hit in hits:
+                hit["group_at"] = direct[required - 1]
+                hit["group_direct"] = len(direct)
+                hit["group_required"] = required
     return groups, fixed
 
 
@@ -929,6 +963,13 @@ def assess(
             record["palm_gap_px"] = hit["gap_px"]
             if "on_slide" in hit:
                 record["on_slide"] = hit["on_slide"]
+            if "group_at" in hit:
+                record.update(
+                    group_at=hit["group_at"],
+                    group_direct=hit["group_direct"],
+                    group_required=hit["group_required"],
+                    group_credited=err > 24,
+                )
         if n.kind in RAILS:
             record.update(
                 head=n.head,
@@ -957,7 +998,7 @@ def assess(
         positions.extend(errors)
         discrete.append(frame_error)
         delays.append(delay * 1000)
-        if err > 24 or delay > FRAME + 1e-8:
+        if (err > 24 and not record.get("group_credited")) or delay > FRAME + 1e-8:
             misses.append(record)
         if frame_error > 24:
             frame_misses.append(record)
@@ -1002,6 +1043,7 @@ def assess(
         "alternated": sum(q["hands"] in ("RLR", "LRL") for q in trills),
         "retimed": retimed,
         "early_releases": [r for r in records if "release" in r],
+        "group_credits": [r for r in records if r.get("group_credited")],
         "follow_misses": follow_misses,
         "contacts": len(records),
         "kinds": dict(kinds),
@@ -1210,6 +1252,7 @@ def sample_times(notes, chart, motion):
         hand_scale=hand_scale(chart["config"]),
     ):
         times.update(checkpoints(stroke.guide))
+        times.update(stroke.sensor_times)
     variants = handplan.launches(notes, chart["config"], chart.get("manual_starts"))
     for _, choices in alternatives(notes, chart["config"], variants):
         for traces in choices.values():
@@ -1403,6 +1446,8 @@ def _measure(sid, entry, cache):
         len(records),
         "miss",
         len(stats["misses"]),
+        "group credits",
+        len(stats["group_credits"]),
         "peak",
         stats["position_px"]["maximum"],
         "60fps misses",

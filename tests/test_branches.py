@@ -62,6 +62,7 @@ def test_incoming_hand_opens_while_the_head_hand_waits(pattern):
     _, notes = parse(f"&first=1\n&inote_5=(180){{4}}{pattern},,,E")
     entering, first, second = [n for n in notes if n.kind == "slide"]
     assert entering.end == pytest.approx(first.start)
+    assert (first.start, first.end) == (second.start, second.end)
     assert abs(entering.path[-1][1] - first.path[0][1]) < 1e-6
     before = [n.export() for n in notes]
     arms, timing = arrange(notes, 5, traces=designs(notes, CFG))

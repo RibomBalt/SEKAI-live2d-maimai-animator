@@ -99,3 +99,138 @@ def test_arc_with_touch_chords_preserves_both_strikes_and_rail():
             for t, z in paths[h]:
                 if q.start <= t <= q.end:
                     assert z == original[h][t]
+
+
+@pytest.mark.parametrize(
+    "body,side",
+    [
+        ("B2/B3/E3/A3f/B4/E4/7bx", "L"),
+        ("B5/B6/E6/A6f/B7/E7/2bx", "R"),
+        ("B1/E1/A1f/B2/E2/B8/5bx", "L"),
+        ("B1/E1/B7/B8/E8/A8f/4bx", "R"),
+    ],
+)
+def test_one_short_sweep_frees_the_other_hand_for_the_button(body, side):
+    meta, notes = score(body)
+    regular = [n.export() for n in notes]
+    arms, timing = arrange(notes, 4, hand_scale=1830)
+    hands = handplan.describe(notes, meta, arms, timing)["notes"]
+    sensors, button = hands[:-1], hands[-1]
+    assert all(n["hand"] == side for n in sensors)
+    assert button["hand"] != side and button["info"]["hit"] == 1
+    assert all(abs(n["info"]["hit"] - 1) <= 0.008 for n in sensors)
+    [stroke] = touch_strokes(notes, 340, hand_scale=1830)
+    assert stroke.guide.kind == "touch_sweep"
+    assert abs(stroke.guide.path[0][1] - stroke.guide.path[-1][1]) * 340 < 120
+    assert next(t for t in timeline(arms, 4)[side] if t[2] == "touch")[:2] == [
+        stroke.guide.start,
+        stroke.guide.end,
+    ]
+    assert regular == [n.export() for n in notes]
+
+
+def test_a_busy_button_hand_can_hold_while_the_other_palm_brushes_five_points():
+    meta, notes = score("5bxh[1:2],B3/B4/B5/E5/B6")
+    arms, timing = arrange(notes, 6, hand_scale=1830)
+    hold, *row = handplan.describe(notes, meta, arms, timing)["notes"]
+    assert hold["hand"] == "R" and "release" not in hold["info"]
+    assert all(
+        n["hand"] == "L" and abs(n["info"]["hit"] - n["time"]) < 1 / 60 for n in row
+    )
+    assert any(
+        a == 1 and b == notes[0].end and mode == "tap"
+        for a, b, mode, *_ in timeline(arms, 6)["R"]
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "C1h[2:3],,,E1/B1/B4/E5/B5/B8",
+        "C1fh[1:2]/B3/E3/B6/E7,,,,B2/B3/B4/B5/B6/B7",
+    ],
+)
+def test_both_grips_remain_playable_after_the_last_held_sample(body):
+    meta, notes = score(body)
+    arms, timing = arrange(notes, 6, hand_scale=1830)
+    plan = handplan.describe(notes, meta, arms, timing)["notes"]
+    end = notes[0].end
+    assert plan[0]["kind"] == "touch-hold" and "release" not in plan[0]["info"]
+    assert any(
+        a == 1 and b == end and action == "touch"
+        for a, b, action, *_ in timeline(arms, 6)[plan[0]["hand"]]
+    )
+    assert {n["hand"] for n in plan[-6:]} == {"L", "R"}
+    if body.startswith("C1h["):
+        assert all(n["info"]["hit"] == pytest.approx(end) for n in plan[-6:])
+    else:
+        assert all(end < n["info"]["hit"] < end + 1 / 60 for n in plan[-6:])
+    # Validate every hit at the planned instant on the original target.
+    requests = surface_requests(notes, CFG)
+    for i, n in enumerate(plan[-6:], len(notes) - 6):
+        assert any(
+            abs(r["time"] - n["info"]["hit"]) < 1e-8
+            and any(idx == i for idx, *_ in r["targets"])
+            for r in requests
+        )
+
+
+def test_roll_across_a_held_center_keeps_the_same_hand_on_both_chords():
+    meta, notes = parse("&first=1\n&inote_5=(189){8}E1/C1h[8:3]/B4/E5/B8,,,E3/E7,E")
+    before = [n.export() for n in notes]
+    arms, timing = arrange(notes, 4, hand_scale=1830)
+    plan = handplan.describe(notes, meta, arms, timing)["notes"]
+    assert [r["hand"] for r in plan] == list("RRLLRLR")
+    assert all(n["info"]["hit"] == pytest.approx(n["time"]) for n in plan)
+    [roll] = [q for q in arms[0] if q.grips]
+    assert (roll.start, roll.end) == (notes[1].start, notes[1].end)
+    assert roll.grips[0].roll
+    assert abs(roll.first - roll.last) * 340 > 100
+    assert [n.export() for n in notes] == before
+    targets = surface_requests(notes, CFG)
+    assert sum(any(i == 1 for i, *_ in r["targets"]) for r in targets) == len(
+        checkpoints(notes[1])
+    )
+    assert any(
+        r["time"] == notes[-1].start and any(i == 6 for i, *_ in r["targets"])
+        for r in targets
+    )
+
+
+def test_full_panel_counts_distinct_actual_hits_and_keeps_uncovered_gaps():
+    body = "/".join(f"{k}{i}" for i in range(1, 9) for k in "BDE")
+    meta, notes = score(body + "/C1f")
+    strokes = list(touch_strokes(notes, 340, hand_scale=1830))
+    assert len(strokes) == 2
+    assert not any(
+        s.guide.kind == "touch_group"
+        for s in touch_strokes(score(body + "/B1")[1], 340, hand_scale=1830)
+    )
+    times = sorted(
+        {t for s in strokes for t in [*s.sensor_times, *checkpoints(s.guide), 1]}
+    )
+    samples = {t: [s.guide.at(t) * 340 for s in strokes] for t in times}
+    plan = handplan.describe(notes, meta, *arrange(notes, 4, hand_scale=1830))["notes"]
+    assert all(n["info"]["group"] == "full_panel" for n in plan)
+    masks = []
+    for i, n in enumerate(plan):
+        h = "RL".index(n["hand"])
+        row = next(
+            r
+            for r in surface_requests(notes, CFG)
+            if abs(r["time"] - n["info"]["hit"]) < 1e-8
+        )
+        gap = [0, 0]
+        gap[h] = 0 if i < 12 else 25
+        masks.append([i, row["time"], *gap])
+    below, _ = assess(notes, CFG, times, samples, {"touches": masks})
+    assert len(below["misses"]) == 13 and not below["group_credits"]
+    masks[12][2:] = [0, 0]
+    result, hits = assess(notes, CFG, times, samples, {"touches": masks})
+    assert result["coverage"] == 1 and len(result["group_credits"]) == 12
+    assert hits[-1]["group_direct"] == hits[-1]["group_required"] == 13
+    assert hits[-1]["group_credited"] and hits[-1]["px"] == 25
+    assert not hits[0]["group_credited"]
+    missing, _ = assess(notes, CFG, times, samples, {"touches": masks[:-1]})
+    assert not missing["group_credits"]
+    assert missing["misses"]
