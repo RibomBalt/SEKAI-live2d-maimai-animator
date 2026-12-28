@@ -10,6 +10,12 @@ slide_mode: adaptive
 star_clock: chart
 # Anticipation, weight transfer, impact, recovery and hand opening.
 dynamics: true
+# Maximum time between adjacent buttons in a continuous sweep. Slower
+# steps progressively settle at each key. Gains apply around the contact.
+movement:
+  sweep_interval_ms: 80
+  anticipation: 1.22
+  follow_through: 1.18
 # Broad closed-mouth smile. Use expressions: false to disable the entire layer.
 face: {smile: 0.90, smile_form: 0.50, opening: 1.0}
 

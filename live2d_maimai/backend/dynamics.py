@@ -9,22 +9,26 @@ from dataclasses import dataclass
 from math import ceil, cos, floor, pi, tanh
 
 from .articulation import Linear, ease, smooth
+from .config import Movement
 from .phrasing import beat
+from .plan import launch_strike, rim_step, settling
 
 
-def attacks(arms, notes):
+def attacks(arms, notes, movement=None):
     """Mark independent attacks. An uninterrupted wheel has one gesture."""
+    movement = movement or Movement()
     starts = Counter(beat(n.start) for n in notes if n.kind in ("star", "tap", "hold"))
     strong = {beat(n.start) for n in notes if "b" in n.flags}
     for tasks in arms:
         for i, q in enumerate(tasks):
+            q.attack = 0
             if (
                 q.stamp is None
-                or q.start != q.end
+                or (q.start != q.end and not launch_strike(q))
                 or q.action != "tap"
                 or q.pad
                 or q.wheel
-                or q.broad
+                or (q.broad and not launch_strike(q))
             ):
                 continue
             prev = tasks[i - 1] if i else None
@@ -35,6 +39,10 @@ def attacks(arms, notes):
                 continue
             since = q.start - prev.end if prev else 0.5
             until = following.start - q.end if following else 0.5
+            if launch_strike(q):
+                # Room for the slap depends on the approach. The far end
+                # of the slide has its own release, often another beat away.
+                until = since
             size = min(1, abs(q.first - prev.last)) if prev else 1
             room = ease((min(since, until) - 0.07) / 0.23)
             stamp = beat(q.stamp)
@@ -45,6 +53,15 @@ def attacks(arms, notes):
                 + 0.32 * (stamp in strong)
                 + 0.14 * q.accent
             ) * (0.48 + 0.52 * room)
+            if (
+                prev
+                and following
+                and not launch_strike(q)
+                and rim_step(prev, q)
+                and rim_step(q, following)
+                and abs(prev.last - following.first) > 1e-6
+            ):
+                q.attack *= settling(min(since, until), movement.sweep_interval)
 
 
 def pulse(t, early, late):
@@ -61,8 +78,10 @@ class Drive:
     fingers: list[float]
 
 
-def drive(tasks, points, side, duration):
+def drive(tasks, points, side, duration, movement=None):
     """Load the shoulder, open the fingers, then let the wrist recover."""
+    movement = movement or Movement()
+    wind, finish = movement.anticipation, movement.follow_through
     count = ceil(duration * 60) + 1
     ticks = [min(k / 60, duration) for k in range(count)]
     position = Linear(points)
@@ -80,19 +99,19 @@ def drive(tasks, points, side, duration):
             min(count, ceil((q.start + 0.29) * 60)),
         ):
             dt = ticks[k] - q.start
-            load = pulse(dt + lead, 0.162, 0.125)
-            release = pulse(dt - 0.058, 0.102, 0.19)
+            load = wind * pulse(dt + lead, 0.162, 0.125)
+            release = finish * pulse(dt - 0.058, 0.102, 0.19)
             shoulder[k] += q.attack * (2.9 * load - 1.9 * release)
             elbow[k] += q.attack * (
-                4.1 * pulse(dt + 0.066, 0.134, 0.112) - 2.1 * release
+                4.1 * wind * pulse(dt + 0.066, 0.134, 0.112) - 2.1 * release
             )
             wrist[k] += q.attack * (
-                1.25 * pulse(dt - 0.018, 0.102, 0.09)
-                - 0.97 * pulse(dt - 0.12, 0.088, 0.135)
+                1.25 * wind * pulse(dt - 0.018, 0.102, 0.09)
+                - 0.97 * finish * pulse(dt - 0.12, 0.088, 0.135)
             )
             fingers[k] += q.attack * (
-                6.8 * pulse(dt + 0.009, 0.1, 0.075)
-                - 4.0 * pulse(dt - 0.108, 0.082, 0.138)
+                6.8 * wind * pulse(dt + 0.009, 0.1, 0.075)
+                - 4.0 * finish * pulse(dt - 0.108, 0.082, 0.138)
             )
     for k, t in enumerate(ticks):
         look = y[min(k + 5, count - 1)]

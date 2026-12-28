@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from itertools import groupby, pairwise
 from math import ceil, cos, pi
 
+from .config import DEFAULT_SWEEP_MS
 from .geometry import key
 from .phrasing import beat
 
@@ -64,7 +65,7 @@ def full_turns(notes):
                 yield Sweep(start, span[-1][0], lane, direction)
 
 
-def wheel_runs(groups):
+def wheel_runs(groups, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Trace adjacent keys in each direction. A hold on the opposite hand
     can accompany a run. A direction change starts a new phrase.
     """
@@ -75,7 +76,7 @@ def wheel_runs(groups):
                 chain = [k]
                 while (j := i + len(chain)) < len(groups):
                     stamp, group = groups[j]
-                    if stamp - groups[j - 1][0] > 0.08:
+                    if stamp - groups[j - 1][0] > sweep_interval + 1e-7:
                         break
                     next_key = (chain[-1] - 1 + direction) % 8 + 1
                     if next_key not in group:
@@ -288,7 +289,7 @@ def wave(t, peak, lead, tail):
     return (1 + cos(pi * phase)) / 2 if abs(phase) < 1 else 0.0
 
 
-def accents(notes, duration):
+def accents(notes, duration, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Wind up, transfer weight through the sweep and release beyond it.
     Return torso lean, additional descent and axial twist at 30 Hz.
     """
@@ -298,7 +299,7 @@ def accents(notes, duration):
     yaw = [0.0] * count
     groups = list(ring_groups(notes))
     coupled = defaultdict(list)
-    for run in wheel_runs(groups):
+    for run in wheel_runs(groups, sweep_interval):
         coupled[run.start].append(run)
 
     for start, runs in coupled.items():

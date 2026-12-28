@@ -5,6 +5,7 @@ from itertools import pairwise
 from math import ceil, cos, exp, pi
 
 from .articulation import smooth
+from .config import DEFAULT_SWEEP_MS
 from .plan import frames
 from .sweeps import accents
 
@@ -60,13 +61,15 @@ def low_landings(notes, paths, length):
     return support
 
 
-def stage_motion(notes, duration, paths=(), *, turn=False):
+def stage_motion(
+    notes, duration, paths=(), *, turn=False, sweep_interval=DEFAULT_SWEEP_MS / 1000
+):
     # Look ahead just under one beat. Each chord contributes its center of pressure.
     hits = [n for n in notes if n.kind not in ("slide", "wifi")]
     times = [n.start for n in hits]
     points = [n.path[0][1] for n in hits]
     down = low_reaches(paths, duration)
-    drive = accents(notes, duration) if turn else None
+    drive = accents(notes, duration, sweep_interval) if turn else None
     support = low_landings(notes, paths, len(down)) if turn else None
     pressure = 0j
     energy = 0

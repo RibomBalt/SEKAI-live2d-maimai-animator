@@ -171,6 +171,21 @@ class Preview(Strict):
     note_size: float = Field(default=1.5, ge=0.25, le=3)
 
 
+DEFAULT_SWEEP_MS = 80
+
+
+class Movement(Strict):
+    """Timing of rim strokes and strength of the two sides of an attack."""
+
+    sweep_interval_ms: float = Field(default=DEFAULT_SWEEP_MS, ge=24, le=250)
+    anticipation: float = Field(default=1.22, ge=0, le=2)
+    follow_through: float = Field(default=1.18, ge=0, le=2)
+
+    @property
+    def sweep_interval(self):
+        return self.sweep_interval_ms / 1000
+
+
 class Config(Strict):
     model: Path
     center: tuple[int, int]
@@ -184,6 +199,7 @@ class Config(Strict):
     expressions: bool = True
     face: FaceStyle = Field(default_factory=FaceStyle)
     dynamics: bool = True
+    movement: Movement = Field(default_factory=Movement)
     preview: Preview = Field(default_factory=Preview)
     cabinet: Cabinet | None = None
     arm_profiles: dict[str, ModelProfile] = Field(default_factory=dict)

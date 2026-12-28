@@ -374,11 +374,18 @@ def slide_timing(notes, config, samples, records):
     pairs = zip(scored, records, strict=True)
 
     heads = {}
+    presses = set()
     occupied = {"R": [], "L": []}
     for hit in records:
         hand = hit["hand"]
         if hit["kind"] == "star":
             heads[hit["token"], beat(hit["start"])] = hit
+        if hit["kind"] in ("tap", "star") and hit["token"]:
+            presses.add((hand, beat(hit["start"]), hit["token"][0]))
+            # Both hands can land on a fan head. The closer of two
+            # measured presses may differ by only a fraction of a pixel.
+            if second := hit.get("coincident_hand"):
+                presses.add((second, beat(hit["start"]), hit["token"][0]))
         if hit["start"] == hit["end"]:
             occupied[hand].append((hit["at"], hit["at"]))
         else:
@@ -386,7 +393,7 @@ def slide_timing(notes, config, samples, records):
                 (hit.get("stroke_start", hit["start"]), hit.get("release", hit["end"]))
             )
 
-    waits, hovers, errors, strokes = [], [], [], []
+    waits, hovers, restrikes, errors, strokes = [], [], [], [], []
     early = explicit = 0
     for note, hit in pairs:
         hand = hit["hand"]
@@ -439,19 +446,24 @@ def slide_timing(notes, config, samples, records):
         deviations = [abs(samples[t]["RL".index(hand)] - target) for t in times]
         if not deviations:
             continue
-        errors.extend(deviations)
-        hovers.append(
-            {
-                "token": note.token,
-                "hand": hand,
-                "tap": previous["at"],
-                "launch": note.start,
-                "stroke_start": start,
-                "end": note.end,
-                "frames": len(times),
-                "maximum_px": max(deviations),
-            }
-        )
+        interval = {
+            "token": note.token,
+            "hand": hand,
+            "tap": previous["at"],
+            "launch": note.start,
+            "stroke_start": start,
+            "end": note.end,
+            "frames": len(times),
+            "maximum_px": max(deviations),
+        }
+        # Identify a second press from the chart and the actual hand.
+        # Both contact instants are still checked by the ordinary tap
+        # and stroke tests. The open interval is an intentional release.
+        if (hand, beat(start), note.token[0]) in presses:
+            restrikes.append(interval)
+        else:
+            errors.extend(deviations)
+            hovers.append(interval)
     return {
         "rails": len(strokes),
         "strokes": sorted(strokes, key=lambda q: q["head_s"]),
@@ -460,6 +472,7 @@ def slide_timing(notes, config, samples, records):
         "early_strokes": early,
         "hover_px": summarize(errors),
         "hovers": hovers,
+        "restrikes": restrikes,
     }
 
 

@@ -476,12 +476,19 @@ def launches(root, rows):
         yield from [
             "",
             (
-                f"同手击打星头后，空闲不超过 1.2 秒并继续划这条轨道的情况共 {hover_count} 次。"
+                f"同手击打星头后，空闲不超过 1.2 秒且无需再次拍键就可起划的情况共 {hover_count} 次。"
                 f"回放时按 60 Hz 取 {sum(q['hover_px']['count'] for q in info):,} 个掌心位置，"
                 f"距原键中心最多 {max(q['hover_px']['maximum'] for q in info):.3f} px。"
                 "另有击打、另一条轨迹占手或换手时，允许手离开原键。"
             ),
         ]
+    restrikes = [v for q in info for v in q.get("restrikes", [])]
+    if restrikes:
+        yield ""
+        yield (
+            f"另有 {len(restrikes)} 次同手拍划。星头和起划处的 TAP 分别验收，"
+            f"两次击打之间掌心离键最远 {max(v['maximum_px'] for v in restrikes):.1f} px。"
+        )
     renderer = digest(Path(__file__).resolve().parents[1] / "frontend/chart.js")
     draws = []
     for row in rows:

@@ -8,6 +8,7 @@ from math import acos, atan2, ceil, cos, degrees, pi, radians, sin, sqrt
 from .plan import (
     REST_GAP,
     PoseError,
+    launch_strike,
     rebound,
     repeated_strike,
     rest_span,
@@ -182,7 +183,7 @@ def retraction(tasks):
             elif wait_for_slide(previous, q):
                 # Release the star tap with a short lift and settle back
                 # onto the same key at the chosen stroke launch.
-                travel(previous.end, q.start, 0.56)
+                travel(previous.end, q.start, 1 if launch_strike(q) else 0.56)
             elif span := rest_span(previous, q):
                 arrive, leave = span
                 travel(previous.end, arrive)

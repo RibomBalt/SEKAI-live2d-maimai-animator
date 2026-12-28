@@ -486,6 +486,23 @@ def paired(g, radius, *, meetings=()):
                     # Bring the finger pads over a common low endpoint.
                     inward = min(1, (t - p.start) / 0.06)
                     sag += 20j / radius * cover * height * inward * (2 * share)
+                    if not shared:
+                        # On a common diagonal to the upper side buttons,
+                        # the inside glove approaches with its fingers
+                        # pointing out. Carry both palms a little farther
+                        # along the rail without narrowing their clearance.
+                        side = min(1, max(0, (abs(middle.real) - 0.60) / 0.30))
+                        high = min(1, max(0, -middle.imag / 0.35))
+                        sag += (
+                            14
+                            * middle.real
+                            / radius
+                            * cover
+                            * inward
+                            * high
+                            * side**2
+                            * (3 - 2 * side)
+                        )
                 elif shared and radial:
                     # On tilted mirror loops the next meeting can be
                     # above C. Keep it on the fingers of both gloves.

@@ -376,11 +376,12 @@ def animate(notes, duration, rig, config, arms, performance=None):
     )
     native = bool(config.cabinet and config.cabinet.native)
     if native and config.dynamics:
-        dynamics.attacks(arms, notes)
+        dynamics.attacks(arms, notes, config.movement)
     paths, lifts = coordinate(
         arms,
         config.radius,
         stabilize_elbows=bool(config.cabinet and config.cabinet.stabilize_elbows),
+        movement=config.movement,
     )
     turns = list(wind_up(notes, arms, paths)) if native else []
     transfers = list(rim_transfers(arms, paths)) if native else []
@@ -397,7 +398,10 @@ def animate(notes, duration, rig, config, arms, performance=None):
     if performance is not None:
         performance.update(hand_states=tracks, rest_gestures=breaks)
     drives = (
-        [dynamics.drive(tasks, paths[h], h, duration) for h, tasks in enumerate(arms)]
+        [
+            dynamics.drive(tasks, paths[h], h, duration, config.movement)
+            for h, tasks in enumerate(arms)
+        ]
         if native and config.dynamics
         else None
     )
@@ -409,7 +413,13 @@ def animate(notes, duration, rig, config, arms, performance=None):
             all(arm.posture.get("turns") for arm in solvers)
             and ranges["ParamPositionY"][0] <= -9.65
         )
-        candidate = posture.stage_motion(notes, duration, paths, turn=turning)
+        candidate = posture.stage_motion(
+            notes,
+            duration,
+            paths,
+            turn=turning,
+            sweep_interval=config.movement.sweep_interval,
+        )
         if drives and turning:
             support = posture.low_landings(notes, paths, len(candidate))
             candidate = list(

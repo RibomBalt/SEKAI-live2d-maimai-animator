@@ -6,6 +6,7 @@ from itertools import pairwise
 from math import cos, exp, pi, radians, sin
 
 from .articulation import Linear, ease, smooth
+from .config import Movement
 from .geometry import key
 from .plan import (
     exposures,
@@ -213,11 +214,30 @@ def change_places(arms, paths):
                 path[i] = t, z
 
 
-def coordinate(arms, radius, *, stabilize_elbows=False):
-    targets = [exposures(tasks, stabilize_elbows=stabilize_elbows) for tasks in arms]
+def coordinate(arms, radius, *, stabilize_elbows=False, movement=None):
+    movement = movement or Movement()
+    targets = [
+        exposures(
+            tasks,
+            stabilize_elbows=stabilize_elbows,
+            sweep_interval=movement.sweep_interval,
+        )
+        for tasks in arms
+    ]
 
     def build(h, stops=None):
-        return list(dense(samples(arms[h], h, radius, targets=targets[h], stops=stops)))
+        return list(
+            dense(
+                samples(
+                    arms[h],
+                    h,
+                    radius,
+                    targets=targets[h],
+                    stops=stops,
+                    movement=movement,
+                )
+            )
+        )
 
     initial = [build(h) for h in range(2)]
     paths, lifts, fields = [], [], []

@@ -7,6 +7,7 @@ from itertools import combinations, groupby, pairwise, permutations
 from math import ceil, floor, pi, sin
 
 from .chart import Note
+from .config import DEFAULT_SWEEP_MS, Movement
 from .geometry import RADII, STEP, point
 from .phrasing import (
     RAILS,
@@ -900,7 +901,26 @@ def frames(a, b):
     )
 
 
-def tangent(before, middle, after):
+def rim_step(a, b):
+    """Successive presses on adjacent buttons, independent of the hand plan."""
+    return (
+        a.stamp is not None
+        and b.stamp is not None
+        and not (a.pad or b.pad)
+        and a.action == b.action == "tap"
+        and abs(abs(a.last) - 1) < 1e-6
+        and abs(abs(b.first) - 1) < 1e-6
+        and abs(abs(phase(b.first / a.last)) - STEP) < 1e-6
+    )
+
+
+def settling(gap, interval):
+    """A wheel keeps full speed. At twice its period, land each note."""
+    u = min(1.0, max(0.0, gap / interval - 1))
+    return u * u * (3 - 2 * u)
+
+
+def tangent(before, middle, after, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     if before is None or after is None or middle.end > middle.start:
         return 0j
     a, b = middle.start - before.end, after.start - middle.end
@@ -910,12 +930,13 @@ def tangent(before, middle, after):
     outgoing = (after.first - middle.last) / b
     if min(abs(incoming), abs(outgoing)) < 0.1:
         return 0j
-    # Rounded corners with continuous direction and no backwards overshoot.
-    return (
-        (incoming / abs(incoming) + outgoing / abs(outgoing))
-        * 0.5
-        * min(abs(incoming), abs(outgoing))
-    )
+    # An even rhythm need not be a wheel. Brake before a discrete rim
+    # strike and build speed again after it. On a continuous run keep
+    # matching derivatives on both sides, including through the threshold.
+    speed = min(abs(incoming), abs(outgoing))
+    if rim_step(before, middle) or rim_step(middle, after):
+        speed *= 1 - settling(min(a, b), sweep_interval)
+    return (incoming / abs(incoming) + outgoing / abs(outgoing)) * 0.5 * speed
 
 
 def wait_for_slide(a, b):
@@ -932,6 +953,16 @@ def wait_for_slide(a, b):
         and abs(a.stamp - b.note.head) < 1e-6
         and abs(a.last - b.first) < 1e-6
         and b.start - a.end <= REST_GAP
+    )
+
+
+def launch_strike(task):
+    """The button hit and the beginning of a stroke share one task."""
+    return (
+        task.stamp is not None
+        and task.action == "tap"
+        and task.note is not None
+        and task.note.kind in RAILS
     )
 
 
@@ -1058,11 +1089,21 @@ def impact_offset(dt, gap, attack):
     return 1.65 * strength * v
 
 
-def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j):
+def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j, *, movement=None):
     gap = b.start - a.end
-    if gap <= 1e-6 or wait_for_slide(a, b):
-        # Dense sampling compensates the moving torso at this fixed x/y.
-        # Only the depth channel releases the key during a star's wait.
+    if gap <= 1e-6:
+        return
+    movement = movement or Movement()
+    if wait_for_slide(a, b):
+        # A second button hit needs a visible release and preparation.
+        # A plain launch keeps its exact hover, releasing in depth alone.
+        if launch_strike(b) and b.attack:
+            size = min(0.16, 0.12 * movement.anticipation) * min(1, gap / 0.22)
+            for t in frames(a.end, b.start):
+                rise = min(1, (t - a.end) / min(0.19, gap * 0.57))
+                fall = min(1, (b.start - t) / min(0.14, gap * 0.43))
+                u = min(rise, fall)
+                yield t, a.last * (1 - size * u * u * (3 - 2 * u))
         return
     if repeated_strike(a, b):
         offset = pad_offset(a, rest) if a.pad else -0.165 * a.last
@@ -1074,11 +1115,11 @@ def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j):
         # get their own easing curve, with zero velocity at the rim.
         arrive, leave = span
         if not a.idle:
-            yield from transition(a, Task.tap(arrive, rest), rest)
+            yield from transition(a, Task.tap(arrive, rest), rest, movement=movement)
             yield arrive, rest
         if not b.idle:
             yield leave, rest
-            yield from transition(Task.tap(leave, rest), b, rest)
+            yield from transition(Task.tap(leave, rest), b, rest, movement=movement)
         return
     d = abs(a.last - b.first)
     if (
@@ -1149,8 +1190,16 @@ def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j):
                 arc = READY[0 if rest.real < 0 else 1]
                 z += arc * min(0.14, (gap - 0.12) * 0.61) * 16 * (v * (1 - v)) ** 2
         if punch:
-            z += a.last * impact_offset(t - a.end, gap, a.attack)
-            z += b.first * impact_offset(t - b.start, gap, b.attack)
+            z += (
+                a.last
+                * impact_offset(t - a.end, gap, a.attack)
+                * movement.follow_through
+            )
+            z += (
+                b.first
+                * impact_offset(t - b.start, gap, b.attack)
+                * movement.anticipation
+            )
         if a.pad:
             z = edge_lift(a, z, rest, t - a.end, gap, exit_to=b.first)
         if b.pad:
@@ -1198,7 +1247,7 @@ def roll_cost(tasks, index, frame):
     return 18 * max(0, abs(offset) * speed - 0.06) ** 2
 
 
-def exposures(tasks, *, stabilize_elbows=False):
+def exposures(tasks, *, stabilize_elbows=False, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Choose at most one presentation frame per tap without retiming its key.
 
     Each tap's adjacent frame may lie on either side of the true contact.
@@ -1268,11 +1317,11 @@ def exposures(tasks, *, stabilize_elbows=False):
         k, i, node = node
         result[k] = tasks[i].first
     if stabilize_elbows:
-        balance_rolls(tasks, result)
+        balance_rolls(tasks, result, sweep_interval)
     return result
 
 
-def rim_runs(tasks):
+def rim_runs(tasks, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """One hand, consecutive outer keys and one constant angular rate."""
     i = 0
     while i + 2 < len(tasks):
@@ -1282,7 +1331,10 @@ def rim_runs(tasks):
             continue
         dt = tasks[i + 1].start - a.end
         angle = phase(tasks[i + 1].first / a.last)
-        if not 0.024 <= dt <= 0.080 or abs(abs(angle) - STEP) > 1e-6:
+        if (
+            not 0.024 - 1e-7 <= dt <= sweep_interval + 1e-7
+            or abs(abs(angle) - STEP) > 1e-6
+        ):
             i += 1
             continue
         j = i
@@ -1300,14 +1352,14 @@ def rim_runs(tasks):
         i = max(i + 1, j)
 
 
-def balance_rolls(tasks, targets):
+def balance_rolls(tasks, targets, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Round the inner taps of a fast sweep together, around its midpoint.
 
     At about two frames per key, independent rounding can put two
     presentation frames only one frame apart. Keep the endpoints and
     discard the adjustment if it would evict any other target.
     """
-    for begin, end, origin, rate in rim_runs(tasks):
+    for begin, end, origin, rate in rim_runs(tasks, sweep_interval):
         period = 60 * STEP / abs(rate)
         count = round((end - begin) * 60 / period)
         if not 1.6 <= period <= 2.25 or count < 3:
@@ -1330,7 +1382,7 @@ def balance_rolls(tasks, targets):
         targets.update(zip(after, points))
 
 
-def roll_frames(tasks, targets, snap):
+def roll_frames(tasks, targets, snap, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Smooth the angular motion of a sweep without sliding off the rim.
 
     A fast sweep can pass a button between two video frames. On a chosen
@@ -1338,7 +1390,7 @@ def roll_frames(tasks, targets, snap):
     that correction over neighbouring frames instead of braking abruptly.
     The separate, exact sub-frame contacts always remain pinned.
     """
-    for begin, end, origin, rate in rim_runs(tasks):
+    for begin, end, origin, rate in rim_runs(tasks, sweep_interval):
         grid = list(frames(begin, end))
         delta = [0.0] * len(grid)
         bounds = []
@@ -1372,13 +1424,16 @@ def roll_frames(tasks, targets, snap):
             yield round(t * 60), origin * rect(1, (t - begin) * rate + offset)
 
 
-def samples(tasks, side, radius=340, *, targets=None, stops=None):
+def samples(tasks, side, radius=340, *, targets=None, stops=None, movement=None):
+    movement = movement or Movement()
+    interval = movement.sweep_interval
     snap = 20.5 / radius
     rest = rest_positions(radius)[side]
     if targets is None:
-        targets = exposures(tasks)
+        targets = exposures(tasks, sweep_interval=interval)
     tangents = [
-        tangent(a, b, c) for a, b, c in zip([None, *tasks], tasks, [*tasks[1:], None])
+        tangent(a, b, c, interval)
+        for a, b, c in zip([None, *tasks], tasks, [*tasks[1:], None])
     ]
     path = []
     free = {}
@@ -1389,13 +1444,19 @@ def samples(tasks, side, radius=340, *, targets=None, stops=None):
             span = rest_span(prev, q)
             pulse = repeated_strike(prev, q)
             for t, z in transition(
-                prev, q, park, tangents[i - 1], tangents[i], prepare(tasks, i)
+                prev,
+                q,
+                park,
+                tangents[i - 1],
+                tangents[i],
+                prepare(tasks, i),
+                movement=movement,
             ):
                 if not pulse and (not span or t not in span):
                     free[len(path)] = targets.get(round(t * 60))
                 path.append((t, z))
         path.extend(contact(q))
-    wheel = dict(roll_frames(tasks, targets, snap))
+    wheel = dict(roll_frames(tasks, targets, snap, interval))
     for i in list(free):
         t = path[i][0]
         if (k := round(t * 60)) in wheel:
