@@ -785,7 +785,7 @@ def assess(
     for n in notes:
         start, end = n.start, n.end
         early = None
-        pad = pads.get(beat(start)) if n.kind == "tap" else None
+        pad = pads.get(beat(start)) if n.kind in ("tap", "star") else None
         touch = fixed_touches.get(id(n))
         if touch:
             hand, wide, hit = touch

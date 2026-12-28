@@ -22,6 +22,51 @@ def score(body):
     return parse(f"&first=1\n&inote_5=(180){{2}}{body},E")
 
 
+@pytest.mark.parametrize(
+    "body,owners",
+    [
+        ("5w1b[8:1],B1/C1f/A1/B5/A5", "LLLRR"),
+        ("4w8b[8:1],B8/C1f/A8/B4/A4", "RRRLL"),
+    ],
+)
+def test_sweep_the_diameter_before_opening_a_fan(body, owners):
+    meta, notes = parse(f"&first=1\n&inote_5=(201){{4}}{body},E")
+    original = [n.export() for n in notes]
+    parts = list(touch_strokes(notes, 340, hand_scale=1830))
+    assert sorted(len(p.sensors) for p in parts) == [2, 3]
+    arms, offsets = arrange(notes, 3, hand_scale=1830)
+    assert len(offsets) == 1 and offsets[0][1] == pytest.approx(0.05)
+    plan = handplan.describe(notes, meta, arms, offsets)["notes"]
+    row = [n for n in plan if n["kind"] == "touch"]
+    assert [n["hand"] for n in row] == list(owners)
+    assert all(abs(n["info"]["hit"] - n["time"]) <= 0.008 for n in row)
+    assert [n.export() for n in notes] == original
+
+
+@pytest.mark.parametrize("key,end,hand", [(1, 5, "L"), (8, 4, "R")])
+def test_inner_ring_leaves_the_outer_key_and_rail_free(key, end, hand):
+    pads = "/".join(f"B{i}f" for i in range(1, 9) if i != key)
+    prefix = f"&first=1\n&inote_5=(201){{128}}{key}-{end}b[16:1]" + "," * 32
+    meta, notes = parse(prefix + f"{pads}/{key}b,C1f,E")
+    strokes = list(touch_strokes(notes, 340, hand_scale=1830))
+    assert sorted(len(s.sensors) for s in strokes) == [2, 6]
+    assert sum(len(s.sensor_times) for s in strokes) == 8
+    arms, timing = arrange(notes, 3, hand_scale=1830)
+    assert not timing
+    plan = handplan.describe(notes, meta, arms, timing)["notes"]
+    assert all(n["hand"] == hand for n in plan if n["kind"] in ("tap", "slide"))
+    touches = [n for n in plan if n["kind"] == "touch"]
+    assert len(touches) == 8
+    assert sum(n["hand"] == hand for n in touches) == 2
+    assert touches[-1]["token"] == "C1f" and touches[-1]["hand"] != hand
+    assert all(abs(n["info"]["hit"] - n["time"]) <= 1 / 60 for n in touches)
+    _, other = parse(prefix + f"{pads}/{key}b,C1h[8:1],E")
+    assert not any(
+        s.guide.kind == "touch_sweep"
+        for s in touch_strokes(other, 340, hand_scale=1830)
+    )
+
+
 def test_three_held_pads_free_the_other_hand_for_a_run(tmp_path):
     meta, notes = score(CHORD + "/3,{4}2,1")
     arms, timing = arrange(notes, 6, hand_scale=1830)

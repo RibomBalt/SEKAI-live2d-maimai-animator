@@ -75,6 +75,20 @@ def test_no_pad_split_for_occupied_arms_or_unrelated_taps(tokens, div):
     assert not jack_pads(notes)
 
 
+def test_outer_star_head_preserves_the_inner_outer_rebound():
+    notes = score("1,1,1,1,1-5[8:1],1,1,1,1,1", 32)
+    [run] = jacks(notes)
+    assert len(run) == 10 and run[4].kind == "star"
+    assert jack_pads(notes)["4"]["pad"] == "1"
+    arms, _ = arrange(notes, 4)
+    strikes = sorted((q.start, q.pad) for arm in arms for q in arm if q.pad)
+    assert [pad for t, pad in strikes] == ["1", "A1"] * 5
+    # A head that would have to move off the key still separates the runs.
+    other = score("1,1,1,1,1-5[8:1],1,1,1,1", 32)
+    assert [len(part) for part in jacks(other)] == [4, 4]
+    assert "4" not in jack_pads(other)
+
+
 def test_idle_hands_wrong_hand_and_wrong_surface_are_detected():
     notes = score("1,1,1,1,1")
     times = sorted({n.start for n in notes} | {i / 60 for i in range(59, 73)})

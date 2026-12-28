@@ -8,7 +8,7 @@ from math import ceil, radians
 from .chart import Note
 from .geometry import STEP
 from .grips import Grip, Roll, fit, layouts, short_sweep
-from .phrasing import beat
+from .phrasing import across_fan, beat
 
 
 @dataclass(frozen=True)
@@ -30,37 +30,122 @@ def full_panel(row):
     )
 
 
-def brush(sensors, hand, start, end, angle, radius, scale, *, panel=False):
+def brush(
+    sensors, hand, start, end, angle, radius, scale, *, panel=False, interval=None
+):
     """One planted gesture with a separate closest approach for each sensor."""
     from .palms import PADS
 
     half = 0.0158 if panel else max(0.0079, abs(end - start) / 15000)
     t = sensors[0].start
-    a, b = t - half, t + half
+    a, b = interval or (t - half, t + half)
     kind = "touch_group" if panel else "touch_sweep"
     path = [(a, start / radius), (b, end / radius)]
     guide = Note(kind, sensors[0].token, "", path, t)
     grip = Grip(path[0][1], angle, 0)
     pads = [(z * rect(scale, radians(angle)), r * scale) for z, r in PADS]
 
-    def proximity(u, z):
-        delta = z - guide.at(u) * radius
+    def proximity(u, n):
+        delta = (n.path[0][1] - guide.at(u)) * radius
         if hand:
             delta = -delta.conjugate()
         gap = min(abs(delta - p) - r for p, r in pads)
         # Prefer the authored time once a pad comfortably covers the sensor.
-        return max(-6, gap) + 800 * abs(t - u)
+        return max(-6, gap) + 800 * abs(n.start - u)
 
     choices = [a + (b - a) * i / 32 for i in range(33)]
-    times = tuple(
-        min(choices, key=lambda u: proximity(u, n.path[0][1] * radius)) for n in sensors
-    )
+    times = tuple(min(choices, key=lambda u: proximity(u, n)) for n in sensors)
     poses = (None, grip) if hand else (grip, None)
     return TouchStroke(guide, tuple(sensors), poses, times)
 
 
+def reach(sensors, hand, radius, scale, *, towards=None, interval=None):
+    """Orient a short sweep towards the next target when one is known."""
+
+    def mirror(z):
+        return -z.conjugate() if hand else z
+
+    points = tuple(mirror(n.path[0][1]) * radius for n in sensors)
+    if placement := short_sweep(points, scale):
+        x, y, angle = placement
+        a, b = mirror(x), mirror(y)
+        if towards is not None and abs(a - towards) < abs(b - towards):
+            a, b = b, a
+        return brush(sensors, hand, a, b, angle, radius, scale, interval=interval)
+
+
+def inner_ring(row, notes, radius, scale):
+    """A single key and its diameter launch surrounded by seven B pads.
+
+    Brush the two adjacent pads just before striking the outer key.
+    The other palm continues across the remaining B pads and C.
+    """
+    if len(row) != 9:
+        return ()
+    rails = [n for n in row if n.kind == "slide"]
+    keys = [n for n in row if n.kind in ("tap", "star")]
+    pads = [n for n in row if n.kind == "touch" and n.token.startswith("B")]
+    if len(rails) != 1 or len(keys) != 1 or len(pads) != 7:
+        return ()
+    rail = rails[0]
+    t, axis = rail.path[0]
+    if (
+        t < 1 / 60
+        or axis.imag > -0.85
+        or len(rail.path) != 2
+        or abs(rail.path[-1][1] + axis) > 1e-5
+        or abs(keys[0].path[0][1] - axis) > 1e-5
+        or {n.token[:2] for n in pads}
+        != {f"B{i}" for i in range(1, 9)} - {"B" + keys[0].token[0]}
+    ):
+        return ()
+    following = [
+        n
+        for n in notes
+        if beat(n.start) != beat(t) and n.start < t + 1 / 60 and n.end > t - 1 / 60
+    ]
+    if (
+        len(following) != 1
+        or following[0].kind != "touch"
+        or not following[0].token.startswith("C")
+        or following[0].start < t
+    ):
+        return ()
+    outer = int(axis.real > 0)
+    near = sorted(pads, key=lambda n: abs(n.path[0][1] - axis))
+    # The outer hand needs almost a frame to get from the B ring to
+    # the key. Finish this short pass first, then let the longer sweep
+    # span the downbeat and the slightly later C.
+    lead = reach(
+        near[:2],
+        outer,
+        radius,
+        scale,
+        towards=axis * radius,
+        interval=(t - 0.0162, t - 0.0128),
+    )
+    sweep = reach(
+        [*near[2:], *following],
+        1 - outer,
+        radius,
+        scale,
+        towards=axis * radius,
+        interval=(t - 0.0075, t + 0.0125),
+    )
+    if (
+        lead
+        and sweep
+        and all(
+            abs(time - n.start) <= 1 / 60
+            for n, time in zip(sweep.sensors, sweep.sensor_times, strict=True)
+        )
+    ):
+        return lead, sweep
+    return ()
+
+
 def broad_chord(row, notes, radius, hand_scale):
-    """A full panel, or a local cluster opposite a single button press."""
+    """Cover dense TOUCH clusters while reserving any simultaneous key."""
     if not hand_scale or len(row) < 5:
         return ()
     t = row[0].start
@@ -95,6 +180,20 @@ def broad_chord(row, notes, radius, hand_scale):
         )
     sensors = [n for n in row if n.kind == "touch"]
     strikes = [n for n in row if n.kind in ("tap", "star")]
+    fan = [n for n in row if n.kind == "wifi" and n.lane]
+    if not busy and across_fan(fan, [n for n in row if n.kind != "wifi"]):
+        origin = fan[0].path[0][1]
+        sides = [[], []]
+        for n in sensors:
+            z = n.path[0][1]
+            # The returning hand takes C on its way back to the head.
+            side = z.real > 0 if abs(z) > 1e-5 else origin.real < 0
+            sides[side].append(n)
+        pair = tuple(
+            reach(nodes, h, radius, scale, towards=origin * radius)
+            for h, nodes in enumerate(sides)
+        )
+        return pair if all(pair) else ()
     if not 4 <= len(sensors) <= 8:
         return ()
     center = midpoint(sensors)
@@ -115,17 +214,10 @@ def broad_chord(row, notes, radius, hand_scale):
     else:
         return ()
 
-    def mirror(z):
-        return -z.conjugate() if hand else z
-
-    points = tuple(mirror(n.path[0][1]) * radius for n in sensors)
     if max(abs(m.path[0][1] - center) for m in sensors) > 0.54:
         return ()
-    placement = short_sweep(points, scale)
-    if not placement:
-        return ()
-    x, y, angle = placement
-    return (brush(sensors, hand, mirror(x), mirror(y), angle, radius, scale),)
+    stroke = reach(sensors, hand, radius, scale)
+    return (stroke,) if stroke else ()
 
 
 def sections(group, radius):
@@ -354,6 +446,14 @@ def touch_strokes(notes, radius, *, hand_scale=None):
     ):
         row = [n for n in group if id(n) not in claimed]
         if not row:
+            rows.append([])
+            continue
+        if hand_scale and (
+            strokes := inner_ring(row, notes, radius, hand_scale / 1830)
+        ):
+            for stroke in strokes:
+                claimed.update(map(id, stroke.sensors))
+                yield stroke
             rows.append([])
             continue
         if strokes := broad_chord(row, notes, radius, hand_scale):

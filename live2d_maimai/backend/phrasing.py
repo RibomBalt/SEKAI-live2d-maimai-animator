@@ -97,26 +97,41 @@ def jacks(notes):
     Keep a phrase on one pair of pads. Ending inside frees the outer hand
     one strike earlier to pick up a following circular sweep.
     """
+
+    def complete(run):
+        if len(run) < 4:
+            return
+        # A star can bridge two sets of taps if it falls on an outer
+        # strike. Never move a star head to an inner A sensor.
+        if all(
+            n.kind == "tap" or (i > 0 and (len(run) - i) % 2 == 0)
+            for i, n in enumerate(run)
+        ):
+            yield run
+        else:
+            for kind, hits in groupby(run, key=lambda n: n.kind):
+                part = list(hits)
+                if kind == "tap" and len(part) >= 4:
+                    yield part
+
     run = []
     occupied = -1
     for t, rows in groupby(notes, lambda n: beat(n.start)):
         group = list(rows)
         tap = (
             group[0]
-            if len(group) == 1 and group[0].kind == "tap" and t > occupied
+            if len(group) == 1 and group[0].kind in ("tap", "star") and t > occupied
             else None
         )
         if run and (
             tap is None or tap.token[0] != run[-1].token[0] or t - run[-1].start > 0.067
         ):
-            if len(run) >= 4:
-                yield run
+            yield from complete(run)
             run = []
         if tap:
             run.append(tap)
         occupied = max(occupied, *(beat(n.end) for n in group))
-    if len(run) >= 4:
-        yield run
+    yield from complete(run)
 
 
 def jack_strikes(notes):
@@ -144,7 +159,7 @@ def jack_pads(notes):
             "count": s.count,
         }
         for i, n in enumerate(notes)
-        if n.kind == "tap" and (s := pads.get(beat(n.start)))
+        if n.kind in ("tap", "star") and (s := pads.get(beat(n.start)))
     }
 
 
@@ -340,6 +355,28 @@ def opening_chord(group, notes):
     return ()
 
 
+def across_fan(rails, strikes):
+    """Five simultaneous A/B/C/B/A sensors straddling a WiFi launch."""
+    if len(rails) != 2 or any(q.kind != "wifi" for q in rails):
+        return ()
+    a, b = rails
+    axis = a.path[0][1]
+    if (
+        a.head != b.head
+        or a.token != b.token
+        or abs(axis.imag) < 0.85
+        or a.end - a.start < 0.115
+    ):
+        return ()
+    row = [n for n in strikes if beat(n.start) == beat(a.start)]
+    if len(row) != 5 or any(n.kind != "touch" for n in row):
+        return ()
+    radii = [RADII["A"], RADII["B"], 0, -RADII["B"], -RADII["A"]]
+    if all(any(abs(n.path[0][1] - axis * r) < 1e-5 for n in row) for r in radii):
+        return row
+    return ()
+
+
 def windows(notes, mode):
     """Enumerate alternative hand launches only near competing contacts.
 
@@ -385,6 +422,7 @@ def windows(notes, mode):
             variants[t] = [beat(next_t - t)]
             continue
         chord = opening_chord(group, strikes)
+        diameter = across_fan(group, strikes)
         limit = next_t - t - 0.001
         for n in group:
             span = n.end - n.start
@@ -395,7 +433,7 @@ def windows(notes, mode):
             # A slow star can be left until the intervening trill is played.
             # Reserve a minimum stroke duration even for a very short chord.
             minimum = max(min(0.22, 0.52 * span), 0.065, length / budget)
-            if chord:
+            if chord or diameter:
                 # Allow an ordinary rapid sweep after taking the chord.
                 # Preserve at least 65 ms and the existing hard speed cap.
                 minimum = min(minimum, max(0.065, length / 37))
@@ -453,6 +491,11 @@ def windows(notes, mode):
             # up an entire revolution for them.
             continue
         if all(n.kind == "touch" and beat(n.start) == t for n in nearby):
+            if diameter:
+                # The far glove must come back from the opposite radius
+                # before both hands can open out from the common key.
+                variants[t] = [beat(min(0.050, limit))]
+                continue
             # A touch on the two starting A pads and their shared edge
             # feeds directly into the double slide. Allow just enough time
             # for the second 60 Hz exposure, never a separate waiting pose.
