@@ -14,6 +14,10 @@ dynamics: true
 # steps progressively settle at each key. Gains apply around the contact.
 movement:
   sweep_interval_ms: 80
+  # Repeated solo taps alternate A and rim through a 160 BPM sixteenth.
+  jack_interval_ms: 93.8
+  # Prefer alternating hands on quick reversals, including a final HOLD.
+  alternation_interval_ms: 140
   anticipation: 1.22
   follow_through: 1.18
 # Broad closed-mouth smile. Use expressions: false to disable the entire layer.

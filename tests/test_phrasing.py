@@ -7,7 +7,7 @@ import pytest
 from live2d_maimai.backend.articulation import gesture, smooth
 from live2d_maimai.backend.chart import parse
 from live2d_maimai.backend.clearance import coordinate, plan_stops
-from live2d_maimai.backend.config import Config
+from live2d_maimai.backend.config import Config, Movement
 from live2d_maimai.backend.phrasing import (
     beat,
     clearing_paths,
@@ -46,6 +46,24 @@ def test_alternate_trill_on_either_side(div, keys):
     assert len(strikes) == len(ns)
     assert all(h != k for (_, h), (_, k) in pairwise(strikes))
     assert [t for t, _ in strikes] == pytest.approx([n.start for n in ns])
+
+
+@pytest.mark.parametrize("bpm", [180, 110])
+def test_final_hold_head_completes_a_reversal(bpm):
+    _, ns = parse(f"&first=1\n&inote_5=({bpm}){{16}}6,5,6h[8:1],,,E")
+    [(_, _, c, repeat)] = turns(ns)
+    assert repeat and c.kind == "hold"
+    arms, _ = arrange(ns, 3)
+    hits = sorted(
+        (q.start, h, q.end) for h, arm in enumerate(arms) for q in arm if q.events
+    )
+    assert [h for _, h, _ in hits] == [0, 1, 0]
+    assert hits[-1][2] == pytest.approx(c.end)
+    style = Movement(alternation_interval_ms=80)
+    assert not list(turns(ns, style.alternation_interval))
+    arms, _ = arrange(ns, 3, movement=style)
+    assert not any(q.events for q in arms[1])
+    assert not list(turns(notes("6h[16:1],5,6")))
 
 
 def test_roll_is_not_a_trill_and_has_pass_through_tangent():

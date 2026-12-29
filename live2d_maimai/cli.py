@@ -220,7 +220,9 @@ def publish(
             **performance,
             "strokes": timing,
             "clearing_paths": scheduled_paths(notes, timing, cfg) if model else {},
-            "jack_pads": jack_pads(notes) if model else {},
+            "jack_pads": jack_pads(notes, config.movement.jack_interval)
+            if model
+            else {},
         },
     )
     if (media / "bg.png").exists():

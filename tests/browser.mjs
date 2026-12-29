@@ -367,6 +367,29 @@ try {
         Array.from(ctx.getImageData(point[0] + dx, point[1] + dy, 1, 1).data),
       );
     };
+    // The assigned pad affects the hand cue only. Compare the actual
+    // sprite drawn in the overlay with and without a jack assignment.
+    const tapStyle = async (jack_pads) => {
+      const chart = data([
+        {
+          kind: "tap",
+          token: "1",
+          flags: "",
+          head: 1,
+          path: [[1, ...starts[0]]],
+        },
+      ]);
+      const draw = await board(canvas, { ...chart, jack_pads });
+      const image = ctx.drawImage.bind(ctx);
+      const styles = [];
+      ctx.drawImage = (...args) => {
+        styles.push([ctx.globalAlpha, args[3], args[4]]);
+        return image(...args);
+      };
+      for (const t of [0.9, 1, 1.03]) draw(t, [], true, false, true);
+      ctx.drawImage = image;
+      return styles;
+    };
     const measureFade = async (notes, trackPoint) => {
       const draw = await board(canvas, data(structuredClone(notes)));
       const image = ctx.drawImage.bind(ctx);
@@ -428,6 +451,8 @@ try {
       touch: await sample([touch]),
       both: await sample([hold, touch]),
       reverse: await sample([touch, hold]),
+      tap: await tapStyle({}),
+      jack: await tapStyle({ 0: { side: 0, xy: starts[0] } }),
       slideFade: await measureFade(
         [star, slide],
         starts[0]
@@ -438,6 +463,8 @@ try {
     };
   });
   assert.ok(fansAndTouches.full.every(Boolean));
+  assert.equal(fansAndTouches.tap.length, 3);
+  assert.deepEqual(fansAndTouches.jack, fansAndTouches.tap);
   assert.deepEqual(fansAndTouches.half.slice(0, 4), [
     false,
     false,
@@ -793,8 +820,9 @@ try {
   await page.selectOption("#song", "tsunagite-d6-v2");
   await page.waitForFunction(() => window.demo?.data.difficulty === 6);
   const jacks = await inspections("内外键纵连");
-  assert.equal(jacks.length, 33);
-  const run = jacks.slice(-17);
+  assert.equal(jacks.length, 41);
+  const run = jacks.filter((hit) => hit.label.includes("/17"));
+  assert.equal(run.length, 17);
   assert.match(run[0].label, /1\/17.*R 内屏 A1/);
   assert.match(run[1].label, /2\/17.*L 外键 1/);
   await page.selectOption("#inspect", { label: run[0].label });

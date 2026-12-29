@@ -454,8 +454,6 @@ export async function board(canvas, data, cover) {
     const [x, y] = at(route, pending);
     const remain = n.start - t;
     const { radius, growth } = approach(n.head - t, speed);
-    const jack = n.strike && overlay;
-    if (jack && remain < 0) return;
     c.save();
     const appear = Math.max(0, Math.min(1, (t - n.head + lead) / lead));
     c.globalAlpha =
@@ -542,9 +540,7 @@ export async function board(canvas, data, cover) {
         c.lineWidth = 5;
         c.stroke();
       }
-      // Dense taps otherwise form an opaque column across both palms.
-      if (jack) c.globalAlpha *= 0.26;
-      const size = (jack ? 39 : 64) * scale * growth;
+      const size = 64 * scale * growth;
       c.translate(u, v);
       if (n.kind === "star") c.rotate(t * 4);
       if (n.kind === "hold") c.rotate(Math.atan2(y, x) + Math.PI / 2);

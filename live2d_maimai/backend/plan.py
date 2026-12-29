@@ -542,7 +542,11 @@ def routes(
                             cost += 18
                 strike = state.strike
                 for hand, part in enumerate(added):
-                    if any(q.stamp is not None for q in part):
+                    if any(
+                        q.stamp is not None
+                        or (t in links and q.note and q.note.kind == "hold")
+                        for q in part
+                    ):
                         if t in links and state.strike == (links[t][0], hand):
                             cost += links[t][1]
                         strike = (t, hand)
@@ -626,6 +630,7 @@ def arrange(
     traces=None,
     hands=None,
     starts=None,
+    movement=None,
     beam=12,
 ):
     """Schedule hands and expose the selected stroke intervals to the preview."""
@@ -650,8 +655,9 @@ def arrange(
     }
     jobs = [n for n in notes if n.kind != "wifi" or n.lane]
     jobs.sort(key=lambda n: beat(n.start))
+    movement = movement or Movement()
     trills = list(trill_bridges(jobs))
-    links = alternation(jobs, trills)
+    links = alternation(jobs, trills, movement.alternation_interval)
     turns = continuity(jobs)
     wind_ups = {run.start for run in full_turns(jobs)}
     releases = (
@@ -664,7 +670,7 @@ def arrange(
         for (ta, a), (tb, b) in pairwise(group):
             if a == b:
                 bridges[ta] = bridges[tb] = a
-    pads = jack_strikes(jobs)
+    pads = jack_strikes(jobs, movement.jack_interval, bridges=trills)
     variants = windows(jobs, slide_mode)
     # A sensor hit along a rail is not another state transition. Keep
     # it in the chart, and lock the carrying stroke to its sensor clock.
@@ -1019,8 +1025,8 @@ def repeated_strike(a, b):
         # A grace press on the same button needs a visible release even
         # when the other hand is busy sweeping a different lane.
         return 0.067 < b.start - a.end <= 0.134001
-    maximum = 0.25 if a.unison and b.unison else 0.134
-    return a.pad and a.pad == b.pad and b.start - a.end <= maximum + 1e-6
+    # Each hand returns every other beat on an assigned pair of pads.
+    return a.pad and a.pad == b.pad and b.start - a.end <= 0.25 + 1e-6
 
 
 def rebound(a, b):

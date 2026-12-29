@@ -10,7 +10,7 @@ from live2d_maimai.backend.articulation import (
 )
 from live2d_maimai.backend.chart import parse
 from live2d_maimai.backend.clearance import coordinate
-from live2d_maimai.backend.config import Config
+from live2d_maimai.backend.config import Config, Movement
 from live2d_maimai.backend.geometry import point
 from live2d_maimai.backend.phrasing import (
     beat,
@@ -30,7 +30,7 @@ def score(tokens, div=32):
 
 
 @pytest.mark.parametrize("key,outer", [("1", 1), ("8", 0), ("4", 1), ("5", 0)])
-@pytest.mark.parametrize("div,count", [(24, 4), (32, 17)])
+@pytest.mark.parametrize("div,count", [(16, 4), (24, 4), (32, 17)])
 def test_fast_repeats_use_two_pads_and_release_on_each_offbeat(key, outer, div, count):
     notes = score(",".join([key + "b", *([key] * (count - 2)), key + "x"]), div)
     original = [n.export() for n in notes]
@@ -61,7 +61,7 @@ def test_fast_repeats_use_two_pads_and_release_on_each_offbeat(key, outer, div, 
 @pytest.mark.parametrize(
     "tokens,div",
     [
-        ("1,1,1,1,1,1", 16),
+        ("1,1,1,1,1,1", 12),
         ("2,2,2", 32),
         ("6,6,6/1,6,6", 32),
         ("1h[2:1],6,6,6,6", 32),
@@ -72,6 +72,23 @@ def test_fast_repeats_use_two_pads_and_release_on_each_offbeat(key, outer, div, 
 def test_no_pad_split_for_occupied_arms_or_unrelated_taps(tokens, div):
     notes = score(tokens, div)
     assert not list(jacks(notes))
+    assert not jack_pads(notes)
+
+
+def test_sixteenth_at_160_bpm_and_configured_jack_cutoff():
+    for bpm, count in [(160, 4), (159, 0)]:
+        _, notes = parse(f"&first=1\n&inote_5=({bpm}){{16}}1,1,1,1,E")
+        assert len(jack_pads(notes)) == count
+        arms, _ = arrange(notes, 3)
+        assert sum(bool(q.pad) for arm in arms for q in arm) == count
+        style = Movement(jack_interval_ms=67)
+        assert not jack_pads(notes, style.jack_interval)
+        arms, _ = arrange(notes, 3, movement=style)
+        assert not any(q.pad for arm in arms for q in arm)
+
+
+def test_joining_two_trill_voices_keeps_both_on_the_button():
+    notes = score(",".join("141424243434444454647484"), 16)
     assert not jack_pads(notes)
 
 

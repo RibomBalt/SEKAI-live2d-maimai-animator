@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 
 from . import handplan, palms, pose_metrics
 from .chart import parse
+from .config import Movement
 from .contact_states import active_intervals, audit_states, height, lift_curves
 from .geometry import point
 from .ik import WEB
@@ -487,6 +488,10 @@ def release_candidates(notes, config):
     return hold_releases(notes)
 
 
+def movement_settings(config):
+    return Movement.model_validate(config.get("movement", {}))
+
+
 def surface_requests(notes, config, timing=()):
     """Sample the authored clock, the contact clock and nearby video frames."""
     requests = {}
@@ -518,8 +523,9 @@ def surface_requests(notes, config, timing=()):
             if time >= 0:
                 row = requests.setdefault(time, {"time": time})
                 row.setdefault("targets", []).append([i, p.real, p.imag])
-    strikes = jack_strikes(notes)
-    for run in jacks(notes):
+    interval = movement_settings(config).jack_interval
+    strikes = jack_strikes(notes, interval)
+    for run in jacks(notes, interval):
         for n in run:
             t = n.start
             for time in (t, floor(t * 60 + 0.5) / 60):
@@ -767,7 +773,8 @@ def assess(
 ):
     center = complex(*config["center"])
     radius = config["radius"]
-    pads = jack_strikes(notes)
+    movement = movement_settings(config)
+    pads = jack_strikes(notes, movement.jack_interval)
     releases = release_candidates(notes, config)
 
     def distance(t, z, hand):
@@ -1035,7 +1042,7 @@ def assess(
             frame_misses.append(record)
     trills = []
     changes = Counter()
-    for a, b, c, repeat in turns(notes):
+    for a, b, c, repeat in turns(notes, movement.alternation_interval):
         hands = "".join(performed[id(n)] for n in (a, b, c))
         changes[sum(x != y for x, y in pairwise(hands))] += 1
         if repeat:
@@ -1108,7 +1115,8 @@ def jack_measurements(notes, records, samples, motion, config):
     curves = lift_curves(motion) if cabinet.get("articulation") else {}
     center = complex(*config["center"])
     groups = []
-    for run in jacks(notes):
+    interval = movement_settings(config).jack_interval
+    for run in jacks(notes, interval):
         strikes = [rows[beat(n.start)].copy() for n in run]
         for i, strike in enumerate(strikes):
             t = strike["at"]
@@ -1377,7 +1385,8 @@ def _measure(sid, entry, cache):
     ] and chart.get("clearing_paths", {}) == scheduled_paths(
         notes, expected, chart["config"]
     )
-    overlay_matches &= chart.get("jack_pads", {}) == jack_pads(notes)
+    interval = movement_settings(chart["config"]).jack_interval
+    overlay_matches &= chart.get("jack_pads", {}) == jack_pads(notes, interval)
     trajectory = [samples[t] for t in ticks(0, duration, 60)]
     velocities = [[b[h] - a[h] for a, b in pairwise(trajectory)] for h in (0, 1)]
     limit = 2 * sin(pi / 8) * chart["config"]["radius"]

@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from itertools import groupby, pairwise
 from math import ceil, sqrt
 
+from .config import DEFAULT_ALTERNATION_MS, DEFAULT_JACK_MS
 from .geometry import RADII, point
 
 RAILS = {"slide", "wifi"}
@@ -125,7 +126,7 @@ class Strike:
         return point(self.pad)
 
 
-def jacks(notes):
+def jacks(notes, interval=DEFAULT_JACK_MS / 1000, *, bridges=None):
     """Split an unaccompanied run of fast repeated taps across two surfaces.
 
     Reserve the outer button for the near arm and A for the other arm.
@@ -149,17 +150,27 @@ def jacks(notes):
                 if kind == "tap" and len(part) >= 4:
                     yield part
 
+    # When an alternating phrase meets on one key and then splits
+    # again, keep both hands on the rim throughout the unison.
+    if bridges is None:
+        bridges = trill_bridges(notes)
+    linked = {t for group in bridges for t, _ in group}
     run = []
     occupied = -1
     for t, rows in groupby(notes, lambda n: beat(n.start)):
         group = list(rows)
         tap = (
             group[0]
-            if len(group) == 1 and group[0].kind in ("tap", "star") and t > occupied
+            if len(group) == 1
+            and group[0].kind in ("tap", "star")
+            and t > occupied
+            and t not in linked
             else None
         )
         if run and (
-            tap is None or tap.token[0] != run[-1].token[0] or t - run[-1].start > 0.067
+            tap is None
+            or tap.token[0] != run[-1].token[0]
+            or t - run[-1].start > interval + 1e-7
         ):
             yield from complete(run)
             run = []
@@ -169,9 +180,9 @@ def jacks(notes):
     yield from complete(run)
 
 
-def jack_strikes(notes):
+def jack_strikes(notes, interval=DEFAULT_JACK_MS / 1000, *, bridges=None):
     strikes = {}
-    for run in jacks(notes):
+    for run in jacks(notes, interval, bridges=bridges):
         key = run[0].token[0]
         outer = int(int(key) <= 4)
         for i, n in enumerate(run):
@@ -182,9 +193,9 @@ def jack_strikes(notes):
     return strikes
 
 
-def jack_pads(notes):
+def jack_pads(notes, interval=DEFAULT_JACK_MS / 1000):
     """Optional overlay metadata. The preview keeps the original tap path."""
-    pads = jack_strikes(notes)
+    pads = jack_strikes(notes, interval)
     return {
         str(i): {
             "pad": s.pad,
@@ -198,21 +209,23 @@ def jack_pads(notes):
     }
 
 
-def turns(notes):
+def turns(notes, interval=DEFAULT_ALTERNATION_MS / 1000):
     """Yield consecutive solo taps whose direction reverses, including trills.
 
-    A chord, hold, touch or a gap ends the phrase. A launch by itself isn't
-    a new tap. In particular, don't split a circular sweep into isolated taps.
+    A HOLD head can complete a reversal, but the held hand cannot start
+    another one. Ignore slide launches and keep circular sweeps intact.
     """
     groups = groupby((n for n in notes if n.kind not in RAILS), lambda n: beat(n.start))
     stream = []
     for _, group in groups:
         values = list(group)
-        if len(values) != 1 or values[0].kind not in ("tap", "star"):
+        if len(values) != 1 or values[0].kind not in ("tap", "star", "hold"):
             stream.clear()
             continue
         n = values[0]
-        if stream and n.start - stream[-1].start > 0.131:
+        if stream and (
+            stream[-1].kind == "hold" or n.start - stream[-1].start > interval + 1e-7
+        ):
             stream.clear()
         stream.append(n)
         if len(stream) < 3:
@@ -278,10 +291,10 @@ def trill_bridges(notes):
             yield rows[lo : hi + 1]
 
 
-def alternation(notes, bridges=None):
+def alternation(notes, bridges=None, interval=DEFAULT_ALTERNATION_MS / 1000):
     """Cost of playing successive taps with the same hand."""
     links = {}
-    for a, b, c, repeat in turns(notes):
+    for a, b, c, repeat in turns(notes, interval):
         for before, after in ((a, b), (b, c)):
             t = beat(after.start)
             weight = 32 if repeat else 8

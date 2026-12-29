@@ -311,9 +311,10 @@ def test_evidence_matches_distributed_motion(model, suffix):
             assert 40 < median(r["forearm_px"] for r in side) < 110
         if id.startswith("tsunagite-d6"):
             groups = report["jacks"]
-            assert [len(g["strikes"]) for g in groups] == [4, 4, 4, 4, 17]
-            assert groups[-1]["hands"] == "RL" * 8 + "R"
-            assert sum(g["outer_only_misses"] for g in groups) == 17
+            assert sorted(len(g["strikes"]) for g in groups) == [4] * 6 + [17]
+            long = max(groups, key=lambda g: len(g["strikes"]))
+            assert long["hands"] == "RL" * 8 + "R"
+            assert sum(g["outer_only_misses"] for g in groups) == 21
             for g in groups:
                 hits = g["strikes"]
                 assert g["released"] and g["visible_at_60fps"]

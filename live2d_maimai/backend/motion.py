@@ -263,6 +263,7 @@ def schedule_score(notes, duration, config, locks=None, *, beam=12):
         notes,
         round(duration, 7),
         config.slide_mode,
+        movement=config.movement,
         traces=designs(notes, config.model_dump()),
         radius=config.radius,
         touch_offset_px=config.cabinet.touch_offset_px if config.cabinet else (0, 0),

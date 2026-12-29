@@ -172,18 +172,32 @@ class Preview(Strict):
 
 
 DEFAULT_SWEEP_MS = 80
+DEFAULT_JACK_MS = 93.8
+DEFAULT_ALTERNATION_MS = 140
 
 
 class Movement(Strict):
     """Timing of rim strokes and strength of the two sides of an attack."""
 
     sweep_interval_ms: float = Field(default=DEFAULT_SWEEP_MS, ge=24, le=250)
+    jack_interval_ms: float = Field(default=DEFAULT_JACK_MS, ge=24, le=125)
+    alternation_interval_ms: float = Field(
+        default=DEFAULT_ALTERNATION_MS, ge=24, le=250
+    )
     anticipation: float = Field(default=1.22, ge=0, le=2)
     follow_through: float = Field(default=1.18, ge=0, le=2)
 
     @property
     def sweep_interval(self):
         return self.sweep_interval_ms / 1000
+
+    @property
+    def jack_interval(self):
+        return self.jack_interval_ms / 1000
+
+    @property
+    def alternation_interval(self):
+        return self.alternation_interval_ms / 1000
 
 
 class Config(Strict):
