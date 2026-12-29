@@ -1,5 +1,7 @@
 """Simultaneously held TOUCH sensors keep independent coverage intervals."""
 
+from itertools import pairwise
+
 import pytest
 
 from live2d_maimai.backend import handplan
@@ -327,3 +329,19 @@ def test_adjacent_touch_clocks_keep_both_ticks_in_one_palm():
         [n.start for n in notes]
     )
     assert grip.end - grip.start == pytest.approx(1 / 128)
+
+
+def test_next_grip_windup_never_turns_an_earlier_contact():
+    from live2d_maimai.backend.articulation import gesture
+    from live2d_maimai.backend.config import Config
+    from live2d_maimai.backend.plan import Task
+
+    a, b = Task.tap(1.0, 0.25j, 1), Task.tap(7 / 6, -0.7j, 7 / 6)
+    a.palm_angle, b.palm_angle = 10, -70
+    tasks = [a, b]
+    points = [(0, a.first), (a.start, a.first), (b.start, b.first), (2, b.first)]
+    axes = dict(gesture(tasks, points, 1, 2, Config.read()))
+    angle = [v * 2.5 - 45 + w for (_, v), (_, w) in zip(axes[8], axes[7], strict=True)]
+    assert angle[60] == pytest.approx(a.palm_angle)
+    assert angle[70] == pytest.approx(b.palm_angle)
+    assert max(abs(y - x) for x, y in pairwise(angle[60:71])) < 18

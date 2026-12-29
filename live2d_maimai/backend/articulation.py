@@ -504,15 +504,29 @@ def gesture(
         headings = lead_low_reaches(headings, heights, cam)
     # Aim the whole forearm before covering a wide chord. The wrist
     # keeps its usual small relative bend and the palm stays planted.
-    for q in tasks:
-        if q.palm_angle is None:
-            continue
+    grips = [q for q in tasks if q.palm_angle is not None]
+    for j, q in enumerate(grips):
+        previous = grips[j - 1] if j else None
+        following = grips[j + 1] if j + 1 < len(grips) else None
         for i in range(
             max(0, int((q.start - 0.24) * 60)),
             min(len(clocks), ceil((q.end + 0.24) * 60)),
         ):
             t = clocks[i]
             w = ease((0.23 - max(q.start - t, t - q.end, 0)) / 0.20)
+            # Two nearby grips share one turn. A new wind-up must not
+            # overwrite the bearing at the preceding sensor (especially
+            # the far fingertip of a three-pad chord).
+            if (
+                following
+                and q.end < t <= following.start
+                and following.start - q.end < 0.23
+            ):
+                w = 1
+            if previous and t < q.start and q.start - previous.end < 0.23:
+                gap = q.start - previous.end
+                pin = min(0.012, 0.12 * gap)
+                w = ease((t - previous.end - pin) / max(1e-6, gap - 2 * pin))
             aim = q.palm_angle
             if q.grips:
                 aim = q.grips[side].heading(q.start, q.end, t)

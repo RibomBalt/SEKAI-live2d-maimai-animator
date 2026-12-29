@@ -109,6 +109,7 @@ def fit(points, side, radius, hand_scale):
                 continue
             score = (
                 max(-6, gap)
+                + 0.25 * max(0, gap - 10) ** 2
                 + 0.008 * (angle - preferred) ** 2
                 + 0.065 * max(0, -103 - angle) ** 2
                 + 0.001 * abs(c - center) ** 2

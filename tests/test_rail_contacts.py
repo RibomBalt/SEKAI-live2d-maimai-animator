@@ -401,3 +401,52 @@ def test_early_c_uses_only_the_diameter_in_a_mixed_pair():
     assert owners[notes.index(c)] == owners[notes.index(rails[1])]
     assert str(notes.index(rails[0])) not in scheduled_paths(notes, delays, CFG)
     assert [q.export() for q in notes] == original
+
+
+@pytest.mark.parametrize("hook", ["1p5[8:1]*q5[8:1]", "8q4[8:1]*p4[8:1]"])
+def test_center_touch_enters_a_mirror_fork_without_rewinding(hook):
+    from live2d_maimai.backend.handplan import describe
+    from live2d_maimai.backend.plan import samples
+
+    meta, notes = parse(f"&first=1\n&inote_5=(180){{4}}{hook},C,E")
+    original = [n.export() for n in notes]
+    traces = designs(notes, CFG)
+    [carrier] = [q for q in traces.values() if q.sensors]
+    assert carrier.fixed_clock
+    assert carrier.sensors == (notes[-1],)
+    assert all(tr.passes == (tr.source,) and tr.paired for tr in traces.values())
+    arms, timing = arrange(notes, 4, traces=traces)
+    rows = describe(notes, meta, arms, timing)["notes"]
+    assert not timing
+    assert rows[-1]["info"]["on_slide"] == notes.index(carrier.source)
+    assert rows[-1]["hand"] != rows[0]["hand"]
+    assert rows[-1]["info"]["hit"] == rows[-1]["time"]
+    assert all(q["time"] == q["stroke_start"] for q in rows if q["kind"] == "slide")
+    h = "RL".index(rows[-1]["hand"])
+    launch = notes[-1].start
+    assert (
+        max(
+            abs(z) * 340 for t, z in samples(arms[h], h) if launch <= t < launch + 0.045
+        )
+        < 175
+    )
+    assert [n.export() for n in notes] == original
+
+
+def test_early_center_on_solo_diameter_with_opposite_key():
+    prefix = "&first=1\n&inote_5=(235){96}4-8[8:1]" + "," * 24
+    _, notes = parse(prefix + "1b,C1f,E")
+    traces = designs(notes, CFG)
+    [trace] = traces.values()
+    [(sensor, tick, rail)] = trace.contacts()
+    assert sensor is notes[-1] and rail.kind == "slide"
+    assert 0 < tick - sensor.start < 1 / 60
+    arms, timing = arrange(notes, 4, traces=traces)
+    assert not timing
+    owners = {i: h for h, arm in enumerate(arms) for q in arm for i in q.events}
+    key = next(n for n in notes if n.kind == "tap")
+    assert (
+        owners[notes.index(sensor)]
+        == owners[notes.index(rail)]
+        != owners[notes.index(key)]
+    )

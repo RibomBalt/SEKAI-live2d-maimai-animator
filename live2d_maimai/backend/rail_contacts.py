@@ -426,12 +426,22 @@ def opening_diameters(rails, sensor, notes, radius, hand_scale):
         for q in notes
         if q.kind in {"tap", "star", "hold"} and beat(q.start) == beat(start)
     ]
-    if len(strikes) != 2 or not all(
-        any(
-            n.kind != "hold" and abs(n.path[0][1] - q.path[0][1]) < 1e-5
-            for n in strikes
+    # A lone key across the screen also occupies the spare hand. Keep
+    # the palm already at the head on its diameter and take C en route.
+    remote = (
+        len(rails) == len(strikes) == 1
+        and abs(first.path[0][1] - strikes[0].path[0][1]) > 1.4
+        and first.end - start >= 0.10
+    )
+    if not remote and (
+        len(strikes) != 2
+        or not all(
+            any(
+                n.kind != "hold" and abs(n.path[0][1] - q.path[0][1]) < 1e-5
+                for n in strikes
+            )
+            for q in rails
         )
-        for q in rails
     ):
         return ()
     if any(
@@ -442,6 +452,8 @@ def opening_diameters(rails, sensor, notes, radius, hand_scale):
     # Allow about 20 ms to reach C. Keep a little less longitudinal
     # slack when the fingers must also span the space between two palms.
     tick = min(sensor.start + 0.016, max(start + 0.020, sensor.start + 0.0078))
+    if remote:
+        tick = min(sensor.start + 0.016, start + 0.026)
     inset = (27 if dual else 56) * hand_scale / 1830
     fraction = 0.5 - inset / (2 * radius)
     if fraction <= 0 or tick >= start + fraction * (first.end - start):
@@ -556,7 +568,9 @@ def opening_sweep(rails, row, radius, hand_scale):
                 if point.imag > 0.6:
                     phase = 0.98
             elif vertical:
-                phase = min(1.01, max(0.58, along - 0.12))
+                # Let the inner column reach the palm rather than
+                # relying on the gap between two extended fingers.
+                phase = min(1.01, max(0.58, along - 0.04))
             elif abs(point.imag) < 0.05:
                 phase = 0.56
             else:
@@ -601,6 +615,68 @@ def opening_sweep(rails, row, radius, hand_scale):
     return tuple(result)
 
 
+def fork_center(pair, row, radius, hand_scale):
+    """Open a fork with one palm on the common head and one over C.
+
+    On a pair of mirror hooks the head palm can cover both rails until
+    they spread. The inside hand can then pick up its branch on the
+    fingers, without rushing back from the simultaneous centre TOUCH.
+    """
+    if len(row) != 1 or abs(row[0].path[0][1]) > 0.01:
+        return ()
+    a, b = pair
+    head = a.path[0][1]
+    along = 1 if head.real > 0 else -1
+    if (
+        a.head != b.head
+        or a.token != b.token
+        or abs(head - b.path[0][1]) > 1e-5
+        or head.imag > -0.8
+        or any(abs(head + n.path[-1][1]) > 1e-5 for n in pair)
+        or min(len(n.path) for n in pair) < 4
+    ):
+        return ()
+    scale = hand_scale / 1830
+    span = a.end - a.start
+    at = a.start + 0.2 * span
+    inside, outside = sorted(pair, key=lambda n: n.at(at).real * along)
+    if (
+        abs(inside.at(at).real) > 0.13
+        or abs(outside.at(at).real - head.real) > 0.03
+        or abs(outside.at(at) - inside.at(at)) * radius > 125 * scale
+        or any(not 0.30 < abs(n.at(n.start + span / 2)) < 0.49 for n in pair)
+    ):
+        return ()
+    traces = paired([Trace(n, (n,), (n,)) for n in (inside, outside)], radius)
+    result = []
+    for h, tr in enumerate(traces):
+        if not tr.paired or tr.folds:
+            return ()
+        path = []
+        for t, z in tr.guides[0].path:
+            u = (t - a.start) / span
+            if h == 0:
+                lead = complex(
+                    -along * (42 + 46 * ease(u / 0.30)), -42 - 78 * ease(u / 0.24)
+                )
+                lead *= scale / radius
+                z += (lead - z) * (1 - ease((u - 0.25) / 0.24))
+            else:
+                anchor = complex(head.real, outside.at(t).imag) - along * (
+                    16 * scale / radius
+                ) * ease(u / 0.16)
+                z += (anchor - z) * (1 - ease((u - 0.15) / 0.22))
+            path.append((t, z))
+        result.append(
+            replace(
+                tr,
+                guides=(replace(tr.guides[0], path=path),),
+                sensors=tuple(row) if not h else (),
+            )
+        )
+    return result
+
+
 def covering(notes, radius, hand_scale=1830):
     rails = [n for n in notes if n.kind in RAILS]
     claims = defaultdict(list)
@@ -617,6 +693,13 @@ def covering(notes, radius, hand_scale=1830):
         if rail.kind == "slide":
             pairs[beat(rail.start), beat(rail.end)].append(rail)
     for pair in pairs.values():
+        if len(pair) == 2:
+            at = beat(pair[0].start)
+            start = [n for n in touches if beat(n.start) == at and id(n) not in taken]
+            if fork := fork_center(pair, start, radius, hand_scale):
+                chords.update((id(tr.source), tr) for tr in fork)
+                taken.update(map(id, start))
+                continue
         row = opening_chord(pair, touches)
         if not row or any(id(q) in taken for q in row):
             continue
