@@ -28,11 +28,34 @@ export function stateAt(track, t, display = false) {
   return state;
 }
 
-// A seek must not depend on the previous rendered frame. A brush advances
-// only the end of the uncleared prefix. The moving guide uses railTime.
-export function visibleFrom(n, t) {
+// The last point before a lift is repeated at the start of the next
+// pass. Keep this interval on the clearing clock, never on the star.
+export function sweepPauses(path) {
+  const pauses = [];
+  for (let i = 1; i < path.length; i++) {
+    const [a, x, y] = path[i - 1];
+    const [b, u, v] = path[i];
+    if (b <= a || u !== x || v !== y) continue;
+    if (pauses.at(-1)?.[1] === a) pauses.at(-1)[1] = b;
+    else pauses.push([a, b]);
+  }
+  return pauses;
+}
+
+function clearingTime(n, t) {
+  for (const [a, b] of n.pauses ?? []) {
+    if (t <= a) break;
+    if (t < b) return a;
+  }
+  return t;
+}
+
+// A seek must not depend on the previous rendered frame. Keep an earlier
+// genuine brush visible even while both hands are away from this rail.
+export function visibleFrom(n, t, includeBrushes = true) {
+  t = clearingTime(n, t);
   const events = n.brushes;
-  if (!events?.length || t < n.start) return t;
+  if (!includeBrushes || !events?.length || t < n.start) return t;
   let lo = 0,
     hi = events.length;
   while (lo < hi) {
@@ -91,7 +114,7 @@ export function brushEvents(n, states, radius, covered) {
     events = [];
   let cursor = 0;
   for (const [t, h] of touches.sort((a, b) => a[0] - b[0])) {
-    if (t >= n.end) continue;
+    if (t >= n.end || clearingTime(n, t) < t) continue;
     while (cursor < path.length && path[cursor][0] <= t + 1e-8) cursor++;
     const first = cursor;
     while (cursor < path.length && covered(t, h, path[cursor])) cursor++;

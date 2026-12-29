@@ -1,4 +1,4 @@
-import { stateAt, visibleFrom } from "./track.js";
+import { stateAt, sweepPauses, visibleFrom } from "./track.js";
 const tau = 2 * Math.PI;
 const mint = "#82f8e2",
   coral = "#ff94b1",
@@ -106,6 +106,7 @@ export async function board(canvas, data, cover) {
     n.slide = ["slide", "wifi"].includes(n.kind);
     if (n.slide) {
       n.sweep = data.clearing_paths?.[index] ?? n.path;
+      n.pauses = sweepPauses(n.sweep);
       if (n.sweep[0][0] < n.start - 1e-6 || n.start < n.head - 1e-6)
         throw Error("Invalid slide launch for " + n.token);
     }
@@ -366,8 +367,8 @@ export async function board(canvas, data, cover) {
   }
   function drawFan(fan, t, overlay) {
     const { mid, shared, apex, ends } = fan;
-    const route = overlay ? mid.sweep : mid.path;
-    const pending = overlay ? visibleFrom(mid, t) : railTime(mid, t);
+    const route = mid.sweep;
+    const pending = visibleFrom(mid, t, overlay);
     const appear = Math.max(0, Math.min(1, (t - mid.head + lead) / lead));
     const alpha = Math.min((mid.end - t + 0.135) * 7.4, appear);
     if (alpha <= 0) return;
@@ -449,8 +450,10 @@ export async function board(canvas, data, cover) {
     // drawing the struck TAP for another 130 ms over the stationary star.
     if (n.kind === "star" && n.token.includes("[") && t >= n.head) return;
     const marker = n.slide ? railTime(n, t) : t;
-    const pending = n.slide && overlay ? visibleFrom(n, t) : marker;
-    const route = n.slide && overlay ? n.sweep : n.path;
+    // Hiding the actor changes the framing, not the planned handoffs.
+    // A chart without a motion already uses the authored path as sweep.
+    const pending = n.slide ? visibleFrom(n, t, overlay) : t;
+    const route = n.slide ? n.sweep : n.path;
     const [x, y] = at(route, pending);
     const remain = n.start - t;
     const { radius, growth } = approach(n.head - t, speed);

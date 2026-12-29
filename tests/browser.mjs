@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   stateAt,
   brushEvents,
+  sweepPauses,
   visibleFrom,
 } from "../live2d_maimai/frontend/track.js";
 import { launch } from "../live2d_maimai/frontend/chrome.mjs";
@@ -98,6 +99,34 @@ assert.equal(visibleFrom(lane, 2.001), 2.3);
 assert.equal(visibleFrom(lane, 1.9), 1.9);
 assert.equal(railTime(lane, 2.001), 2.001);
 assert.equal(visibleFrom(lane, 2.001), 2.3);
+// The second hand starts at the same point after an airborne handoff.
+// A seek into the gap must not erase more rail or rewind an earlier brush.
+const relay = {
+  ...lane,
+  sweep: [
+    [2, 0, 0],
+    [2.3, 0.4, 0],
+    [2.5, 0.4, 0],
+    [2.6, 0.4, 0],
+    [3, 1, 0],
+  ],
+  brushes: [],
+};
+relay.pauses = sweepPauses(relay.sweep);
+assert.deepEqual(relay.pauses, [[2.3, 2.6]]);
+for (const t of [2.45, 2.58, 2.3, 2.4]) {
+  assert.equal(visibleFrom(relay, t), 2.3);
+  assert.equal(visibleFrom(relay, t, false), 2.3);
+  assert.equal(railTime(relay, t), t);
+}
+assert.equal(visibleFrom(relay, 2.7), 2.7);
+assert.deepEqual(
+  brushEvents(relay, { R: [[2.4, 2.55, "touch"]] }, 60, () => true),
+  [],
+);
+relay.brushes = [[2.1, 2.72, "L"]];
+assert.equal(visibleFrom(relay, 2.47), 2.72);
+assert.equal(visibleFrom(relay, 2.47, false), 2.3);
 assert.deepEqual(
   brushEvents({ ...lane, token: "2-6" }, { R: active }, 60, () => true),
   [],

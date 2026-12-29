@@ -111,7 +111,7 @@ async function check({ song, brushes }) {
   function bandError(note, progress, overlay) {
     const { fan, lane } = note;
     const mid = fan.mid;
-    const route = overlay ? mid.sweep : mid.path;
+    const route = mid.sweep;
     const [x, y] = projected(route, progress, overlay);
     const [ax, ay] = projected(mid.path, mid.path[fan.shared - 1][0], overlay);
     const [ex, ey] = projected(mid.path, mid.end, overlay);
@@ -155,6 +155,7 @@ async function check({ song, brushes }) {
     lanes: rails.length,
     groups: rails.filter((n) => !n.lane).length,
     delayed_lanes: 0,
+    clearing_pauses: 0,
     before_head_samples: 0,
     palettes: { normal: 0, each: 0, break: 0 },
     brush_samples: 0,
@@ -263,6 +264,15 @@ async function check({ song, brushes }) {
       start + slide_time / 2,
       end,
     ]);
+    // Inspect the interior of every real pause as well as both sides
+    // of a handoff. Read it directly from the exported path.
+    for (let i = 1; i < sweep.length; i++) {
+      const [a, x, y] = sweep[i - 1];
+      const [b, u, v] = sweep[i];
+      if (x !== u || y !== v || b - a < 1 / 60) continue;
+      summary.clearing_pauses++;
+      for (const t of [a, (2 * a + b) / 3, (a + 2 * b) / 3, b]) times.add(t);
+    }
     if (start > head + 1e-6) {
       times.add((head + start) / 2);
       times.add(start - Math.min(0.001, wait_time / 4));
@@ -296,7 +306,7 @@ async function check({ song, brushes }) {
           for (const [at, until] of guide.brushes ?? [])
             if (at <= t) progress = Math.max(progress, until);
         if (progress > t) summary.brush_samples++;
-        const [u, v] = projected(overlay ? sweep : path, progress, overlay);
+        const [u, v] = projected(sweep, progress, overlay);
         const markerError = Math.hypot(star[0] - x, star[1] - y);
         const trackError = note.fan
           ? bandError(note, progress, overlay)
