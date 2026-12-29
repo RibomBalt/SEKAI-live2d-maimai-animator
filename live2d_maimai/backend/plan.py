@@ -284,6 +284,7 @@ def routes(
     turning=False,
     wheel=None,
     *,
+    sweep_offsets=None,
     hands=None,
     beam=12,
     chains=None,
@@ -405,8 +406,9 @@ def routes(
                     palm_angle=grip.angle,
                 )
             if hold.note.kind == "wide_arc":
+                shift = (sweep_offsets or offsets)[hand]
                 note = replace(
-                    hold.note, path=[(u, p + offsets[hand]) for u, p in hold.note.path]
+                    hold.note, path=[(u, p + shift) for u, p in hold.note.path]
                 )
                 hold = replace(
                     hold, note=note, first=note.path[0][1], last=note.path[-1][1]
@@ -626,6 +628,7 @@ def arrange(
     *,
     radius=340,
     touch_offset_px=(0, 0),
+    touch_sweep_offset_px=None,
     hand_scale=None,
     traces=None,
     hands=None,
@@ -729,6 +732,11 @@ def arrange(
     from .strokes import delayed
 
     shifts = tuple(palm_offset(h, touch_offset_px, radius) for h in (0, 1))
+    # In a double-row sweep the changing forearm bearing exposes a
+    # different part of the palm than a stationary two-point chord.
+    sweep_shifts = tuple(
+        palm_offset(h, touch_sweep_offset_px or touch_offset_px, radius) for h in (0, 1)
+    )
     rests = rest_positions(radius)
     states = [State(0, tuple(Task.tap(-1, z) for z in READY))]
     i = 0
@@ -823,6 +831,7 @@ def arrange(
                     shifts,
                     time in turns or time in wheels,
                     wheels.get(time),
+                    sweep_offsets=sweep_shifts,
                     hands=hands,
                     beam=beam,
                     chains=chains,

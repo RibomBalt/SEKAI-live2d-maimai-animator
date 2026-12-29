@@ -67,7 +67,7 @@ async function review({ song, stroke, textures, frames }) {
   // Reconstruct the physical pad centre from the measured mesh vertex.
   // Use one hand for all sensors, even when both arms cross.
   const side = "RL".indexOf(stroke.hand),
-    [ox, oy] = cam.touch_offset_px;
+    [ox, oy] = cam.touch_sweep_offset_px ?? cam.touch_offset_px;
   const rows = new Map();
   for (const hit of stroke.hits) {
     if (!rows.has(hit.time)) rows.set(hit.time, []);
@@ -184,17 +184,23 @@ async function review({ song, stroke, textures, frames }) {
   });
   save("wheel");
   if (cam.sleeve_drop) {
-    // Identify the fabric independently on the provided V2 atlas. No
-    // hand, arm skin, wrist trim or elbow drawable is allowed to move.
+    // The cap and the stencil now move together. The cut edge of the
+    // upper arm must follow them inside the sleeve. Measure that blend
+    // separately from the joints, forearms and hands that must stay put.
     const fabric = [
       [20, 343, 367, 369, 370, 371, 373],
       [32, 344, 338, 340, 345, 346, 372],
     ].map((ids) => ids.map((id) => d.ids.indexOf("ArtMesh" + id)));
     if (fabric.flat().includes(-1)) throw Error("Unknown V2 costume");
-    const fixed = rig.armLayers.flatMap((a, h) =>
-      a.groups.flat().filter((i) => !fabric[h].includes(i)),
-    );
-    const copies = fixed.map((i) => rig.projected[i].slice());
+    const fixed = rig.armLayers.flatMap((a) => a.groups.slice(1).flat());
+    const seam = rig.armLayers.flatMap(({ groups }, h) => {
+      const masks = new Set(
+        groups[0].flatMap((i) => Array.from(d.masks[i] ?? [])),
+      );
+      return groups[0].filter((i) => !fabric[h].includes(i) && !masks.has(i));
+    });
+    const measured = [...fixed, ...seam];
+    const copies = measured.map((i) => rig.projected[i].slice());
     const fraction = cam.sleeve_drop;
     function joints(t) {
       const palms = pose(t);
@@ -205,23 +211,24 @@ async function review({ song, stroke, textures, frames }) {
         palms[i],
       ]);
     }
-    let drift = 0,
-      vertices = 0;
+    let drift = 0;
+    const peaks = [0, 0];
     for (let f = 0; f < frames; f++) {
       cam.sleeve_drop = 0;
       const before = joints(f / 60);
-      fixed.forEach((i, k) => copies[k].set(rig.projected[i]));
+      measured.forEach((i, k) => copies[k].set(rig.projected[i]));
       cam.sleeve_drop = fraction;
       const after = joints(f / 60);
       for (let j = 0; j < before.length; j++)
         drift = Math.max(drift, length(before[j], after[j]));
-      for (const [k, id] of fixed.entries()) {
+      for (const [k, id] of measured.entries()) {
+        const group = k < fixed.length ? 0 : 1;
         const now = rig.projected[id],
           was = copies[k];
         for (let j = 0; j < now.length; j += 2) {
           if (now[j] !== was[j] || now[j + 1] !== was[j + 1])
-            vertices = Math.max(
-              vertices,
+            peaks[group] = Math.max(
+              peaks[group],
               Math.hypot(now[j] - was[j], now[j + 1] - was[j + 1]) *
                 cam.body_scale,
             );
@@ -231,8 +238,9 @@ async function review({ song, stroke, textures, frames }) {
     stats.sleeves = {
       frames,
       max_joint_drift_px: drift,
-      max_skin_drift_px: vertices,
-      non_fabric_meshes: fixed.length,
+      max_forearm_hand_drift_px: peaks[0],
+      max_upper_seam_shift_px: peaks[1],
+      forearm_hand_meshes: fixed.length,
       samples: [],
     };
     // Measure the visible texture area of the isolated fabric, without
@@ -332,7 +340,8 @@ try {
     assert.ok(stats.touch.radius_px[1] - stats.touch.radius_px[0] < 2);
     if (song.endsWith("-v2")) {
       assert.equal(stats.sleeves.max_joint_drift_px, 0);
-      assert.equal(stats.sleeves.max_skin_drift_px, 0);
+      assert.equal(stats.sleeves.max_forearm_hand_drift_px, 0);
+      assert.ok(stats.sleeves.max_upper_seam_shift_px > 0);
       for (const m of stats.sleeves.samples)
         assert.ok(m.after_area_px > m.before_area_px);
     }

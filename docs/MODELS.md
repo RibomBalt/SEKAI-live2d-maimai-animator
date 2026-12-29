@@ -54,7 +54,7 @@ framing:
 
 1. `extends` 仅用于新增预设，沿用父预设的手臂长度、深度、原生判定面、袖子投影和掌面校准等几何字段。新预设需给出自己的 `path`。未指定 `framing`、`arms` 和 `face` 时使用全局设置。肩袖像素检查 `checks` 按衣装单独标注。新路径与已有路径不能重复，后缀须唯一，`-chart` 留给纯谱面。省略后缀会使用入口文件路径的摘要。
 2. 用 `uv run maimai probe --model-config tmp/local.yml` 检查掌心网格、关节量程与最大误差。主配置中的 `arms` 左右各一项，顺序为 R、L。若候选掌网格发生变化，可把完整的两项复制到衣装 YAML，再按实际网格 ID 改写。选用张掌 I 手型后，每侧 `meshes` 里应恰有一个可见且顶点数等于 `vertices` 的网格。`vertex` 从 0 编号，三套现有预设都取 85 个顶点中的 80 号。换拓扑时需要重新核对顶点落在掌心，并检查手型切换后能否恢复。保留 `axes` 和 `fixed` 的完整绑定，核实参数范围。
-3. 机台判定面用全局 `center`、`radius`。调整身高和取景时先看 `framing.body_scale` 与 `body_origin_y`，再校准 `hand_scale`。上臂长 `upper_length`、小臂长 `forearm_length`、肩到判定面的深度 `reach_depth` 用 1080p 下的像素表示。`touch_offset_px` 标定掌面接触区相对掌心的向外和向上偏移。`sleeve_drop` 是袖子轴向投影使用的上臂长度比例。先小范围测量，改动几何或取景后重新生成整曲。
+3. 机台判定面用全局 `center`、`radius`。调整身高和取景时先看 `framing.body_scale` 与 `body_origin_y`，再校准 `hand_scale`。上臂长 `upper_length`、小臂长 `forearm_length`、肩到判定面的深度 `reach_depth` 用 1080p 下的像素表示。`touch_offset_px` 标定静止双点触摸时掌心参考点相对接触区中心向外、向上的偏移。双排连续宽扫时，前臂转动会改变掌面覆盖范围。`touch_sweep_offset_px` 可以独立标定这种圆弧，省略时沿用静止值。两组值按像素填写，左右自动镜像。`sleeve_drop` 是袖子轴向投影使用的上臂长度比例。先小范围测量，改动几何或取景后重新生成整曲。
 4. 用新预设生成一张包含低位 4、5 键、高位交叉、长按和双滑的谱面。检查 `verify` 的掌心误差、触屏间隙、腕角和逐帧变化。检查肩袖时，按衣装填写 `checks.shoulders`，左右各给出肩部和袖子两组网格。纯数字可简写为 ArtMesh 的编号，像 `ArtMesh` 这样的 ID 需完整填写。执行 `node scripts/check-shoulders.mjs 曲目ID`。若已标注袖口、遮罩、躯干和前景网格，可再运行 `node scripts/check-sleeves.mjs 曲目ID`。完整字段见 V2 宁宁预设。
 5. 确认效果后可长期使用独立 YAML，也可把该配置展开至主配置 `arm_profiles` 下。主配置以预设名为键，直接写出几何字段，或使用已有 YAML 锚点 `<<: *unit_arm_geometry`。独立配置中的 `preset`、`extends` 由命令行加载器处理。
 

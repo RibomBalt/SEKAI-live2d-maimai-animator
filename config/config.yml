@@ -58,6 +58,8 @@ arm_profiles:
       palm_slides: true
       # Mirrored vertex offset from the broad contact patch, outward and up.
       touch_offset_px: [14, 10]
+      # Calibrated across the full E/B arc while the forearm turns.
+      touch_sweep_offset_px: [18, 7]
     # Axial cloth depth as a fraction of upper arm length.
     sleeve_drop: 0.46
     checks:

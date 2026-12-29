@@ -61,6 +61,9 @@ class ArmGeometry(Strict):
     touch_offset_px: tuple[float, float] = Field(
         default=(0, 0), exclude_if=lambda v: not any(v)
     )
+    touch_sweep_offset_px: tuple[float, float] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
 
 
 class Cabinet(ArmGeometry):

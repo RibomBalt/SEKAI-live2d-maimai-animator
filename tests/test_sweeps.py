@@ -34,16 +34,17 @@ def score(body, div=16, first=1):
 
 
 @pytest.mark.parametrize("order", ["18765432", "81234567"])
-def test_wide_touch_sweep_preserves_each_sensor_and_one_angular_rate(order):
+@pytest.mark.parametrize("sweep", [None, (18, 7), (0, 0)])
+def test_wide_touch_sweep_preserves_each_sensor_and_one_angular_rate(order, sweep):
     notes = score(",".join(["E" + order[0], *(f"B{k}/E{k}" for k in order[1:])]))
     snapshot = [n.export() for n in notes]
     [stroke] = touch_strokes(notes, 340)
     assert len(stroke.sensors) == 15
     assert stroke.guide.kind == "wide_arc"
     assert len(touch_jobs(notes, 340)) == 1
-    arms, _ = arrange(notes, 4, touch_offset_px=(14, 10))
+    arms, _ = arrange(notes, 4, touch_offset_px=(14, 10), touch_sweep_offset_px=sweep)
     [(h, task)] = [(h, q) for h, arm in enumerate(arms) for q in arm if not q.idle]
-    offset = palm_offset(h, (14, 10), 340)
+    offset = palm_offset(h, sweep if sweep is not None else (14, 10), 340)
     assert task.first == pytest.approx(stroke.guide.path[0][1] + offset)
     assert task.last == pytest.approx(stroke.guide.path[-1][1] + offset)
     z = task.first - offset
@@ -53,6 +54,15 @@ def test_wide_touch_sweep_preserves_each_sensor_and_one_angular_rate(order):
             (1 if order[0] == "8" else -1) * pi / 4 / (60 / 168 / 4)
         )
     assert [n.export() for n in notes] == snapshot
+
+
+def test_sweep_calibration_leaves_stationary_chords_and_single_row_arcs_alone():
+    notes = score("B4/B8/E8/E4,,,,E3,E4,E5,E6")
+    before, _ = arrange(notes, 4, touch_offset_px=(14, 10))
+    after, _ = arrange(
+        notes, 4, touch_offset_px=(14, 10), touch_sweep_offset_px=(18, 7)
+    )
+    assert after == before
 
 
 def test_only_neighbouring_be_pairs_and_regular_arcs_are_joined():
@@ -69,19 +79,24 @@ def test_only_neighbouring_be_pairs_and_regular_arcs_are_joined():
 
 def test_independent_surface_check_cannot_borrow_the_idle_hand():
     notes = score("E1,B8/E8,E7/B7,E6/B6")
-    config = {"center": [960, 598], "radius": 340}
+    config = {
+        "center": [960, 598],
+        "radius": 340,
+        "cabinet": {"touch_offset_px": [14, 10], "touch_sweep_offset_px": [18, 7]},
+    }
     [stroke] = touch_strokes(notes, 340)
     guide = stroke.guide
     times = sorted(
         set(ticks(0.9, 1.4, 60) + checkpoints(guide) + [n.start for n in notes])
     )
-    actual = {t: (complex(960, 598) + 340 * guide.at(t), 0j) for t in times}
+    actual = {t: (complex(960 - 18, 598 - 7) + 340 * guide.at(t), 0j) for t in times}
     masks = []
     for request in surface_requests(notes, config):
         for index, *_ in request["targets"]:
             masks.append([index, request["time"], 0, 0])
     result, records = assess(notes, config, times, actual, {"touches": masks})
     assert not result["misses"]
+    assert result["touch_strokes"][0]["guide_peak_px"] < 1e-6
     assert {r["hand"] for r in records} == {"R"}
     assert max(r["palm_center_px"] for r in records) > 24
     for sample in masks:

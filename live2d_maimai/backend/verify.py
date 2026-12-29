@@ -570,7 +570,9 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
     masks = {(i, t): (a, b) for i, t, a, b in (surfaces or {}).get("touches", [])}
     groups, fixed = [], {}
     radius = config["radius"]
-    offset = (config.get("cabinet") or {}).get("touch_offset_px", (0, 0))
+    cabinet = config.get("cabinet") or {}
+    offset = cabinet.get("touch_offset_px", (0, 0))
+    sweep_offset = cabinet.get("touch_sweep_offset_px") or offset
 
     def measure(g, sensors, hand, peak, wide, contacts=None):
         rows = []
@@ -664,10 +666,11 @@ def measure_touch(notes, config, samples, distance, surfaces, styled):
                 panels[beat(g.head)].extend(stroke.sensors)
             continue
         wide = any(n.token.startswith("B") for n in stroke.sensors)
+        pad = sweep_offset if g.kind == "wide_arc" else offset
         peak, hand = min(
             (max(distance(t, g.at(t) + shift, h) for t in times), h)
             for h in (0, 1)
-            for shift in [palm_offset(h, offset, radius) if wide else 0j]
+            for shift in [palm_offset(h, pad, radius) if wide else 0j]
         )
         measure(g, stroke.sensors, hand, peak, wide)
     for panel in panels.values():
