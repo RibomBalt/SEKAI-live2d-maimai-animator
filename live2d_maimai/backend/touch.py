@@ -362,7 +362,15 @@ def chord(row, radius, hand_scale, releases=()):
     else:
         layout = layouts(row, radius, hand_scale)
     out = []
+    # A single free TOUCH stays in the ordinary scheduling queue. It
+    # must not invalidate the grip on the simultaneously held sensor.
+    split = bool(
+        held
+        and any(len(group) == 1 and group[0].kind == "touch" for group, _ in layout)
+    )
     for sensors, poses in layout:
+        if split and len(sensors) == 1:
+            continue
         if not poses or not any(poses):
             return ()
         t = sensors[0].start
@@ -371,7 +379,7 @@ def chord(row, radius, hand_scale, releases=()):
         if held and held[0] in sensors:
             kind = "touch-hold"
             path.append((held[0].end, path[0][1]))
-            if beat(held[0].end) in releases and held[0].end - t > 0.6:
+            if (split or beat(held[0].end) in releases) and held[0].end - t > 0.6:
                 # Roll the pad back over the held sensor once the initial
                 # TOUCHes clear. Its fingers can now aim for the next chord
                 # without pulling the hand away from the held point.
@@ -401,6 +409,54 @@ def chord(row, radius, hand_scale, releases=()):
     return out
 
 
+def spread_release(hold, tail, notes, radius, hand_scale):
+    """Roll a central HOLD outwards into two short lateral TOUCH strokes.
+
+    Use the fingers to sustain the centre until release, leaving at most
+    one neighbouring key of travel for each palm. All sensors retain
+    independent times, and neither sweep borrows time from the HOLD.
+    """
+    t = hold.end
+    anchor = hold.path[0][1]
+    if (
+        abs(anchor) > 1e-6
+        or t - hold.start < 0.60
+        or any(t < q.start < t + 1 / 60 for q in notes)
+    ):
+        return ()
+    parts = [[], []]
+    for n in tail:
+        x = n.path[0][1].real
+        if abs(x) < 0.1:
+            return ()
+        parts[int(x > 0)].append(n)
+    if min(map(len, parts)) < 3:
+        return ()
+    sweeps = []
+    targets = []
+    scale = hand_scale / 1830
+    for h, part in enumerate(parts):
+        sweep = reach(
+            part,
+            h,
+            radius,
+            scale,
+            towards=(2 * h - 1) * radius,
+            interval=(t + 0.010, t + 0.0162),
+        )
+        if not sweep:
+            return ()
+        grip = sweep.grips[h]
+        # Contact on the middle finger side of the pad, in local pixels.
+        offset = complex(106, 4) * rect(scale, radians(grip.angle))
+        z = (offset.conjugate() if h else -offset) / radius
+        if max(abs(z - v) for _, v in sweep.guide.path) > 0.76:
+            return ()
+        sweeps.append(sweep)
+        targets.append(Grip(z, grip.angle, 0))
+    return tuple(targets), sweeps
+
+
 def held_turn(hold, notes, radius, hand_scale):
     """Match the two endpoint chords around one continuously held pad."""
     if hold.end - hold.start < 0.26:
@@ -408,10 +464,18 @@ def held_turn(hold, notes, radius, hand_scale):
     tail = [n for n in notes if beat(n.start) == beat(hold.end)]
     if len(tail) < 2 or any(n.kind != "touch" for n in tail):
         return ()
-    layout = layouts([hold, *tail], radius, hand_scale)
-    if not layout or not layout[0][1]:
-        return ()
-    closing, targets = layout[0]
+    extra = []
+    if len(tail) > 8:
+        release = spread_release(hold, tail, notes, radius, hand_scale)
+        if not release:
+            return ()
+        targets, extra = release
+        closing, layout = (hold,), []
+    else:
+        layout = layouts([hold, *tail], radius, hand_scale)
+        if not layout or not layout[0][1]:
+            return ()
+        closing, targets = layout[0]
     row = [n for n in notes if beat(n.start) == beat(hold.start)]
     if len(row) == 2 and any(n.kind in ("star", "tap") for n in row):
         # The opening button is an independent job for the free hand.
@@ -436,7 +500,7 @@ def held_turn(hold, notes, radius, hand_scale):
     )
     if not any(poses):
         return ()
-    out = [TouchStroke(hold, (*sensors, *closing[1:]), poses), *other]
+    out = [TouchStroke(hold, (*sensors, *closing[1:]), poses), *other, *extra]
     for group, free in layout[1:]:
         if free:
             end = Note(

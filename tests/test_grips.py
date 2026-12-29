@@ -375,3 +375,35 @@ def test_opening_chord_can_turn_before_the_release_without_cutting_a_hold():
         for q in arm
         if q.grips
     )
+
+
+def test_center_hold_rolls_into_two_outward_sweeps_on_release():
+    tail = "B2/A2/B3/A3/D3/B6/A6/B7/A7/D7"
+    meta, notes = score("C1fh[1:1]/B3/B4/B5/B6,," + tail)
+    strokes = list(touch_strokes(notes, 340, hand_scale=1830))
+    wings = [s for s in strokes if s.guide.kind == "touch_sweep"]
+    assert [len(s.sensors) for s in wings] == [5, 5]
+    t = notes[0].end
+    for sweep in wings:
+        assert all(t < u < t + 1 / 60 for u in sweep.sensor_times)
+        assert abs(sweep.guide.path[0][1]) < abs(sweep.guide.path[-1][1])
+    arms, delays = arrange(notes, 4, hand_scale=1830)
+    held = next(q for arm in arms for q in arm if 0 in q.events)
+    assert held.end == t and 0 < abs(held.last) < 0.4
+    for h, arm in enumerate(arms):
+        sweep = next(q for q in arm if q.start > t and q.start < t + 1 / 60)
+        assert len(sweep.events) == 5
+        assert all(notes[i].path[0][1].real * (2 * h - 1) > 0 for i in sweep.events)
+    plan = handplan.describe(notes, meta, arms, delays)
+    assert all(0 < row["info"]["hit"] - t < 1 / 60 for row in plan["notes"][-10:])
+
+
+def test_single_free_touch_does_not_cancel_the_paired_hold_grip():
+    meta, notes = score("C1fh[2:5]/B3/B6")
+    [held] = touch_strokes(notes, 340, hand_scale=1830)
+    assert held.sensors == (notes[0], notes[1])
+    arms, delays = arrange(notes, 6, hand_scale=1830)
+    plan = handplan.describe(notes, meta, arms, delays)["notes"]
+    assert plan[0]["hand"] == plan[1]["hand"] != plan[2]["hand"]
+    assert all(row["info"]["hit"] == notes[0].start for row in plan)
+    assert all(q.end == notes[0].end for arm in arms for q in arm if 0 in q.events)
