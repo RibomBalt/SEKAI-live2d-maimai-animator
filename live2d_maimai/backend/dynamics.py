@@ -93,6 +93,10 @@ def drive(tasks, points, side, duration, movement=None):
     for q in tasks:
         if not q.attack:
             continue
+        # The launch of a mirrored pair on neighbouring low buttons
+        # needs the full slap but less finger spread. Keep the fingertips
+        # facing up until the palms have separated along the rails.
+        narrow = q.rail is not None and q.first.imag > 0.85 and abs(q.first.real) < 0.4
         lead = 0.078 + 0.03 * q.attack + 0.009 * side
         for k in range(
             max(0, floor((q.start - 0.29) * 60)),
@@ -103,14 +107,15 @@ def drive(tasks, points, side, duration, movement=None):
             release = finish * pulse(dt - 0.058, 0.102, 0.19)
             shoulder[k] += q.attack * (3.5 * load - 2.4 * release)
             elbow[k] += q.attack * (
-                5.2 * wind * pulse(dt + 0.073, 0.146, 0.116) - 3.0 * release
+                (1.2 if narrow else 5.2) * wind * pulse(dt + 0.073, 0.146, 0.116)
+                - 3.0 * release
             )
             wrist[k] += q.attack * (
                 1.25 * wind * pulse(dt - 0.018, 0.102, 0.09)
                 - 0.97 * finish * pulse(dt - 0.12, 0.088, 0.135)
             )
             fingers[k] += q.attack * (
-                6.8 * wind * pulse(dt + 0.009, 0.1, 0.075)
+                (2.8 if narrow else 6.8) * wind * pulse(dt + 0.009, 0.1, 0.075)
                 - 4.0 * finish * pulse(dt - 0.108, 0.082, 0.138)
             )
     for k, t in enumerate(ticks):

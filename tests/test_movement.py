@@ -1,5 +1,6 @@
 """Free motion around an unchanged sequence of contact keys."""
 
+from dataclasses import replace
 from math import pi
 
 import pytest
@@ -103,6 +104,20 @@ def test_visible_wind_up_and_return_on_an_ordinary_press():
     assert offset(0) == pytest.approx(0)
     assert -30 < min(map(offset, range(1, 8))) < -14
     assert 0 < offset(1) < 10
+
+
+def test_paired_low_launch_controls_spread_without_losing_the_slap():
+    _, notes = parse("&first=1\n&inote_5=(201){4}4b-7[8:1],4,E")
+    rail = next(n for n in notes if n.kind == "slide")
+    q = Task.from_note(rail)
+    q.stamp = q.start
+    paired = replace(q, rail=rail, broad=True)
+    attacks([[q], [paired]], notes)
+    assert paired.attack == q.attack > 0
+    free, shared = (drive([task], task.note.path, 1, 3) for task in (q, paired))
+    assert shared.shoulder == free.shoulder
+    assert max(shared.fingers) < max(free.fingers)
+    assert max(shared.arm) < max(free.arm)
 
 
 def test_same_button_at_slide_launch_is_a_new_attack():
