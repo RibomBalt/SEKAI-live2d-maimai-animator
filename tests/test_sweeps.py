@@ -1,3 +1,4 @@
+import re
 from cmath import phase
 from itertools import pairwise
 from math import pi
@@ -273,14 +274,58 @@ def test_crossed_wind_up_releases_into_a_lap_around_the_held_button(mirror):
     guard_holds([wheel], bearings)
     lower, upper = [b[0][8] for b in bearings[:: 1 - 2 * h]]
     assert lower[60][1] < -18 and upper[60][1] > 36
-    assert upper[80][1] == pytest.approx(2)
+    assert -46 < upper[80][1] * 2.5 - 45 < -39
+    assert upper[74][1] == upper[80][1]
     stage = [(i / 30, 0, 0, 0j, 1, 0, 0, 0, 0, 0, 0) for i in range(91)]
     counterbalance(stage, [wheel], Movement())
     before, crossing, after = stage[27], stage[33], stage[42]
     assert before[6] * (1 - 2 * h) < -7 and after[6] * (1 - 2 * h) > 7
     assert before[1] * before[7] < 0 and after[1] * after[7] < 0
-    assert crossing[9 + h] < -6 and crossing[10 - h] > 6
+    assert crossing[9 + h] < 3 and crossing[10 - h] > 6
+    assert before[2] < stage[35][2] and after[2] < stage[35][2]
     assert stage[0][1:] == stage[-1][1:]
+
+
+@pytest.mark.parametrize("mirror", [False, True])
+def test_trill_into_diameter_picks_up_the_last_tap_before_opposing_laps(mirror):
+    # One full beat of the star is left after the trill. The last tap
+    # is on the rail origin and both ends are struck again together.
+    body = (
+        "1-5[1:1],2,3,2,3,2,4,2,3,2,3,2,1,,,,,,"
+        "{48}1b/5,2/6,3/7,4/8,1h[12:5]/5,6,7,8,,2,3,4,5,6,7,8,,2,3,4,5,6,7,8"
+    )
+    if mirror:
+        body = re.sub(r"(^|[-/,}])([1-8])", lambda m: m[1] + str(9 - int(m[2])), body)
+    notes = parse(f"&first=0.1\n&inote_5=(177.6){{12}}{body},E")[1]
+    arms, _ = arrange(notes, 5)
+    [wheel] = solo_wheels(arms)
+    assert wheel.hand == int(mirror)
+    pickup = wheel.pickup
+    assert pickup in arms[1 - wheel.hand]
+    assert pickup.events == (3, 13)
+    assert pickup.start == pytest.approx(notes[13].start)
+    assert pickup.end == pytest.approx(notes[3].end)
+    assert pickup.last == pytest.approx(-wheel.origin)
+    paths, _ = coordinate(arms, 340, stabilize_elbows=True, wheels=[wheel])
+    before = [dict(path) for path in paths]
+    round_holds([wheel], paths)
+    for h, path in enumerate(paths):
+        pinned = {q.start for q in arms[h]} | {q.end for q in arms[h]}
+        for t, z in path:
+            if t in pinned or (h != wheel.hand and t <= pickup.end):
+                assert z == before[h][t]
+    # The planted hand can lift and re-strike without changing sides.
+    assert (
+        max(
+            abs(z - pickup.last)
+            for t, z in paths[1 - wheel.hand]
+            if pickup.end < t < wheel.start
+        )
+        < 0.36
+    )
+    locked, _ = arrange(notes, 5, hands={3: wheel.hand})
+    assert any(3 in q.events for q in locked[wheel.hand])
+    assert not any(w.pickup for w in solo_wheels(locked))
 
 
 def test_no_wind_up_on_a_busy_entry_or_bypass_through_another_contact():

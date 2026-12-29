@@ -489,11 +489,49 @@ def delay_entry(arm, targets, wheel):
         targets[k] = z
 
 
+def pickup_phase(wheel, t):
+    """Progress along the diameter, then the free hand's arc to the rim."""
+    rail = wheel.pickup
+    return ease((t - rail.start) / (rail.end - rail.start)), ease(
+        1 + (t - wheel.start) / 0.188
+    )
+
+
+def prepare_pickup(wheel, paths):
+    """Keep the free hand below the incoming arm, then roll it up the rim.
+
+    The hand already at the low key lifts a little for the second strike.
+    Keep both the rail and the touchdown frames pinned.
+    """
+    rail = wheel.pickup
+    side = 1 - 2 * wheel.hand
+    path = paths[wheel.hand]
+    lo = bisect_right(path, rail.start - 0.12, key=lambda row: row[0])
+    hi = bisect_left(path, wheel.start - 1e-6, key=lambda row: row[0])
+    for j in range(lo, hi):
+        t, z = path[j]
+        progress, approach = pickup_phase(wheel, t)
+        arc = (2.15 + 0.85 * progress) * (1 - approach) * side * pi / 4
+        position = wheel.origin * rect(1 + 0.067 * progress * (1 - approach), arc)
+        path[j] = t, z + ease((t - rail.start + 0.12) / 0.20) * (position - z)
+    path = paths[1 - wheel.hand]
+    lo = bisect_right(path, rail.end, key=lambda row: row[0])
+    hi = bisect_left(path, wheel.start - 1 / 120, key=lambda row: row[0])
+    for j in range(lo, hi):
+        t, _ = path[j]
+        offset = ease((t - rail.end) / 0.135) * ease(
+            (wheel.start - 1 / 120 - t) / 0.076
+        )
+        path[j] = t, rail.last + offset * complex(-0.30 * side, -0.16)
+
+
 def round_holds(wheels, paths):
     """Cut inside a held neighbour on free frames between rim contacts."""
     for wheel in wheels:
         path = paths[wheel.hand]
-        if wheel.windup:
+        if wheel.pickup:
+            prepare_pickup(wheel, paths)
+        elif wheel.windup:
             # Two opposing arcs replace the straight, colliding approach.
             # The first beat reverses this wind-up into the actual sweep.
             for h, curve in enumerate(paths):
@@ -504,8 +542,9 @@ def round_holds(wheels, paths):
                 for j in range(lo, hi):
                     t, z = curve[j]
                     u = (t - start) / wheel.windup
-                    angle = -(1 - 2 * wheel.hand) * pi * ease(u)
-                    goal = -first * rect(1 - 0.26 * sin(pi * u) ** 2, angle)
+                    a = u**2
+                    angle = -(1 - 2 * wheel.hand) * pi * a
+                    goal = -first * rect(1 - 0.09 * sin(pi * a) ** 2, angle)
                     curve[j] = t, z + ease(u / 0.34) * (goal - z)
         for a, b, hold in wheel.bypasses:
             first = bisect_right(path, a, key=lambda r: r[0])
@@ -550,37 +589,39 @@ def release_entry(wheel, hold, bearings):
     elbow, then straighten both wrists over three rim intervals. Cap the
     angular rate even when the hands cover a key in under two frames.
     """
-    # Reserve half a degree per frame for the relative wrist bend.
     max_speed = 1040
     speed = min(max_speed, 29 / wheel.period)
+    start = wheel.pickup.start - 0.09 if wheel.pickup else wheel.start - wheel.windup
     for h, (axes, _) in enumerate(bearings):
         curve = axes[8]
-        lo = bisect_right(curve, wheel.start - wheel.windup, key=lambda row: row[0])
+        lo = bisect_right(curve, start, key=lambda row: row[0])
         hi = bisect_left(curve, hold.end + 0.11, key=lambda row: row[0])
         for j in range(lo, hi):
             t, v = curve[j]
             d = t - wheel.start
             u = max(0, d / wheel.period)
-            phase = 4 * (1 - ease(1 + d / wheel.windup))
-            mix = ease((d + wheel.windup) / 0.11)
+            mix = ease((t - start) / 0.12)
+            if wheel.pickup:
+                progress, approach = pickup_phase(wheel, t)
+                phase = 3 * (1 - approach)
+            else:
+                phase = 4 * (1 - min(1, 1 + d / wheel.windup) ** 2)
             if h == wheel.hand:
                 if u > 6.5:
                     break
-                if d < 0:
-                    aim = (
-                        -98.5 + 44.5 * ease(phase / 1.3) + 50 * ease((phase - 1.3) / 2)
-                    )
-                else:
-                    aim = min(6, -98.5 + speed * d)
-                mix *= ease((4.3 - max(phase, u)) / 1.45)
+                aim = (
+                    min(-15 if wheel.pickup else 0, -102 + 41 * phase)
+                    if d < 0
+                    else min(6, -102 + speed * d)
+                )
+                mix *= ease((4.3 - max(phase, u)) / 1.15)
             else:
-                if d < 0:
-                    # Delay the elbow until its palm has cleared the
-                    # other forearm, then fold into the crossed grip.
-                    span = 2.35 + 0.4 * ease(phase - 0.9)
-                    aim = 54 - 94 * ease(phase / span)
+                if d >= 0:
+                    aim = max(-44, 53 - min(1180, 33.3 / wheel.period) * d)
+                elif wheel.pickup:
+                    aim = -71 + 96 * progress + 28 * ease(1 + d / 0.14)
                 else:
-                    aim = max(-40, 54 - speed * d)
+                    aim = max(-58, 53 - 40 * phase)
                 mix *= ease((hold.end + 0.11 - t) / 0.16)
             value = v + mix * ((aim + 45) / 2.5 - v)
             if h == wheel.hand and u > 2.8:
@@ -588,3 +629,16 @@ def release_entry(wheel, hold, bearings):
                 limit = max_speed * (t - prev) / 2.5
                 value = min(angle + limit, max(angle - limit, value))
             curve[j] = t, value
+
+        if h != wheel.hand:
+            # The wrist counter-rotates a few degrees while the forearm
+            # unfolds. Bend has its own sampling clock.
+            bends = axes.get(7, [])
+            lo = bisect_right(bends, wheel.start - 0.13, key=lambda row: row[0])
+            hi = bisect_left(bends, wheel.start + 0.21, key=lambda row: row[0])
+            for j in range(lo, hi):
+                t, v = bends[j]
+                d = t - wheel.start
+                target = -6.5 + 9.2 * max(0, min(1, d / 0.077))
+                weight = ease(min((d + 0.13) / 0.09, (0.21 - d) / 0.12))
+                bends[j] = t, v + weight * (target - v)

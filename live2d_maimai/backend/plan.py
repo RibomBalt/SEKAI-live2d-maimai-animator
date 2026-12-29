@@ -21,7 +21,14 @@ from .phrasing import (
     trill_bridges,
     windows,
 )
-from .sweeps import accented_runs, continuity, full_turns, rim_links, rim_runs
+from .sweeps import (
+    accented_runs,
+    continuity,
+    full_turns,
+    paired_launches,
+    rim_links,
+    rim_runs,
+)
 from .touch import palm_offset, touch_jobs
 
 FRAME = 1 / 60
@@ -680,6 +687,7 @@ def arrange(
                 bridges[ta] = bridges[tb] = a
     pads = jack_strikes(jobs, movement.jack_interval, bridges=trills)
     variants = windows(jobs, slide_mode)
+    pickups = set(paired_launches(jobs, variants))
     # A sensor hit along a rail is not another state transition. Keep
     # it in the chart, and lock the carrying stroke to its sensor clock.
     carried = set()
@@ -786,6 +794,8 @@ def arrange(
                 # authored rate, while still allowing a late trill pickup.
                 remaining = min(n.end - n.start for n in local if n.kind in RAILS)
                 compression = min(7, max(0, delay / remaining - 0.30))
+                if (t, delay) in pickups:
+                    compression = 0
                 penalty = 1.2 * (delay / offsets[-1]) ** 2 + 10 * compression
                 # A continuous stroke is easier than pausing after each
                 # corner and sprinting to catch up with the next star.

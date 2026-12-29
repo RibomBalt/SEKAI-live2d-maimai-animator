@@ -2,7 +2,7 @@
 
 from bisect import bisect_left, bisect_right
 from cmath import phase, rect
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import groupby, pairwise
 from math import ceil, cos, pi, sin
@@ -131,6 +131,7 @@ class SoloWheel:
     rate: float
     bypasses: tuple[tuple[float, float, Task], ...] = ()
     windup: float = 0
+    pickup: Task | None = None
 
     @property
     def period(self):
@@ -152,13 +153,15 @@ def paired_entry(arms, h, start, origin, rate, hold):
         or abs(hold.first - origin) > 1e-5
         or abs(hold.start - start - 4 * step) > 1e-6
     ):
-        return 0
+        return 0, None
     lead = 0.33
+    previous = []
     for hand, arm in enumerate(arms):
         first = origin if hand == h else -origin
         i = next((i for i, q in enumerate(arm) if q.start >= start - 1e-6), None)
-        if not i or i + 4 >= len(arm) or abs(arm[i - 1].last + first) > 0.12:
-            return 0
+        if not i or i + 4 >= len(arm):
+            return 0, None
+        previous.append(arm[i - 1])
         lead = min(lead, start - arm[i - 1].end - 1 / 60)
         for j, task in enumerate(arm[i : i + 5]):
             if (
@@ -166,8 +169,32 @@ def paired_entry(arms, h, start, origin, rate, hold):
                 or abs(task.first - first * rect(1, side * STEP * j)) > 1e-6
                 or (j < 4 and (task.start != task.end or task.stamp is None))
             ):
-                return 0
-    return lead if lead >= 0.26 else 0
+                return 0, None
+    if lead < 0.26:
+        return 0, None
+    moving, planted = previous[h], previous[1 - h]
+    if abs(moving.last + origin) <= 0.12 and abs(planted.last - origin) <= 0.12:
+        return lead, None
+    # A single tap into a straight diameter stroke can leave one hand
+    # already on the low button. The free hand waits two keys ahead.
+    # Don't move the approach through a rest, relay or locked contact.
+    if (
+        planted.note
+        and planted.note.kind == "slide"
+        and planted.action == "tap"
+        and planted.stamp is not None
+        and not (planted.relay or planted.exchange)
+        and start - planted.end <= 0.42
+        and all(abs((z / origin).imag) < 1e-5 for _, z in planted.note.path)
+        and abs(planted.last + origin) < 1e-5
+        and abs(planted.first - origin) < 1e-5
+        and 0.22 <= planted.end - planted.start <= 0.55
+        and 0.12 <= planted.start - moving.end <= 0.5
+        and moving.stamp is not None
+        and abs(moving.last - origin * rect(1, side * STEP * 2)) < 1e-5
+    ):
+        return lead, planted
+    return 0, None
 
 
 def held_gap(arm, holds, first, second):
@@ -241,15 +268,15 @@ def solo_wheels(arms, interval=DEFAULT_SWEEP_MS / 1000):
                 for a, b, _, _ in rolls[1 - h]
             ):
                 continue
-            lead = (
+            lead, pickup = (
                 paired_entry(arms, h, start, origin, rate, bypasses[0][2])
                 if bypasses
-                else 0
+                else (0, None)
             )
             last = bisect_left(arms[h], end, key=lambda q: q.start)
             destination = arms[h][last].first
             yield SoloWheel(
-                h, start, end, origin, destination, rate, tuple(bypasses), lead
+                h, start, end, origin, destination, rate, tuple(bypasses), lead, pickup
             )
 
 
@@ -290,28 +317,26 @@ def counterbalance(stage, wheels, movement):
             )
             lean += mix * (max(-6.2, min(6.2, 3.75 * weight)) - lean)
             yaw += mix * (max(-9.4, min(9.4, 6.35 * weight)) - yaw)
-            x += mix * (-0.69 * lean - x)
-            height = (-2.0 if wheel.bypasses else -1.35) - 1.4 * pre - 1.85 * load
-            y += mix * (height - y)
+            x += mix * (-(0.50 if wheel.windup else 0.69) * lean - x)
+            height = (-2 if wheel.bypasses else -1.35) - 1.4 * pre - 1.85 * load
             if wheel.windup:
-                # Stand high for the crossed reach. Dip under the passing
-                # forearm as the hands unwind, then drive the next lap.
+                # Lead with the sweeping shoulder and let the opposite
+                # shoulder rise into the HOLD. Keep the feet planted
+                # during the preload as well as the outward throw.
                 d = t - a
                 step = wheel.period
-                w = wave(d, min(2.8 * step, max(-0.18, d)), 0.17, 0.16)
-                target = -4.7 * hand
+                w = wave(d, min(2.5 * step, max(-0.09, d)), 0.23, 0.15)
+                target = -5.8 * hand
                 lean += w * (target - lean)
-                yaw += w * (-8 * hand - yaw)
-                x += w * (-0.72 * target - x)
-                dip = wave(d, 3.5 * step, 0.11, 0.13)
-                y += w * (1.4 - 2.6 * dip - y)
-                # The stationary arm lifts its shoulder first. Lower the
-                # sweeping shoulder as it crosses the bottom two buttons.
+                yaw += w * (-9.15 * hand - yaw)
+                x += w * (
+                    -(0.88 - 0.22 * wave(d, 2.9 * step, 2.6 * step, 0.13)) * target - x
+                )
                 if len(rest) == 3:
-                    rest[1 + wheel.hand] = max(-9.5, rest[1 + wheel.hand] - 8.5 * dip)
-                    rest[2 - wheel.hand] = min(
-                        9.5, rest[2 - wheel.hand] + 9 * wave(d, 2.6 * step, 0.105, 0.15)
-                    )
+                    rest[1 + wheel.hand] += w * (2.2 - rest[1 + wheel.hand])
+                    rest[2 - wheel.hand] += mix * (9.4 - rest[2 - wheel.hand])
+                height = -2 - brace(lean, yaw) - 1.65 * load
+            y += mix * (height - y)
             stage[k] = t, lean, y, pressure, energy, pulse, yaw, x, *rest
 
 
@@ -409,6 +434,44 @@ def accented_runs(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
                 row.append((t, end_key))
         last = run
         yield row
+
+
+def paired_launches(notes, variants):
+    """A tap at the origin can start a complete stroke and leave the hand
+    on one of the two buttons of the following pair. Price the actual
+    stroke speed instead of penalizing the length of the wait twice.
+    """
+    if not variants:
+        return
+    groups = list(ring_groups(notes))
+    launches = Counter(beat(n.start) for n in notes if n.kind in ("slide", "wifi"))
+    hits = {beat(n.start) for n in notes if n.kind in ("tap", "star")}
+    for slide in notes:
+        t = beat(slide.start)
+        if slide.kind != "slide" or t not in variants or launches[t] != 1:
+            continue
+        i = bisect_left(groups, (t,))
+        j = bisect_left(groups, (beat(slide.end),))
+        if not i < j < len(groups):
+            continue
+        hit, taps = groups[j - 1]
+        next_time, pair = groups[j]
+        if (
+            hit not in hits
+            or len(taps) != 1
+            or len(set(pair)) != 2
+            or len(pair) != 2
+            or next_time - slide.end > 0.42
+            or abs(slide.path[0][1] - key(taps[0])) > 1e-5
+            or taps[0] not in pair
+            or abs(slide.path[-1][1] - key(sum(pair) - taps[0])) > 1e-5
+        ):
+            continue
+        length = sum(abs(a[1] - b[1]) for a, b in pairwise(slide.path))
+        if length <= 8 * (slide.end - hit):
+            for delay in variants[t]:
+                if abs(t + delay - hit) < 1e-6:
+                    yield t, delay
 
 
 def rail_pickups(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
