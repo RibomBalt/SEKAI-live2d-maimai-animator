@@ -3,13 +3,20 @@
 import { launch } from "../live2d_maimai/frontend/chrome.mjs";
 import { serve } from "../live2d_maimai/frontend/server.mjs";
 
-const [song, start, end] = process.argv.slice(2);
+const [song, start, end, rate = "120"] = process.argv.slice(2);
 const lo = Number(start),
-  hi = Number(end);
-if (!song || !(lo >= 0 && Number.isFinite(hi) && hi > lo))
-  throw Error("Usage: node scripts/check-clearance.mjs SONG START END");
+  hi = Number(end),
+  hz = Number(rate);
+if (
+  !song ||
+  !(lo >= 0 && Number.isFinite(hi) && hi > lo) ||
+  !Number.isSafeInteger(hz) ||
+  hz < 1 ||
+  hz > 2000
+)
+  throw Error("Usage: node scripts/check-clearance.mjs SONG START END [HZ]");
 
-function replay({ song, lo, hi }) {
+function replay({ song, lo, hi, hz }) {
   if (window.failure) throw Error(window.failure);
   const { data, rig, pose } = demo;
   const depth = data.config.cabinet?.reach_depth;
@@ -54,7 +61,11 @@ function replay({ song, lo, hi }) {
       gap(b, c, e, f),
     );
   }
-  const stats = { song, lo, hi, samples: 0, projected_crossings: 0 };
+  const stats = { song, lo, hi, hz, samples: 0, projected_crossings: 0 };
+  // Use the face mesh, not the hair tips, so secondary motion and
+  // blinks do not count as a vertical excursion. Screen Y grows down.
+  const face = rig.model.drawables.ids.indexOf("face");
+  const stance = [];
   const waist = ["ParamBodyAngleX", "ParamBodyAngleZ", "ParamPositionY"]
     .map((name) => [name, params.ids.indexOf(name)])
     .filter(([, index]) => index >= 0);
@@ -65,7 +76,7 @@ function replay({ song, lo, hi }) {
       stats[name] = { px: value, time };
   }
   const ticks = new Set([lo, hi]);
-  for (let i = Math.ceil(lo * 120); i / 120 < hi; i++) ticks.add(i / 120);
+  for (let i = Math.ceil(lo * hz); i / hz < hi; i++) ticks.add(i / hz);
   for (const time of [...ticks].sort((a, b) => a - b)) {
     pose(time);
     for (const [name, index] of waist) {
@@ -89,10 +100,41 @@ function replay({ song, lo, hi }) {
     // A forearm can pass in front of the far shoulder. Check the two
     // forearms separately and record when an elbow rises above its shoulder.
     minimum("projected_forearms", gap(r[1], r[2], l[1], l[2]), time);
-    for (const [s, e] of bones)
+    for (const [s, e] of bones) {
       minimum("elbow_below_shoulder", e[1] - s[1], time);
+      minimum("upper_projection", Math.hypot(e[0] - s[0], e[1] - s[1]), time);
+    }
+    if (face >= 0 && waist[0]?.[0] === "ParamBodyAngleX") {
+      const vertices = rig.projected[face];
+      let y = 0;
+      for (let k = 1; k < vertices.length; k += 2) y += vertices[k];
+      const cam = data.config.cabinet;
+      stance.push({
+        time,
+        yaw: params.values[waist[0][1]],
+        face_y_px:
+          cam.body_origin_y - (cam.body_scale * y * 2) / vertices.length,
+        shoulders_y_px: (r[0][1] + l[0][1]) / 2,
+      });
+    }
     minimum("estimated_3d", nearest(...bones), time);
     minimum("elbows_3d", Math.hypot(...sub(bones[0][1], bones[1][1])), time);
+  }
+  if (stance.length) {
+    const left = stance.reduce((a, b) => (a.yaw <= b.yaw ? a : b));
+    const right = stance.reduce((a, b) => (a.yaw >= b.yaw ? a : b));
+    if (left.yaw < -1 && right.yaw > 1) {
+      const [first, last] = [left, right].sort((a, b) => a.time - b.time);
+      const center = stance
+        .filter((p) => p.time >= first.time && p.time <= last.time)
+        .reduce((a, b) => (Math.abs(a.yaw) <= Math.abs(b.yaw) ? a : b));
+      stats.turn = {
+        first,
+        center,
+        last,
+        face_drop_px: [first, last].map((p) => p.face_y_px - center.face_y_px),
+      };
+    }
   }
   return stats;
 }
@@ -107,7 +149,11 @@ try {
     await page.goto(base + "/?song=" + encodeURIComponent(song));
     await page.waitForFunction(() => window.demo || window.failure);
     console.log(
-      JSON.stringify(await page.evaluate(replay, { song, lo, hi }), null, 2),
+      JSON.stringify(
+        await page.evaluate(replay, { song, lo, hi, hz }),
+        null,
+        2,
+      ),
     );
   } finally {
     await browser.close();

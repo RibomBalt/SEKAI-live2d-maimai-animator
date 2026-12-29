@@ -525,15 +525,22 @@ def wave(t, peak, lead, tail):
     return (1 + cos(pi * phase)) / 2 if abs(phase) < 1 else 0.0
 
 
+def brace(lean, yaw):
+    """Sink into the supporting leg with the turn, evenly on either side."""
+    return 0.65 * (lean / 6) ** 2 + 1.15 * (yaw / 9.5) ** 2
+
+
 def turn_body(stage, turns, movement):
     """Preload the waist, unwind through neutral and brake with the legs.
 
-    The shoulders have to stay centred while the hands reach across the
-    cabinet. Counter-shift the hips and stand taller at both crossed ends.
+    Stay over the supporting leg. Let the shoulders reach up separately
+    when the arms cross at either end. The base height is the bent-knee
+    stance at the middle of the turn.
     """
     for run in turns:
         start, end = run.start, run.end
         span = end - start
+        forward = run.direction == (1 if run.keys[0] == 3 else -1)
         for k in range(
             max(0, int((start - 0.4) * 30)), min(len(stage), ceil((end + 0.42) * 30))
         ):
@@ -548,11 +555,16 @@ def turn_body(stage, turns, movement):
             )
             yaw += mask * (max(-9.5, min(9.5, 7.3 * twist)) - yaw)
             lean += mask * (max(-6.5, min(6.5, 4.7 * twist)) - lean)
-            x += mask * (-0.63 * lean - x)
-            stand = max(
-                wave(t, start, 0.29, 0.44 * span), wave(t, end, 0.44 * span, 0.29)
-            )
-            y += stand * (1.65 - y)
+            load = brace(lean, yaw)
+            # Let the pelvis travel farther under the upper arm as it
+            # passes over the other one. Time this in rim intervals.
+            unwind = (end - t if forward else t - start) / (span / 8)
+            shift = wave(unwind, -0.55, 3.0, 1.45)
+            x += mask * (-(0.57 + 0.32 * shift) * lean - x)
+            y += mask * (-2.55 - load - y)
+            if len(rest) == 3:
+                for h in (1, 2):
+                    rest[h] += mask * (min(8.5, 5.15 * load) - rest[h])
             stage[k] = t, lean, y, pressure, energy, pulse, yaw, x, *rest
 
 

@@ -174,7 +174,7 @@ def test_full_turn_unwinds_at_midpoint_without_moving_contacts(first, direction)
     stagger_elbows([turn], axes, paths)
     high, low = (a[8] for a, _ in axes[::direction])
     assert high[-1][1] > 0 > low[-1][1]
-    assert 15 < high[-1][1] * 2.5 - 45 < 30
+    assert 10 < high[-1][1] * 2.5 - 45 < 20
     assert not list(full_turns(notes, 0.035))
     stage = [(k / 30, 0, -4, 0j, 1, 0, 0, 0, 0, 0, 0) for k in range(91)]
     turn_body(stage, [turn], Movement())
@@ -182,7 +182,11 @@ def test_full_turn_unwinds_at_midpoint_without_moving_contacts(first, direction)
     middle = stage[round((turn.start + turn.end) * 15)]
     finish = stage[round(turn.end * 30)]
     assert before[6] * direction < -7 and finish[6] * direction > 7
-    assert before[2] > middle[2] < finish[2]
+    # Positive PositionY raises the entire model. Load the support leg
+    # on each side and reach with the shoulders, keeping the feet planted.
+    assert before[2] < middle[2] - 1 and finish[2] < middle[2] - 1
+    assert max(p[2] for p in stage) < 0
+    assert min(*before[9:], *finish[9:]) > max(middle[9:]) + 3
     assert all(p[1] * p[7] < 0 for p in [before, finish])
     assert stage[0][1:] == stage[-1][1:]
     # Explicit locks take precedence. Don't force the entry or the

@@ -94,10 +94,10 @@ def stagger_elbows(turns, bearings, paths):
                 high = (1 - 2 * h) == direction
                 y = max(-1, min(1, position(t).imag))
                 weight = ease((2 * wide - abs(t - peak)) / (1.45 * wide))
-                aim = 4 + 52 * y if high else -47 + 24 * y
+                aim = -4.5 + 52 * y if high else -47 + 24 * y
                 target = (aim + 45) / 2.5
                 if not high:
-                    v += 14 * exp(-(((t - under) / wide) ** 2)) / 2.5
+                    v += 10 * exp(-(((t - under) / wide) ** 2)) / 2.5
                 axes[8][j] = t, min(40, v + weight * (target - v))
 
 
