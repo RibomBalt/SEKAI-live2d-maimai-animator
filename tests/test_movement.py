@@ -86,6 +86,25 @@ def test_gains_are_independent_and_leave_contacts_in_place():
     assert min(after) < 0 and max(after) == 0
 
 
+def test_visible_wind_up_and_return_on_an_ordinary_press():
+    tasks = buttons(0.25)
+    attacks([tasks, []], [])
+    quiet = Movement(anticipation=0, follow_through=0)
+    reference = Linear(samples(tasks, 0, movement=quiet))
+    moving = Linear(samples(tasks, 0))
+    q = tasks[1]
+
+    def offset(frame):
+        t = q.start + frame / 60
+        delta = (moving(t) - reference(t)) * 340
+        return (delta * q.first.conjugate()).real
+
+    assert -36 < min(map(offset, range(-6, 0))) < -18
+    assert offset(0) == pytest.approx(0)
+    assert -30 < min(map(offset, range(1, 8))) < -14
+    assert 0 < offset(1) < 10
+
+
 def test_same_button_at_slide_launch_is_a_new_attack():
     _, notes = parse("&first=1\n&inote_5=(150){4}4-7[4:1],4,E")
     star = next(n for n in notes if n.kind == "star")

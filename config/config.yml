@@ -18,8 +18,8 @@ movement:
   jack_interval_ms: 93.8
   # Prefer alternating hands on quick reversals, including a final HOLD.
   alternation_interval_ms: 140
-  anticipation: 1.22
-  follow_through: 1.18
+  anticipation: 1.35
+  follow_through: 1.28
 # Broad closed-mouth smile. Use expressions: false to disable the entire layer.
 face: {smile: 0.90, smile_form: 0.50, opening: 1.0}
 

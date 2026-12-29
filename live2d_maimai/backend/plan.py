@@ -1122,13 +1122,19 @@ def impact_offset(dt, gap, attack):
     if not attack or gap < 0.105:
         return 0
     strength = attack * min(1, (gap - 0.105) / 0.125)
-    span = min(gap * 0.56, 0.148 if dt < 0 else 0.086)
-    u = abs(dt) / span
-    v = dt * max(0, 1 - u) ** 3 * (1 + 1.8 * u)
-    if dt > 0:
-        release = min(1, dt / min(gap * 0.86, 0.245))
-        v -= 0.019 * sin(pi * release) ** 2
-    return 1.65 * strength * v
+    # Constrain the two lobes to their own side of the interval. With
+    # quarter-second spacing the recovery peaks near 90 ms, the next
+    # wind-up near 190 ms. Leave the middle of a long arc unperturbed.
+    if dt < 0:
+        u = min(1, -dt / min(gap * 0.54, 0.165))
+        return strength * (
+            1.28 * dt * (1 - u) ** 3 * (1 + 7 * u) - 0.024 * sin(pi * u) ** 2
+        )
+    u = min(1, dt / min(gap * 0.36, 0.094))
+    release = min(1, max(0, dt - 0.024) / min(gap * 0.54, 0.20))
+    return strength * (
+        1.28 * dt * (1 - u) ** 3 * (1 + 2.6 * u) - 0.067 * sin(pi * release) ** 2
+    )
 
 
 def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j, *, movement=None):
@@ -1251,15 +1257,13 @@ def transition(a, b, rest, incoming=0j, outgoing=0j, feed=0j, *, movement=None):
                 arc = READY[0 if rest.real < 0 else 1]
                 z += arc * min(0.14, (gap - 0.12) * 0.61) * 16 * (v * (1 - v)) ** 2
         if punch:
-            z += (
-                a.last
-                * impact_offset(t - a.end, gap, a.attack)
-                * movement.follow_through
-            )
-            z += (
-                b.first
-                * impact_offset(t - b.start, gap, b.attack)
-                * movement.anticipation
+            # A same-key rebound already draws the palm in. Avoid a second
+            # full pull on top of it, especially for a repeated BREAK.
+            gain = 0.38 if d < 0.25 else 1
+            follow = impact_offset(t - a.end, gap, a.attack) * movement.follow_through
+            wind = impact_offset(t - b.start, gap, b.attack) * movement.anticipation
+            z += gain * (
+                a.last * max(-0.13, min(0.055, follow)) + b.first * max(-0.15, wind)
             )
         if a.pad:
             z = edge_lift(a, z, rest, t - a.end, gap, exit_to=b.first)

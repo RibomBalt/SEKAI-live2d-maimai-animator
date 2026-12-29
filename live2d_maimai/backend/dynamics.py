@@ -101,9 +101,9 @@ def drive(tasks, points, side, duration, movement=None):
             dt = ticks[k] - q.start
             load = wind * pulse(dt + lead, 0.162, 0.125)
             release = finish * pulse(dt - 0.058, 0.102, 0.19)
-            shoulder[k] += q.attack * (2.9 * load - 1.9 * release)
+            shoulder[k] += q.attack * (3.5 * load - 2.4 * release)
             elbow[k] += q.attack * (
-                4.1 * wind * pulse(dt + 0.066, 0.134, 0.112) - 2.1 * release
+                5.2 * wind * pulse(dt + 0.073, 0.146, 0.116) - 3.0 * release
             )
             wrist[k] += q.attack * (
                 1.25 * wind * pulse(dt - 0.018, 0.102, 0.09)
