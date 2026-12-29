@@ -662,7 +662,12 @@ def arrange(
     trills = list(trill_bridges(jobs))
     links = alternation(jobs, trills, movement.alternation_interval)
     turns = continuity(jobs, movement.sweep_interval)
-    wind_ups = {run.start for run in full_turns(jobs, movement.sweep_interval)}
+    revolutions = list(full_turns(jobs, movement.sweep_interval))
+    wind_ups = {run.start for run in revolutions}
+    # Two held buttons repeated at the entrance to a full turn already
+    # define the lanes. Compare the cost of changing sides on release
+    # with staying in those lanes, just as at the other steps in the turn.
+    turns.update(run.start for run in revolutions if run.hold_start is not None)
     releases = (
         hold_release_options(notes) if hand_scale and slide_mode == "adaptive" else {}
     )

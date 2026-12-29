@@ -163,6 +163,13 @@ def test_full_turn_unwinds_at_midpoint_without_moving_contacts(first, direction)
     for h, arm in enumerate(arms):
         lane = [q for q in arm if q.stamp and turn.start <= q.stamp <= turn.end]
         assert len(lane) == 9
+        hold = next(q for q in arm if q.note and q.note.kind == "hold")
+        assert turn.hold_start == pytest.approx(hold.start)
+        assert hold.last == pytest.approx(lane[0].first)
+        assert (
+            max(abs(z - hold.last) for t, z in paths[h] if hold.end <= t <= turn.start)
+            < 0.15
+        )
         assert lane[4].first == pytest.approx((2 * h - 1) * key(first))
         after = dict(paths[h])
         assert before[h] != after
@@ -189,6 +196,11 @@ def test_full_turn_unwinds_at_midpoint_without_moving_contacts(first, direction)
     assert min(*before[9:], *finish[9:]) > max(middle[9:]) + 3
     assert all(p[1] * p[7] < 0 for p in [before, finish])
     assert stage[0][1:] == stage[-1][1:]
+    # An explicit HOLD order can still require a real exchange.
+    swapped, _ = arrange(notes, 3, hands={0: 1, 1: 0, 2: 0})
+    swapped_paths, _ = coordinate(swapped, 340, stabilize_elbows=True)
+    [exchange] = wind_up(notes, swapped, swapped_paths)
+    assert exchange.hold_start is None
     # Explicit locks take precedence. Don't force the entry or the
     # exit when an editor asked for the reverse starting order.
     locked, _ = arrange(notes, 3, hands={2: 1})

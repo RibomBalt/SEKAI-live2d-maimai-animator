@@ -22,6 +22,7 @@ class Sweep:
     end: float
     keys: tuple[int, ...]
     direction: int
+    hold_start: float | None = None
 
     @property
     def travel(self):
@@ -48,6 +49,10 @@ def full_turns(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     Keep the R hand's sequence, including the closing pair.
     """
     groups = list(ring_groups(notes))
+    holds = defaultdict(list)
+    for note in notes:
+        if note.kind == "hold":
+            holds[beat(note.start)].append(note)
     for i in range(len(groups) - 8):
         start, keys = groups[i]
         if len(keys) != 2 or abs(keys[0] - keys[1]) != 4:
@@ -71,7 +76,16 @@ def full_turns(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
                 len(pair) == 2 and abs(pair[0] - pair[1]) == 4 and k in pair
                 for k, (_, pair) in zip(lane, span)
             ):
-                yield Sweep(start, span[-1][0], lane, direction)
+                planted = None
+                if i:
+                    t, previous = groups[i - 1]
+                    if (
+                        sorted(previous) == sorted(keys)
+                        and len(holds[t]) == 2
+                        and all(0 <= start - q.end <= 0.4 for q in holds[t])
+                    ):
+                        planted = t
+                yield Sweep(start, span[-1][0], lane, direction, planted)
 
 
 def rim_runs(tasks, sweep_interval=DEFAULT_SWEEP_MS / 1000):

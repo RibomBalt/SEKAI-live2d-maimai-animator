@@ -2,6 +2,7 @@
 
 from bisect import bisect_left, bisect_right
 from cmath import rect
+from dataclasses import replace
 from itertools import pairwise
 from math import ceil, cos, exp, pi, radians, sin
 
@@ -41,6 +42,13 @@ def wind_up(notes, arms, paths, sweep_interval=DEFAULT_SWEEP_MS / 1000):
             lanes.append((tasks[i - 1], lane[0], lane[-1], tasks[i + 9]))
         if len(lanes) != 2:
             continue
+        if run.hold_start is not None and not all(
+            prev.note
+            and prev.note.kind == "hold"
+            and abs(prev.last - first.first) < 1e-6
+            for prev, first, *_ in lanes
+        ):
+            run = replace(run, hold_start=None)
         for path, (prev, first, last, after) in zip(paths, lanes):
             entry = first.start - prev.end
             free = min(0.34, after.start - last.end)
@@ -63,6 +71,10 @@ def wind_up(notes, arms, paths, sweep_interval=DEFAULT_SWEEP_MS / 1000):
                             + arc_offset * sin(pi * u) ** 2
                         ),
                     )
+                if run.hold_start is not None and prev.end < t < first.start:
+                    # A short re-strike in depth, leaving the central
+                    # lane clear instead of withdrawing both palms into it.
+                    path[j] = t, prev.last + 0.42 * (z - prev.last)
                 if last.end < t < last.end + free and free >= 0.24:
                     u = (t - last.end) / free
                     phase = min(1, u / 0.62) * pi
@@ -89,7 +101,13 @@ def stagger_elbows(turns, bearings, paths):
         for h, (axes, _) in enumerate(bearings):
             position = Linear(paths[h])
             for j, (t, v) in enumerate(axes[8]):
-                if min(abs(under - t), abs(peak - t)) > 3 * wide:
+                planted = (
+                    ease((t - run.hold_start + 0.12) / 0.14)
+                    * ease((run.start + 0.055 - t) / 0.085)
+                    if run.hold_start is not None
+                    else 0
+                )
+                if not planted and min(abs(under - t), abs(peak - t)) > 3 * wide:
                     continue
                 high = (1 - 2 * h) == direction
                 y = max(-1, min(1, position(t).imag))
@@ -98,7 +116,13 @@ def stagger_elbows(turns, bearings, paths):
                 target = (aim + 45) / 2.5
                 if not high:
                     v += 10 * exp(-(((t - under) / wide) ** 2)) / 2.5
-                axes[8][j] = t, min(40, v + weight * (target - v))
+                v += weight * (target - v)
+                if planted:
+                    # Keep the forearms stacked from the HOLD through
+                    # the re-strike. Lift the upper passing elbow first.
+                    rest = (-18 if high else -26) if forward else aim
+                    v += planted * ((rest + 45) / 2.5 - v)
+                axes[8][j] = t, min(40, v)
 
 
 def freedom(path, tasks, fixed):
