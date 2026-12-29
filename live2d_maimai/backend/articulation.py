@@ -505,28 +505,37 @@ def gesture(
     # Aim the whole forearm before covering a wide chord. The wrist
     # keeps its usual small relative bend and the palm stays planted.
     grips = [q for q in tasks if q.palm_angle is not None]
-    for j, q in enumerate(grips):
-        previous = grips[j - 1] if j else None
+    # A held chord can roll back onto the single remaining sensor.
+    # Once that sensor is under the palm, the forearm is free to aim
+    # for the release chord. Its touch interval stays pinned to q.end.
+    ends = [
+        q.grips[side].aim_until
+        if q.grips and q.grips[side].aim_until is not None
+        else q.end
+        for q in grips
+    ]
+    for j, (q, end) in enumerate(zip(grips, ends, strict=True)):
+        previous = ends[j - 1] if j else None
         following = grips[j + 1] if j + 1 < len(grips) else None
         for i in range(
             max(0, int((q.start - 0.24) * 60)),
-            min(len(clocks), ceil((q.end + 0.24) * 60)),
+            min(len(clocks), ceil((end + 0.24) * 60)),
         ):
             t = clocks[i]
-            w = ease((0.23 - max(q.start - t, t - q.end, 0)) / 0.20)
+            w = ease((0.23 - max(q.start - t, t - end, 0)) / 0.20)
             # Two nearby grips share one turn. A new wind-up must not
             # overwrite the bearing at the preceding sensor (especially
             # the far fingertip of a three-pad chord).
             if (
                 following
-                and q.end < t <= following.start
-                and following.start - q.end < 0.23
+                and end < t <= following.start
+                and following.start - end < 0.23
             ):
                 w = 1
-            if previous and t < q.start and q.start - previous.end < 0.23:
-                gap = q.start - previous.end
+            if previous is not None and t < q.start and q.start - previous < 0.23:
+                gap = q.start - previous
                 pin = min(0.012, 0.12 * gap)
-                w = ease((t - previous.end - pin) / max(1e-6, gap - 2 * pin))
+                w = ease((t - previous - pin) / max(1e-6, gap - 2 * pin))
             aim = q.palm_angle
             if q.grips:
                 aim = q.grips[side].heading(q.start, q.end, t)

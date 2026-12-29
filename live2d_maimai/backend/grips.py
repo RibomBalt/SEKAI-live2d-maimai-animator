@@ -28,6 +28,8 @@ class Grip:
     gap: float
     join: tuple[float, complex] | None = None
     roll: Roll | None = None
+    # An opening chord may stop constraining the bearing before release.
+    aim_until: float | None = None
 
     def heading(self, a, b, t):
         if not self.roll:

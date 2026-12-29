@@ -376,7 +376,12 @@ def chord(row, radius, hand_scale, releases=()):
                 # TOUCHes clear. Its fingers can now aim for the next chord
                 # without pulling the hand away from the held point.
                 poses = tuple(
-                    replace(p, center=held[0].path[0][1], join=(t + 0.35, p.center))
+                    replace(
+                        p,
+                        center=held[0].path[0][1],
+                        join=(t + 0.35, p.center),
+                        aim_until=t + 0.35,
+                    )
                     if p
                     else None
                     for p in poses

@@ -345,3 +345,33 @@ def test_next_grip_windup_never_turns_an_earlier_contact():
     assert angle[60] == pytest.approx(a.palm_angle)
     assert angle[70] == pytest.approx(b.palm_angle)
     assert max(abs(y - x) for x, y in pairwise(angle[60:71])) < 18
+
+
+def test_opening_chord_can_turn_before_the_release_without_cutting_a_hold():
+    from live2d_maimai.backend.articulation import gesture
+    from live2d_maimai.backend.config import Config
+    from live2d_maimai.backend.plan import samples
+
+    _, notes = score("C1fh[1:2]/B3/E3/B6/E7,,,,B2/B3/B4/B5/B6/B7")
+    arms, _ = arrange(notes, 6, hand_scale=1830)
+    side, held = next(
+        (h, q) for h, arm in enumerate(arms) for q in arm if 0 in q.events
+    )
+    assert held.end == notes[0].end
+    assert held.last == 0j
+    grip = held.grips[side]
+    assert grip.aim_until < held.end - 0.2
+    path = list(samples(arms[side], side))
+    axes = dict(gesture(arms[side], path, side, 6, Config.read()))
+    angles = [v * 2.5 - 45 + w for (_, v), (_, w) in zip(axes[8], axes[7], strict=True)]
+    assert angles[60] == pytest.approx(grip.angle)
+    assert max(abs(a - b) for a, b in pairwise(angles)) < 18
+    # A second sustained sensor joining a chord needs its bearing to
+    # remain fixed until release, even after the last approach.
+    staggered = arrange(score(STAIRS)[1], 6, hand_scale=1830)[0]
+    assert all(
+        q.grips[h].aim_until is None
+        for h, arm in enumerate(staggered)
+        for q in arm
+        if q.grips
+    )
