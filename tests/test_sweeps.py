@@ -5,15 +5,23 @@ from math import pi
 import pytest
 
 from live2d_maimai.backend.chart import parse
-from live2d_maimai.backend.clearance import coordinate, stagger_elbows, wind_up
+from live2d_maimai.backend.clearance import (
+    coordinate,
+    guard_holds,
+    round_holds,
+    stagger_elbows,
+    wind_up,
+)
 from live2d_maimai.backend.config import Movement
 from live2d_maimai.backend.geometry import key
 from live2d_maimai.backend.plan import Task, arrange, exposures, samples
 from live2d_maimai.backend.sweeps import (
     accents,
+    counterbalance,
     full_turns,
     opposing,
     ring_groups,
+    solo_wheels,
     turn_body,
     wheel_runs,
 )
@@ -188,3 +196,102 @@ def test_twist_crouch_and_slanted_downstrokes_are_mirrored():
     cross = score("2,6,2,6,2,6", div=24)
     assert len(opposing(list(ring_groups(cross)))) == 1
     assert max(abs(p[2]) for p in accents(cross, 2)) > 3
+
+
+def winding_laps(mirror=False, gap=0.36):
+    # Four opposing pairs at the start. The partner holds one button
+    # through two further passes, leaving one missing beat in each lap.
+    def tap(i, lane):
+        t = round(1.00118 + i * 0.02815315, 7)
+        button = (lane + i) % 8 + 1
+        return Task.tap(t, key(9 - button if mirror else button), t)
+
+    owner = [tap(i, 0) for i in range(24) if i not in (8, 16)]
+    other = [tap(i, 4) for i in range(4)]
+    text = "8h[8:5]" if mirror else "1h[8:5]"
+    [hold] = score(text, first=tap(4, 4).start)
+    other.append(Task.from_note(hold))
+    for lane in [owner, other]:
+        t = lane[0].start - gap
+        lane.insert(0, Task.tap(t, -lane[0].first, t))
+    return (other, owner) if mirror else (owner, other)
+
+
+@pytest.mark.parametrize("mirror", [False, True])
+def test_crossed_wind_up_releases_into_a_lap_around_the_held_button(mirror):
+    arms = winding_laps(mirror)
+    [wheel] = solo_wheels(arms)
+    h = int(mirror)
+    assert wheel.hand == h and len(wheel.bypasses) == 2
+    assert wheel.windup == pytest.approx(0.33)
+    paths, _ = coordinate(arms, 340, stabilize_elbows=True, wheels=[wheel])
+    round_holds([wheel], paths)
+    for arm, path in zip(arms, paths, strict=True):
+        pinned = dict(path)
+        for q in arm:
+            assert pinned[q.start] == q.first and pinned[q.end] == q.last
+    for a, b, hold in wheel.bypasses:
+        active = [z for t, z in paths[h] if a < t < b]
+        assert min(abs(z - hold.first) for z in active) > 0.36
+        assert all(
+            z == pytest.approx(hold.first)
+            for t, z in paths[1 - h]
+            if hold.start <= t <= hold.end
+        )
+    bearings = [({8: [(i / 60, 0) for i in range(151)]}, None) for _ in arms]
+    guard_holds([wheel], bearings)
+    lower, upper = [b[0][8] for b in bearings[:: 1 - 2 * h]]
+    assert lower[60][1] < -18 and upper[60][1] > 36
+    assert upper[80][1] == pytest.approx(2)
+    stage = [(i / 30, 0, 0, 0j, 1, 0, 0, 0, 0, 0, 0) for i in range(91)]
+    counterbalance(stage, [wheel], Movement())
+    before, crossing, after = stage[27], stage[33], stage[42]
+    assert before[6] * (1 - 2 * h) < -7 and after[6] * (1 - 2 * h) > 7
+    assert before[1] * before[7] < 0 and after[1] * after[7] < 0
+    assert crossing[9 + h] < -6 and crossing[10 - h] > 6
+    assert stage[0][1:] == stage[-1][1:]
+
+
+def test_no_wind_up_on_a_busy_entry_or_bypass_through_another_contact():
+    arm, other = winding_laps(gap=0.19)
+    [wheel] = solo_wheels([arm, other])
+    assert not wheel.windup
+    t = arm[8].start + wheel.period
+    arm.insert(9, Task.tap(t, 0j, t))
+    wheels = list(solo_wheels([arm, other]))
+    assert len(wheels) == 2
+    assert all(not (w.start < t < w.end) for w in wheels)
+    assert not list(solo_wheels([arm, other], 0.025))
+
+
+def test_compensation_starts_beyond_half_a_turn_and_leaves_paired_lanes_alone():
+    def lane(n):
+        return [Task.tap(1 + i * 0.05, key(i + n), 1 + i * 0.05) for i in range(36)]
+
+    assert not list(solo_wheels([lane(1)[:5], []]))
+    assert not list(solo_wheels([lane(1), lane(5)]))
+    [wheel] = solo_wheels([lane(1), []])
+    stage = [(i / 30, 0, 0, 0j, 1, 0, 0, 0, 0, 0, 0) for i in range(121)]
+    counterbalance(stage, [wheel], Movement())
+    assert stage[26][6] < 0 < stage[38][6]
+    assert stage[56][2] < stage[38][2] and stage[56][6] < stage[38][6]
+
+
+def test_accelerating_wheel_passes_a_hold_without_a_second_wind_up():
+    # The tempo changes immediately after the first bypass. The eighth
+    # button is a real strike and cannot be absorbed into either free arc.
+    tasks = []
+    for i in range(21):
+        if i % 8 == 6:
+            continue
+        t = 1 + min(8, i) * 0.0375 + max(0, i - 8) * 0.025
+        tasks.append(Task.tap(t, key(i % 8 + 1), t))
+    [n] = score("7h[1:1]", first=0.8)
+    hold = Task.from_note(n)
+    [wheel] = solo_wheels([[hold], tasks])
+    assert wheel.start == 1 and wheel.end == pytest.approx(1.6)
+    assert len(wheel.bypasses) == 2 and not wheel.windup
+    assert wheel.bypasses[0][1] == tasks[6].start
+    assert wheel.bypasses[1][1] - wheel.bypasses[1][0] == pytest.approx(0.05)
+    tasks[6] = Task.tap(tasks[6].start, key(5), tasks[6].stamp)
+    assert len(list(solo_wheels([[hold], tasks]))) == 2

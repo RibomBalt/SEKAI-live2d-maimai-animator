@@ -209,7 +209,9 @@ def rim_measurements(records, samples, config):
             for r in records
             if r["hand"] == side and r["kind"] not in RAILS
         ]
-        for run in wheel_runs(sorted(entries)):
+        for run in wheel_runs(
+            sorted(entries), movement_settings(config).sweep_interval
+        ):
             stamps = ticks(run.start + 1e-6, run.end - 1e-6, 60)
             path = [samples[t][hand] for t in stamps]
             distances = [abs(a - b) for a, b in pairwise(path)]

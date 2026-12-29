@@ -21,7 +21,7 @@ from .phrasing import (
     trill_bridges,
     windows,
 )
-from .sweeps import accented_runs, continuity, full_turns, rim_links
+from .sweeps import accented_runs, continuity, full_turns, rim_links, rim_runs
 from .touch import palm_offset, touch_jobs
 
 FRAME = 1 / 60
@@ -658,13 +658,13 @@ def arrange(
     movement = movement or Movement()
     trills = list(trill_bridges(jobs))
     links = alternation(jobs, trills, movement.alternation_interval)
-    turns = continuity(jobs)
+    turns = continuity(jobs, movement.sweep_interval)
     wind_ups = {run.start for run in full_turns(jobs, movement.sweep_interval)}
     releases = (
         hold_release_options(notes) if hand_scale and slide_mode == "adaptive" else {}
     )
-    runs = list(accented_runs(jobs))
-    wheels = rim_links(jobs, runs)
+    runs = list(accented_runs(jobs, movement.sweep_interval))
+    wheels = rim_links(jobs, runs, movement.sweep_interval)
     bridges = {}
     for group in trills:
         for (ta, a), (tb, b) in pairwise(group):
@@ -1384,37 +1384,6 @@ def exposures(tasks, *, stabilize_elbows=False, sweep_interval=DEFAULT_SWEEP_MS 
     if stabilize_elbows:
         balance_rolls(tasks, result, sweep_interval)
     return result
-
-
-def rim_runs(tasks, sweep_interval=DEFAULT_SWEEP_MS / 1000):
-    """One hand, consecutive outer keys and one constant angular rate."""
-    i = 0
-    while i + 2 < len(tasks):
-        a = tasks[i]
-        if a.idle or abs(abs(a.last) - 1) > 1e-6 or a.pad:
-            i += 1
-            continue
-        dt = tasks[i + 1].start - a.end
-        angle = phase(tasks[i + 1].first / a.last)
-        if (
-            not 0.024 - 1e-7 <= dt <= sweep_interval + 1e-7
-            or abs(abs(angle) - STEP) > 1e-6
-        ):
-            i += 1
-            continue
-        j = i
-        for k in range(i + 1, len(tasks)):
-            b = tasks[k]
-            if b.idle or b.pad or abs(b.start - a.end - dt * (k - i)) > 1e-6:
-                break
-            if abs(b.first - a.last * rect(1, angle * (k - i))) > 1e-6:
-                break
-            j = k
-            if b.start != b.end:
-                break
-        if j - i >= 2:
-            yield a.end, tasks[j].start, a.last, angle / dt
-        i = max(i + 1, j)
 
 
 def balance_rolls(tasks, targets, sweep_interval=DEFAULT_SWEEP_MS / 1000):

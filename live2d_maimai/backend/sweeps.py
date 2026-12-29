@@ -1,13 +1,19 @@
 """Find wheel gestures and drive the torso over whole phrases."""
 
+from bisect import bisect_left, bisect_right
+from cmath import phase, rect
 from collections import defaultdict
 from dataclasses import dataclass
 from itertools import groupby, pairwise
-from math import ceil, cos, pi
+from math import ceil, cos, pi, sin
+from typing import TYPE_CHECKING
 
 from .config import DEFAULT_SWEEP_MS
-from .geometry import key
+from .geometry import STEP, key
 from .phrasing import beat
+
+if TYPE_CHECKING:
+    from .plan import Task
 
 
 @dataclass(frozen=True)
@@ -68,6 +74,233 @@ def full_turns(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
                 yield Sweep(start, span[-1][0], lane, direction)
 
 
+def rim_runs(tasks, sweep_interval=DEFAULT_SWEEP_MS / 1000):
+    """One hand, consecutive outer keys and one constant angular rate."""
+    i = 0
+    while i + 2 < len(tasks):
+        a = tasks[i]
+        if a.idle or abs(abs(a.last) - 1) > 1e-6 or a.pad:
+            i += 1
+            continue
+        dt = tasks[i + 1].start - a.end
+        angle = phase(tasks[i + 1].first / a.last)
+        if (
+            not 0.024 - 1e-7 <= dt <= sweep_interval + 1e-7
+            or abs(abs(angle) - STEP) > 1e-6
+        ):
+            i += 1
+            continue
+        j = i
+        for k in range(i + 1, len(tasks)):
+            b = tasks[k]
+            if b.idle or b.pad or abs(b.start - a.end - dt * (k - i)) > 1e-6:
+                break
+            if abs(b.first - a.last * rect(1, angle * (k - i))) > 1e-6:
+                break
+            j = k
+            if b.start != b.end:
+                break
+        if j - i >= 2:
+            yield a.end, tasks[j].start, a.last, angle / dt
+        i = max(i + 1, j)
+
+
+@dataclass(frozen=True)
+class SoloWheel:
+    """A phrase owned by one hand, including passes around a held key."""
+
+    hand: int
+    start: float
+    end: float
+    origin: complex
+    destination: complex
+    rate: float
+    bypasses: tuple[tuple[float, float, Task], ...] = ()
+    windup: float = 0
+
+    @property
+    def period(self):
+        return STEP / abs(self.rate)
+
+
+def paired_entry(arms, h, start, origin, rate, hold):
+    """Room to wind both hands back before a split into a lap and HOLD.
+
+    Only use this entry for a crossed high start with four opposing pairs.
+    A different manual assignment, or an occupied approach, takes precedence.
+    """
+    side = 1 - 2 * h
+    step = STEP / abs(rate)
+    if (
+        rate * side < 0
+        or origin.imag > -0.85
+        or origin.real * side < 0
+        or abs(hold.first - origin) > 1e-5
+        or abs(hold.start - start - 4 * step) > 1e-6
+    ):
+        return 0
+    lead = 0.33
+    for hand, arm in enumerate(arms):
+        first = origin if hand == h else -origin
+        i = next((i for i, q in enumerate(arm) if q.start >= start - 1e-6), None)
+        if not i or i + 4 >= len(arm) or abs(arm[i - 1].last + first) > 0.12:
+            return 0
+        lead = min(lead, start - arm[i - 1].end - 1 / 60)
+        for j, task in enumerate(arm[i : i + 5]):
+            if (
+                abs(task.start - start - j * step) > 1e-6
+                or abs(task.first - first * rect(1, side * STEP * j)) > 1e-6
+                or (j < 4 and (task.start != task.end or task.stamp is None))
+            ):
+                return 0
+    return lead if lead >= 0.26 else 0
+
+
+def held_gap(arm, holds, first, second):
+    """Bridge exactly one occupied button, never jump an intervening action.
+
+    If the next lap accelerates a beat after the gap, the exposed button
+    before the tempo change doesn't belong to either constant-rate arc.
+    Validate its time and position explicitly.
+    """
+    _, end, _, rate = first
+    start, _, z, speed = second
+    step = STEP / abs(rate)
+    count = round((start - end) / step)
+    if (
+        rate * speed < 0
+        or count not in (2, 3)
+        or abs(start - end - count * step) > 1e-6
+    ):
+        return None
+    i = bisect_right(arm, end, key=lambda q: q.start)
+    j = bisect_left(arm, start, key=lambda q: q.start)
+    before = arm[i - 1]
+    turn = rect(1, step * rate)
+    if (
+        before.end > end
+        or j - i != count - 2
+        or abs(z - before.last * turn**count) > 1e-6
+    ):
+        return None
+    after = arm[i]
+    if count == 3 and (
+        after.start != after.end
+        or after.stamp is None
+        or abs(after.start - end - 2 * step) > 1e-6
+        or abs(after.first - before.last * turn**2) > 1e-6
+    ):
+        return None
+    for hold in holds:
+        if (
+            hold.start <= end
+            and after.start <= hold.end
+            and abs(hold.first - before.last * turn) < 1e-6
+        ):
+            return end, after.start, hold
+    return None
+
+
+def solo_wheels(arms, interval=DEFAULT_SWEEP_MS / 1000):
+    """One weight transfer for a sweep continuing past an occupied key."""
+    rolls = [list(rim_runs(arm, interval)) for arm in arms]
+    for h, own in enumerate(rolls):
+        other = arms[1 - h]
+        holds = [q for q in other if q.note and q.note.kind == "hold"]
+        i = 0
+        while i < len(own):
+            start, end, origin, rate = own[i]
+            i += 1
+            bypasses = []
+            while holds and i < len(own):
+                gap = held_gap(arms[h], holds, own[i - 1], own[i])
+                if gap is None:
+                    break
+                bypasses.append(gap)
+                end = own[i][1]
+                i += 1
+            if not bypasses and round((end - start) * abs(rate) / STEP) <= 4:
+                continue
+            # Leave a coupled turn to its own wind-up and release.
+            if any(
+                min(end, b) - max(start, a) >= 0.6 * (end - start)
+                for a, b, _, _ in rolls[1 - h]
+            ):
+                continue
+            lead = (
+                paired_entry(arms, h, start, origin, rate, bypasses[0][2])
+                if bypasses
+                else 0
+            )
+            last = bisect_left(arms[h], end, key=lambda q: q.start)
+            destination = arms[h][last].first
+            yield SoloWheel(
+                h, start, end, origin, destination, rate, tuple(bypasses), lead
+            )
+
+
+def counterbalance(stage, wheels, movement):
+    """Transfer weight once over a large sweep, irrespective of lap count."""
+    for wheel in sorted(wheels, key=lambda w: w.start):
+        a, b = wheel.start, wheel.end
+        span = b - a
+        travel = wheel.destination - wheel.origin
+        # The hips oppose the lateral throw. On repeated laps turn the
+        # shoulders towards the far half of the ring. The legs absorb the
+        # load gradually instead of swaying at the rotation frequency.
+        hand = 1 - 2 * wheel.hand
+        side = (
+            hand
+            if abs(span * wheel.rate) > 1.9 * pi
+            else max(-1, min(1, travel.real / 1.4))
+        )
+        if abs(side) < 0.3:
+            side = hand * 0.65
+        drive = min(1, abs(wheel.rate) / 16)
+        for k in range(
+            max(1, int((a - 0.4) * 30)), min(len(stage) - 1, ceil((b + 0.4) * 30))
+        ):
+            t, lean, y, pressure, energy, pulse, yaw, x, *rest = stage[k]
+            mix = wave(t, min(b, max(a, t)), 0.4, 0.4)
+            pre = wave(t, a - 0.105, 0.28, 0.22)
+            follow = wave(t, min(b + 0.02, max(a + min(0.19, span), t)), 0.28, 0.36)
+            progress = min(1, max(0, (t - a) / span))
+            load = min(1, max(0, span - 0.7)) * sin(pi * progress) ** 2
+            weight = (
+                side
+                * drive
+                * (
+                    movement.follow_through * follow * (1 - 0.28 * load)
+                    - movement.anticipation * pre * 0.79
+                )
+            )
+            lean += mix * (max(-6.2, min(6.2, 3.75 * weight)) - lean)
+            yaw += mix * (max(-9.4, min(9.4, 6.35 * weight)) - yaw)
+            x += mix * (-0.69 * lean - x)
+            height = (-2.0 if wheel.bypasses else -1.35) - 1.4 * pre - 1.85 * load
+            y += mix * (height - y)
+            if wheel.windup:
+                # Stand high for the crossed reach. Dip under the passing
+                # forearm as the hands unwind, then drive the next lap.
+                d = t - a
+                step = wheel.period
+                w = wave(d, min(2.8 * step, max(-0.18, d)), 0.17, 0.16)
+                target = -4.7 * hand
+                lean += w * (target - lean)
+                yaw += w * (-8 * hand - yaw)
+                x += w * (-0.72 * target - x)
+                dip = wave(d, 3.5 * step, 0.11, 0.13)
+                y += w * (1.4 - 2.6 * dip - y)
+                # The stationary arm lifts its shoulder first. Lower the
+                # sweeping shoulder as it crosses the bottom two buttons.
+                if len(rest) == 3:
+                    rest[1 + wheel.hand] = max(-9.5, rest[1 + wheel.hand] - 8.5 * dip)
+                    rest[2 - wheel.hand] = min(
+                        9.5, rest[2 - wheel.hand] + 9 * wave(d, 2.6 * step, 0.105, 0.15)
+                    )
+            stage[k] = t, lean, y, pressure, energy, pulse, yaw, x, *rest
+
+
 def wheel_runs(groups, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Trace adjacent keys in each direction. A hold on the opposite hand
     can accompany a run. A direction change starts a new phrase.
@@ -105,7 +338,7 @@ def wheel_runs(groups, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     return sorted(runs, key=lambda a: a.start)
 
 
-def accented_runs(notes):
+def accented_runs(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Separate sparse counter-rhythms from a steady, one-hand wheel.
 
     A grace tap on the extra button can fall *between* two rim steps.
@@ -131,7 +364,7 @@ def accented_runs(notes):
     mixed = {beat(n.start): int(n.token[0]) for n in notes if n.kind == "tap"}
     index = {t: i for i, (t, _) in enumerate(groups)}
     last = None
-    for run in wheel_runs(groups):
+    for run in wheel_runs(groups, sweep_interval):
         i = index[run.start]
         arc = groups[i : i + len(run.keys)]
         doubles = sum(len(g) == 2 for _, g in arc)
@@ -145,7 +378,7 @@ def accented_runs(notes):
         if not reverse and (len(arc) < 9 or doubles < 2 or doubles * 3 > len(arc)):
             continue
         period = (run.end - run.start) / (len(arc) - 1)
-        if not 0.024 <= period <= 0.08 or any(
+        if not 0.024 <= period <= sweep_interval + 1e-7 or any(
             len(g) > 2 or abs(t - run.start - j * period) > 1e-5
             for j, (t, g) in enumerate(arc)
         ):
@@ -164,7 +397,7 @@ def accented_runs(notes):
         yield row
 
 
-def rail_pickups(notes):
+def rail_pickups(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Connect a rim slide to a repeated half-circle on its next beat."""
     groups = list(ring_groups(notes))
     index = {t: i for i, (t, _) in enumerate(groups)}
@@ -181,7 +414,7 @@ def rail_pickups(notes):
         step = (n.end - n.start) / 3
         direction = 1 if (keys[1] - keys[0]) % 8 == 1 else -1
         if (
-            not 0.024 <= step <= 0.08
+            not 0.024 <= step <= sweep_interval + 1e-7
             or keys[:4] != keys[4:]
             or any(abs(t - n.start - j * step) > 1e-5 for j, (t, g) in enumerate(arc))
             or any(
@@ -200,7 +433,7 @@ def rail_pickups(notes):
         yield n, [(t, g[0]) for t, g in arc]
 
 
-def rim_links(notes, runs):
+def rim_links(notes, runs, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Destination -> preceding endpoint. Ownership stays a solver choice."""
     links = defaultdict(dict)
 
@@ -210,7 +443,7 @@ def rim_links(notes, runs):
 
     for run in runs:
         connect(run)
-    for rail, arc in rail_pickups(notes):
+    for rail, arc in rail_pickups(notes, sweep_interval):
         connect(arc[:4])
         connect(arc[4:])
         t, k = arc[4]
@@ -238,13 +471,13 @@ def opposing(groups):
     return [run for run in chains if len(run) >= 4]
 
 
-def continuity(notes):
+def continuity(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Keep a sweep in its lane when it goes through the vertical axis."""
     groups = list(ring_groups(notes))
     links = set()
     for (ta, a), (tb, b) in pairwise(groups):
         if (
-            tb - ta < 0.08
+            tb - ta <= sweep_interval + 1e-7
             and len(a) == len(b) == 2
             and abs(a[0] - a[1]) == abs(b[0] - b[1]) == 4
             and min(abs(key(a[0]) - key(k)) for k in b) < 1
@@ -280,7 +513,7 @@ def continuity(notes):
         if (
             ta in links
             and len(b) == 1
-            and tb - ta < 0.08
+            and tb - ta <= sweep_interval + 1e-7
             and any(abs(key(b[0]) - key(k)) < 1 for k in a)
         ):
             links.add(tb)

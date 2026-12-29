@@ -3,7 +3,7 @@
 from bisect import bisect_left, bisect_right
 from cmath import rect
 from itertools import pairwise
-from math import cos, exp, pi, radians, sin
+from math import ceil, cos, exp, pi, radians, sin
 
 from .articulation import Linear, ease, smooth
 from .config import DEFAULT_SWEEP_MS, Movement
@@ -220,7 +220,7 @@ def change_places(arms, paths):
                 path[i] = t, z
 
 
-def coordinate(arms, radius, *, stabilize_elbows=False, movement=None):
+def coordinate(arms, radius, *, stabilize_elbows=False, movement=None, wheels=()):
     movement = movement or Movement()
     targets = [
         exposures(
@@ -230,6 +230,15 @@ def coordinate(arms, radius, *, stabilize_elbows=False, movement=None):
         )
         for tasks in arms
     ]
+
+    # Give both elbows the full opening beat to unwind. Present the
+    # first two moving pairs on the following frame, never before the
+    # exact strike. Subsequent frames still belong to the normal roll.
+    for wheel in wheels:
+        if not wheel.windup:
+            continue
+        for arm, frames in zip(arms, targets):
+            delay_entry(arm, frames, wheel)
 
     def build(h, stops=None):
         return list(
@@ -439,3 +448,119 @@ def reach_over(transfers, bearings, notes, config):
                 if not safe:
                     break
             axes[8] = proposed
+
+
+def delay_entry(arm, targets, wheel):
+    i = next(i for i, q in enumerate(arm) if q.start >= wheel.start - 1e-6)
+    shifts = {}
+    for q in arm[i + 1 : i + 3]:
+        k = ceil(60 * q.start - 1e-6)
+        if targets.get(k) == q.first:
+            continue
+        if k in targets or targets.get(k - 1) != q.first:
+            return
+        shifts[k] = q.first
+    for k, z in shifts.items():
+        del targets[k - 1]
+        targets[k] = z
+
+
+def round_holds(wheels, paths):
+    """Cut inside a held neighbour on free frames between rim contacts."""
+    for wheel in wheels:
+        path = paths[wheel.hand]
+        if wheel.windup:
+            # Two opposing arcs replace the straight, colliding approach.
+            # The first beat reverses this wind-up into the actual sweep.
+            for h, curve in enumerate(paths):
+                start = wheel.start - wheel.windup
+                lo = bisect_right(curve, start, key=lambda row: row[0])
+                hi = bisect_left(curve, wheel.start - 1e-6, key=lambda row: row[0])
+                first = wheel.origin if h == wheel.hand else -wheel.origin
+                for j in range(lo, hi):
+                    t, z = curve[j]
+                    u = (t - start) / wheel.windup
+                    angle = -(1 - 2 * wheel.hand) * pi * ease(u)
+                    goal = -first * rect(1 - 0.26 * sin(pi * u) ** 2, angle)
+                    curve[j] = t, z + ease(u / 0.34) * (goal - z)
+        for a, b, hold in wheel.bypasses:
+            first = bisect_right(path, a, key=lambda r: r[0])
+            last = bisect_left(path, b, key=lambda r: r[0])
+            for k in range(first, last):
+                t, z = path[k]
+                p = z / hold.first
+                # The key on either side has |p.imag| = sin(45°).
+                # Keep the contact and its nearest presentation frame.
+                if abs(p.imag) < 0.64:
+                    cap = 0.495 + 0.51 * ease((abs(p.imag) - 0.1) / 0.55)
+                    path[k] = t, complex(min(p.real, cap), p.imag) * hold.first
+
+
+def guard_holds(wheels, bearings):
+    """Leave the lane under a high HOLD clear for the opposite hand."""
+    for wheel in wheels:
+        other = 1 - wheel.hand
+        holds = {hold.start: hold for _, _, hold in wheel.bypasses}
+        for hold in holds.values():
+            held = hold.first
+            if held.imag >= -0.85 or (1 - 2 * wheel.hand) * held.real <= 0:
+                continue
+            if wheel.windup and hold is wheel.bypasses[0][2]:
+                release_entry(wheel, hold, bearings)
+                continue
+            axis = bearings[other][0][8]
+            for j, (t, v) in enumerate(axis):
+                if hold.start - 0.12 < t < hold.end + 0.12:
+                    w = ease(
+                        min(
+                            (t - hold.start + 0.12) / 0.18, (hold.end + 0.11 - t) / 0.16
+                        )
+                    )
+                    axis[j] = t, v + w * ((-40 + 45) / 2.5 - v)
+
+
+def release_entry(wheel, hold, bearings):
+    """Unfold the two forearms on opposite sides of the crossed reach.
+
+    Bearings are in each arm's local coordinates. Lead with the lower
+    elbow, then straighten both wrists over three rim intervals. Cap the
+    angular rate even when the hands cover a key in under two frames.
+    """
+    # Reserve half a degree per frame for the relative wrist bend.
+    max_speed = 1040
+    speed = min(max_speed, 29 / wheel.period)
+    for h, (axes, _) in enumerate(bearings):
+        curve = axes[8]
+        lo = bisect_right(curve, wheel.start - wheel.windup, key=lambda row: row[0])
+        hi = bisect_left(curve, hold.end + 0.11, key=lambda row: row[0])
+        for j in range(lo, hi):
+            t, v = curve[j]
+            d = t - wheel.start
+            u = max(0, d / wheel.period)
+            phase = 4 * (1 - ease(1 + d / wheel.windup))
+            mix = ease((d + wheel.windup) / 0.11)
+            if h == wheel.hand:
+                if u > 6.5:
+                    break
+                if d < 0:
+                    aim = (
+                        -98.5 + 44.5 * ease(phase / 1.3) + 50 * ease((phase - 1.3) / 2)
+                    )
+                else:
+                    aim = min(6, -98.5 + speed * d)
+                mix *= ease((4.3 - max(phase, u)) / 1.45)
+            else:
+                if d < 0:
+                    # Delay the elbow until its palm has cleared the
+                    # other forearm, then fold into the crossed grip.
+                    span = 2.35 + 0.4 * ease(phase - 0.9)
+                    aim = 54 - 94 * ease(phase / span)
+                else:
+                    aim = max(-40, 54 - speed * d)
+                mix *= ease((hold.end + 0.11 - t) / 0.16)
+            value = v + mix * ((aim + 45) / 2.5 - v)
+            if h == wheel.hand and u > 2.8:
+                prev, angle = curve[j - 1]
+                limit = max_speed * (t - prev) / 2.5
+                value = min(angle + limit, max(angle - limit, value))
+            curve[j] = t, value

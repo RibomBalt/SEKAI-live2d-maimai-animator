@@ -2,7 +2,15 @@ import sys
 
 from . import dynamics, handplan, palms, posture, sweeps
 from .articulation import bake_projection, ease, gesture
-from .clearance import coordinate, reach_over, rim_transfers, stagger_elbows, wind_up
+from .clearance import (
+    coordinate,
+    guard_holds,
+    reach_over,
+    rim_transfers,
+    round_holds,
+    stagger_elbows,
+    wind_up,
+)
 from .config import FaceStyle
 from .hands import flourishes, look_down, timeline
 from .ik import Arm
@@ -378,9 +386,15 @@ def animate(notes, duration, rig, config, arms, performance=None):
     native = bool(config.cabinet and config.cabinet.native)
     if native and config.dynamics:
         dynamics.attacks(arms, notes, config.movement)
+    wheels = (
+        list(sweeps.solo_wheels(arms, config.movement.sweep_interval))
+        if native and config.dynamics
+        else []
+    )
     paths, lifts = coordinate(
         arms,
         config.radius,
+        wheels=wheels,
         stabilize_elbows=bool(config.cabinet and config.cabinet.stabilize_elbows),
         movement=config.movement,
     )
@@ -389,6 +403,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
         if native
         else []
     )
+    round_holds(wheels, paths)
     transfers = list(rim_transfers(arms, paths)) if native else []
     tracks = timeline(arms, duration)
     gestures_enabled = bool(
@@ -430,6 +445,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
             candidate = list(
                 dynamics.weight_shift(candidate, drives, duration, support)
             )
+            sweeps.counterbalance(candidate, wheels, config.movement)
             sweeps.turn_body(candidate, turns, config.movement)
         stage = (
             posture.limit_reach(candidate, paths, solvers)
@@ -476,6 +492,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
             bearings.append((axes, body))
         if native:
             palms.steer(arms, paths, [a for a, _ in bearings], config)
+            guard_holds(wheels, bearings)
             stagger_elbows(turns, bearings, paths)
             reach_over(transfers, bearings, notes, config)
     for h, (tasks, points) in enumerate(zip(arms, paths)):
