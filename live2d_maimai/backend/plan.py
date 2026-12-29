@@ -659,7 +659,7 @@ def arrange(
     trills = list(trill_bridges(jobs))
     links = alternation(jobs, trills, movement.alternation_interval)
     turns = continuity(jobs)
-    wind_ups = {run.start for run in full_turns(jobs)}
+    wind_ups = {run.start for run in full_turns(jobs, movement.sweep_interval)}
     releases = (
         hold_release_options(notes) if hand_scale and slide_mode == "adaptive" else {}
     )

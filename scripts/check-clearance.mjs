@@ -55,6 +55,10 @@ function replay({ song, lo, hi }) {
     );
   }
   const stats = { song, lo, hi, samples: 0, projected_crossings: 0 };
+  const waist = ["ParamBodyAngleX", "ParamBodyAngleZ", "ParamPositionY"]
+    .map((name) => [name, params.ids.indexOf(name)])
+    .filter(([, index]) => index >= 0);
+  stats.waist = {};
   function minimum(name, value, time) {
     if (!Number.isFinite(value)) throw Error("Invalid joint at " + time);
     if (!stats[name] || value < stats[name].px)
@@ -64,6 +68,12 @@ function replay({ song, lo, hi }) {
   for (let i = Math.ceil(lo * 120); i / 120 < hi; i++) ticks.add(i / 120);
   for (const time of [...ticks].sort((a, b) => a - b)) {
     pose(time);
+    for (const [name, index] of waist) {
+      const v = params.values[index];
+      const range = (stats.waist[name] ??= [v, v]);
+      range[0] = Math.min(range[0], v);
+      range[1] = Math.max(range[1], v);
+    }
     const bones = rig.joints.map(
       ({ shoulder, elbow, wrist, elbowClearance }, h) => [
         [...shoulder, depth],
@@ -71,12 +81,16 @@ function replay({ song, lo, hi }) {
         [...wrist, 0.14 * depth * params.values[lift[h]]],
       ],
     );
-    const projection = nearest(
-      ...bones.map((arm) => arm.map((p) => p.slice(0, 2))),
-    );
+    const [r, l] = bones.map((arm) => arm.map((p) => p.slice(0, 2)));
+    const projection = nearest(r, l);
     if (projection < 1e-6) stats.projected_crossings++;
     stats.samples++;
     minimum("projected", projection, time);
+    // A forearm can pass in front of the far shoulder. Check the two
+    // forearms separately and record when an elbow rises above its shoulder.
+    minimum("projected_forearms", gap(r[1], r[2], l[1], l[2]), time);
+    for (const [s, e] of bones)
+      minimum("elbow_below_shoulder", e[1] - s[1], time);
     minimum("estimated_3d", nearest(...bones), time);
     minimum("elbows_3d", Math.hypot(...sub(bones[0][1], bones[1][1])), time);
   }

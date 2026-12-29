@@ -6,7 +6,7 @@ from itertools import pairwise
 from math import cos, exp, pi, radians, sin
 
 from .articulation import Linear, ease, smooth
-from .config import Movement
+from .config import DEFAULT_SWEEP_MS, Movement
 from .geometry import key
 from .plan import (
     exposures,
@@ -20,13 +20,13 @@ from .posture import dense
 from .sweeps import full_turns
 
 
-def wind_up(notes, arms, paths):
+def wind_up(notes, arms, paths, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Enter and leave a two-handed revolution on separate arcs.
 
     An underpass on entry becomes an overpass on exit. Never reshape a
     contact or override a manually assigned lane. Only change free flight.
     """
-    for run in full_turns(notes):
+    for run in full_turns(notes, sweep_interval):
         lanes = []
         for h, tasks in enumerate(arms):
             i = next((i for i, q in enumerate(tasks) if q.stamp == run.start), None)
@@ -72,9 +72,12 @@ def wind_up(notes, arms, paths):
         yield run
 
 
-def stagger_elbows(turns, bearings):
-    """Guide the upper elbow over the opposite shoulder without bending
-    the wrist back. A mirrored or time-reversed wheel swaps the overpass.
+def stagger_elbows(turns, bearings, paths):
+    """Fold the upper passing arm in front of the chest.
+
+    Aim the forearm at the moving rim contact. The opposite elbow drops
+    below that lane. A fixed angular kick here throws the elbow above
+    the shoulder as the contact descends.
     """
     for run in turns:
         duration = (run.end - run.start) / 8
@@ -84,15 +87,18 @@ def stagger_elbows(turns, bearings):
         under, over = (run.start, run.end) if forward else (run.end, run.start)
         peak = over + (0.009 if not forward else -0.009)
         for h, (axes, _) in enumerate(bearings):
+            position = Linear(paths[h])
             for j, (t, v) in enumerate(axes[8]):
                 if min(abs(under - t), abs(peak - t)) > 3 * wide:
                     continue
-                weight = exp(-(((t - peak) / wide) ** 2))
-                if (1 - 2 * h) == direction:
-                    change = 78 * weight
-                else:
-                    change = 14 * exp(-(((t - under) / wide) ** 2)) - 9 * weight
-                axes[8][j] = t, min(40, v + change / 2.5)
+                high = (1 - 2 * h) == direction
+                y = max(-1, min(1, position(t).imag))
+                weight = ease((2 * wide - abs(t - peak)) / (1.45 * wide))
+                aim = 4 + 52 * y if high else -47 + 24 * y
+                target = (aim + 45) / 2.5
+                if not high:
+                    v += 14 * exp(-(((t - under) / wide) ** 2)) / 2.5
+                axes[8][j] = t, min(40, v + weight * (target - v))
 
 
 def freedom(path, tasks, fixed):

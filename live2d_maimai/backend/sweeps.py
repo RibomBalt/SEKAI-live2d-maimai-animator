@@ -34,7 +34,7 @@ def ring_groups(notes):
             yield time, ()
 
 
-def full_turns(notes):
+def full_turns(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Opposite horizontal lanes returning to their start after one revolution.
 
     Cross *before* hitting the first pair. Starting on the near side
@@ -52,7 +52,10 @@ def full_turns(notes):
         if i and start - groups[i - 1][0] < 0.12:
             continue
         span = groups[i : i + 9]
-        if any(not 0.026 <= b[0] - a[0] <= 0.08 for a, b in pairwise(span)):
+        if any(
+            not 0.026 - 1e-7 <= b[0] - a[0] <= sweep_interval + 1e-7
+            for a, b in pairwise(span)
+        ):
             continue
         if i + 9 < len(groups) and groups[i + 9][0] - span[-1][0] < 0.12:
             continue
@@ -287,6 +290,37 @@ def continuity(notes):
 def wave(t, peak, lead, tail):
     phase = (t - peak) / (lead if t < peak else tail)
     return (1 + cos(pi * phase)) / 2 if abs(phase) < 1 else 0.0
+
+
+def turn_body(stage, turns, movement):
+    """Preload the waist, unwind through neutral and brake with the legs.
+
+    The shoulders have to stay centred while the hands reach across the
+    cabinet. Counter-shift the hips and stand taller at both crossed ends.
+    """
+    for run in turns:
+        start, end = run.start, run.end
+        span = end - start
+        for k in range(
+            max(0, int((start - 0.4) * 30)), min(len(stage), ceil((end + 0.42) * 30))
+        ):
+            t, lean, y, pressure, energy, pulse, yaw, x, *rest = stage[k]
+            mask = wave(t, min(end, max(start, t)), 0.4, 0.42)
+            if not mask or t == 0 or k == len(stage) - 1:
+                continue
+            pre = wave(t, start - 0.045, 0.31, 0.10 + span * 0.58)
+            post = wave(t, end + 0.025, 0.08 + span * 0.62, 0.35)
+            twist = run.direction * (
+                movement.follow_through * post - movement.anticipation * pre
+            )
+            yaw += mask * (max(-9.5, min(9.5, 7.3 * twist)) - yaw)
+            lean += mask * (max(-6.5, min(6.5, 4.7 * twist)) - lean)
+            x += mask * (-0.63 * lean - x)
+            stand = max(
+                wave(t, start, 0.29, 0.44 * span), wave(t, end, 0.44 * span, 0.29)
+            )
+            y += stand * (1.65 - y)
+            stage[k] = t, lean, y, pressure, energy, pulse, yaw, x, *rest
 
 
 def accents(notes, duration, sweep_interval=DEFAULT_SWEEP_MS / 1000):

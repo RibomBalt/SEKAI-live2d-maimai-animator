@@ -1,6 +1,6 @@
 import sys
 
-from . import dynamics, handplan, palms, posture
+from . import dynamics, handplan, palms, posture, sweeps
 from .articulation import bake_projection, ease, gesture
 from .clearance import coordinate, reach_over, rim_transfers, stagger_elbows, wind_up
 from .config import FaceStyle
@@ -384,7 +384,11 @@ def animate(notes, duration, rig, config, arms, performance=None):
         stabilize_elbows=bool(config.cabinet and config.cabinet.stabilize_elbows),
         movement=config.movement,
     )
-    turns = list(wind_up(notes, arms, paths)) if native else []
+    turns = (
+        list(wind_up(notes, arms, paths, config.movement.sweep_interval))
+        if native
+        else []
+    )
     transfers = list(rim_transfers(arms, paths)) if native else []
     tracks = timeline(arms, duration)
     gestures_enabled = bool(
@@ -426,6 +430,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
             candidate = list(
                 dynamics.weight_shift(candidate, drives, duration, support)
             )
+            sweeps.turn_body(candidate, turns, config.movement)
         stage = (
             posture.limit_reach(candidate, paths, solvers)
             if native
@@ -471,7 +476,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
             bearings.append((axes, body))
         if native:
             palms.steer(arms, paths, [a for a, _ in bearings], config)
-            stagger_elbows(turns, bearings)
+            stagger_elbows(turns, bearings, paths)
             reach_over(transfers, bearings, notes, config)
     for h, (tasks, points) in enumerate(zip(arms, paths)):
         arm = solvers[h]

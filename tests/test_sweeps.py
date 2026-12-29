@@ -6,9 +6,17 @@ import pytest
 
 from live2d_maimai.backend.chart import parse
 from live2d_maimai.backend.clearance import coordinate, stagger_elbows, wind_up
+from live2d_maimai.backend.config import Movement
 from live2d_maimai.backend.geometry import key
 from live2d_maimai.backend.plan import Task, arrange, exposures, samples
-from live2d_maimai.backend.sweeps import accents, opposing, ring_groups, wheel_runs
+from live2d_maimai.backend.sweeps import (
+    accents,
+    full_turns,
+    opposing,
+    ring_groups,
+    turn_body,
+    wheel_runs,
+)
 from live2d_maimai.backend.touch import palm_offset, touch_jobs, touch_strokes
 from live2d_maimai.backend.verify import assess, checkpoints, surface_requests, ticks
 
@@ -140,9 +148,20 @@ def test_full_turn_unwinds_at_midpoint_without_moving_contacts(first, direction)
                 if t in before[h]:
                     assert after[t] == before[h][t]
     axes = [({8: [(turn.start, 0), (turn.end, 0)]}, None) for h in range(2)]
-    stagger_elbows([turn], axes)
+    stagger_elbows([turn], axes, paths)
     high, low = (a[8] for a, _ in axes[::direction])
     assert high[-1][1] > 0 > low[-1][1]
+    assert 15 < high[-1][1] * 2.5 - 45 < 30
+    assert not list(full_turns(notes, 0.035))
+    stage = [(k / 30, 0, -4, 0j, 1, 0, 0, 0, 0, 0, 0) for k in range(91)]
+    turn_body(stage, [turn], Movement())
+    before = stage[round((turn.start - 0.06) * 30)]
+    middle = stage[round((turn.start + turn.end) * 15)]
+    finish = stage[round(turn.end * 30)]
+    assert before[6] * direction < -7 and finish[6] * direction > 7
+    assert before[2] > middle[2] < finish[2]
+    assert all(p[1] * p[7] < 0 for p in [before, finish])
+    assert stage[0][1:] == stage[-1][1:]
     # Explicit locks take precedence. Don't force the entry or the
     # exit when an editor asked for the reverse starting order.
     locked, _ = arrange(notes, 3, hands={2: 1})
