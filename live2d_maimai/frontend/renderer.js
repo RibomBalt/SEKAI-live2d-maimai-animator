@@ -1,4 +1,14 @@
 import { camera } from "./camera.js";
+
+// With both elbows out, the neckline must overlap the shoulder insert.
+// Only a reach across the chest carries that piece above the bodice.
+// Use the same continuous blend going in and out, including when seeking.
+export function sleeveFront({ shoulder, elbow }, hand, upperLength) {
+  const reach = ((elbow[0] - shoulder[0]) * (hand ? -1 : 1)) / upperLength;
+  const t = Math.min(1, Math.max(0, (reach - 0.1) / 0.24));
+  return t * t * (3 - 2 * t);
+}
+
 // Cubism 3 mesh renderer for the supplied model. Premultiplied texture alpha,
 // per-drawable blend flags, dynamic render order and stencil clipping.
 export async function renderer(canvas, rig, textures, config) {
@@ -97,7 +107,7 @@ export async function renderer(canvas, rig, textures, config) {
     return { pos, vao };
   });
   gl.enable(gl.BLEND);
-  function draw(i, mask) {
+  function draw(i, mask, weight = 1) {
     const { pos, vao } = meshes[i];
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, pos);
@@ -114,26 +124,52 @@ export async function renderer(canvas, rig, textures, config) {
       gl.ONE,
       gl.ONE_MINUS_SRC_ALPHA,
     );
-    gl.uniform1f(opacity, d.opacities[i]);
+    gl.uniform1f(opacity, weight * d.opacities[i]);
     gl.uniform1i(masking, mask);
     gl.drawElements(gl.TRIANGLES, d.indices[i].length, gl.UNSIGNED_SHORT, 0);
   }
+  function layer(i, weight = 1) {
+    if (d.maskCounts[i]) {
+      gl.enable(gl.STENCIL_TEST);
+      gl.clear(gl.STENCIL_BUFFER_BIT);
+      gl.stencilFunc(gl.ALWAYS, 1, 255);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+      gl.colorMask(false, false, false, false);
+      for (const m of d.masks[i]) draw(m, true);
+      gl.colorMask(true, true, true, true);
+      gl.stencilFunc(d.constantFlags[i] & 8 ? gl.NOTEQUAL : gl.EQUAL, 1, 255);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    }
+    draw(i, false, weight);
+    if (d.maskCounts[i]) gl.disable(gl.STENCIL_TEST);
+  }
+  const inserts = new Map();
   const order = meshes.map((_, i) => i);
   const levels = new Float32Array(d.count);
   return () => {
     gl.clear(gl.COLOR_BUFFER_BIT);
     levels.set(d.renderOrders);
+    inserts.clear();
     // Raise a bare upper arm or the connector of a layered sleeve.
     // Keep the bell, shadows and lining in their original order.
     // Inactive trim can have render order 0 and must never set the depth.
     const visible = (i) => d.dynamicFlags[i] & 1 && d.opacities[i] >= 0.001;
-    for (const { groups, upper, covered, caps } of rig.armLayers ?? []) {
-      if (covered && visible(upper)) {
-        // Across the torso the cap was behind the bodice, leaving
-        // the yellow bell floating on the chest. Put both pieces of
-        // the cap just under the bell, retaining their relative order.
-        for (const i of caps)
-          levels[i] = levels[upper] - 1 + d.renderOrders[i] / (d.count + 1);
+    for (const [hand, arm] of (rig.armLayers ?? []).entries()) {
+      const { groups, upper, covered, caps } = arm;
+      if (covered && visible(upper) && caps.length) {
+        // Preserve the original shoulder behind the collar. Fade in only
+        // the connection to the lifted sleeve, beneath its front panel.
+        const weight = sleeveFront(
+          rig.joints[hand],
+          hand,
+          config.cabinet.upper_length,
+        );
+        if (weight > 0) {
+          const meshes = caps
+            .filter(visible)
+            .sort((a, b) => levels[a] - levels[b]);
+          inserts.set(upper, { meshes, weight });
+        }
       } else if (!covered) {
         const z = Math.min(
           ...groups[1].filter(visible).map((i) => d.renderOrders[i]),
@@ -150,19 +186,9 @@ export async function renderer(canvas, rig, textures, config) {
     order.sort((a, b) => levels[a] - levels[b]);
     for (const i of order) {
       if (!visible(i)) continue;
-      if (d.maskCounts[i]) {
-        gl.enable(gl.STENCIL_TEST);
-        gl.clear(gl.STENCIL_BUFFER_BIT);
-        gl.stencilFunc(gl.ALWAYS, 1, 255);
-        gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-        gl.colorMask(false, false, false, false);
-        for (const m of d.masks[i]) draw(m, true);
-        gl.colorMask(true, true, true, true);
-        gl.stencilFunc(d.constantFlags[i] & 8 ? gl.NOTEQUAL : gl.EQUAL, 1, 255);
-        gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-      }
-      draw(i, false);
-      if (d.maskCounts[i]) gl.disable(gl.STENCIL_TEST);
+      const cap = inserts.get(i);
+      if (cap) for (const k of cap.meshes) layer(k, cap.weight);
+      layer(i);
     }
     const error = gl.getError();
     if (error) throw Error("WebGL error " + error);

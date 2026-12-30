@@ -12,6 +12,7 @@ import { launch } from "../live2d_maimai/frontend/chrome.mjs";
 import { previewOptions, serve } from "../live2d_maimai/frontend/server.mjs";
 
 import { armPose, sleeveAxis } from "../live2d_maimai/frontend/camera.js";
+import { sleeveFront } from "../live2d_maimai/frontend/renderer.js";
 import {
   approach,
   railTime,
@@ -207,6 +208,20 @@ for (const v of [
   assert.ok(Math.hypot(...axis) <= 420.001);
 }
 assert.deepEqual(sleeveAxis([420, 0], 420, 0.46), [420, 0]);
+for (const side of [0, 1]) {
+  const at = (reach) =>
+    sleeveFront(
+      { shoulder: [0, 0], elbow: [side ? -reach : reach, 190] },
+      side,
+      420,
+    );
+  assert.equal(at(-100), 0);
+  assert.equal(at(0), 0);
+  assert.equal(at(145), 1);
+  for (let i = 0; i < 145; i++) {
+    assert.ok(at(i + 1) >= at(i) && at(i + 1) - at(i) < 0.016);
+  }
+}
 
 const browser = await launch();
 const server = await serve();

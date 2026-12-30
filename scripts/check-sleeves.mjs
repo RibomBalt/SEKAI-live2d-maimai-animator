@@ -90,10 +90,16 @@ async function inspect({ song, textures, native, checks }) {
   function visibility() {
     const caps = checks.shoulders.map(([cap]) => cap.map(mesh));
     const show = caps.map(
-      (c, k) => new Set([...bodice.map(mesh), ...c, ...front[k].map(mesh)]),
+      (c, k) =>
+        new Set([
+          ...bodice.map(mesh),
+          ...c,
+          ...front[k].map(mesh),
+          rig.armLayers[k].upper,
+        ]),
     );
     const frame = pixels.slice();
-    function compare(t, k, whole) {
+    function compare(t, k, whole, originalOrder = false) {
       play(t);
       alpha.set(d.opacities);
       if (!whole)
@@ -101,8 +107,12 @@ async function inspect({ song, textures, native, checks }) {
           if (!show[k].has(i)) d.opacities[i] = 0;
       draw();
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, frame);
-      for (const i of caps[k]) d.opacities[i] = 0;
+      const arm = rig.armLayers[k];
+      const saved = arm.caps;
+      if (originalOrder) arm.caps = [];
+      else for (const i of caps[k]) d.opacities[i] = 0;
       draw();
+      arm.caps = saved;
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
       d.opacities.set(alpha);
       let exposed = 0;
@@ -122,8 +132,15 @@ async function inspect({ song, textures, native, checks }) {
       q.over_body = compare(q.t, q.arm, false);
       q.composite = compare(q.t, q.arm, true);
     }
+    // An outward elbow must leave the collar in the model's original
+    // order. Compare the actual composite with the insert disabled.
+    const outward = [...open.values()].map(({ t, arm }) =>
+      compare(t, arm, true, true),
+    );
     return {
       samples: poses.length,
+      outward_samples: outward.length,
+      raised_when_open: outward.filter((px) => px > 0).length,
       hidden_by_bodice: poses.filter((q) => q.over_body === 0).length,
       occluded_in_full_frame: poses.filter((q) => q.composite === 0).length,
       poses,
@@ -132,11 +149,17 @@ async function inspect({ song, textures, native, checks }) {
   const frames = Math.ceil(60 * duration - 1e-8);
   const values = [];
   const peaks = new Map();
+  const open = new Map();
   for (let i = 0; i < frames; i++) {
     values.push(snapshot(i / 60));
     if (!native)
       for (const [arm, j] of rig.joints.entries()) {
         const reach = (j.elbow[0] - j.shoulder[0]) * (arm ? -1 : 1);
+        if (reach <= 0) {
+          const bin = Math.floor(i / 180) * 2 + arm;
+          if (!open.has(bin) || open.get(bin).reach < reach)
+            open.set(bin, { t: i / 60, arm, reach });
+        }
         if (reach < 145) continue;
         const key = Math.floor(i / 30) * 2 + arm;
         if (!peaks.has(key) || peaks.get(key).reach < reach)
@@ -161,7 +184,10 @@ async function inspect({ song, textures, native, checks }) {
     oversized_frames: bad,
     shots,
     passed:
-      !seam?.hidden_by_bodice && bad === 0 && shots.every((s) => s.px <= limit),
+      !seam?.hidden_by_bodice &&
+      !seam?.raised_when_open &&
+      bad === 0 &&
+      shots.every((s) => s.px <= limit),
   };
 }
 const sha = (file) =>
@@ -195,7 +221,7 @@ try {
       song,
       checks,
       method:
-        "60 Hz WebGL replay of both V2 sleeves and arms only. Largest contiguous pink square, measured at 1:3 scale. The cap must also be visible over the bodice at inward reach peaks. Full-frame visibility includes intentional hair and forearm occlusion.",
+        "60 Hz WebGL replay of both sleeves and arms. Largest contiguous pink square at 1:3 scale. At inward peaks the sleeve insert must remain visible over the bodice. With elbows out the composite must match the original collar order. Full-frame visibility includes intentional hair and forearm occlusion.",
       motion_sha256: sha(file["motion.json"]),
       chart_sha256: sha(file["chart.json"]),
       moc_sha256: sha(file["model.moc3"]),
