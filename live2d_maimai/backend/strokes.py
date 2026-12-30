@@ -236,6 +236,66 @@ def crossings(a, b, *, gap=1e-5):
     return roots
 
 
+def loop_returns(p, roots, centers, radius):
+    """Small excursions across the vertical axis don't change hands.
+
+    A loop with opposite arms can pass C then return to the original
+    side, or graze the other side on its way back to C. Look at the full
+    excursion between reversals. Only a shallow lobe between C and an
+    off-centre reversal can be covered by the same open glove.
+    """
+    turns = {}
+    for a, b in pairwise(roots):
+        if (a in centers) == (b in centers):
+            continue
+        if max(abs(p.at(a)), abs(p.at(b))) < 0.35:
+            continue
+        depth = max((abs(z.real) for t, z in p.path if a < t < b), default=0)
+        if depth * radius <= 52:
+            turns[a if a in centers else b] = a, b
+    return turns
+
+
+def opposed_guide(p, t, x, centers, swaps, returns, first, radius):
+    """Keep palms apart on opposite rails, including a shallow pass through C."""
+    turn = returns.get(min(centers, key=lambda c: abs(c - t))) if returns else None
+    single = len(centers) == 1
+    high = single or first
+    margin = (100 if turn else 127 if high else 54) / radius
+    edge = abs(x.real)
+    outside = max(margin, edge) + max(0, 0.09 - abs(edge - margin)) ** 2 / 0.36
+    # At C use the incoming side. On a shallow excursion keep this side
+    # until the rail comes back; the fingers can reach over the midline.
+    inside = turn and turn[0] <= t <= turn[1]
+    if inside or edge < 1e-5:
+        before = (turn[0] if inside else t) - 1e-5
+        sign = (1 if p.at(before).real > 0 else -1) * (-1) ** sum(
+            before > u for u in swaps
+        )
+    else:
+        sign = 1 if x.real > 0 else -1
+    limit, width = (0.68, 0.46) if turn else (0.54, 0.26)
+    fade = max(0, min(1, (limit - abs(x.imag)) / width))
+    x = complex(x.real + (sign * outside - x.real) * fade, x.imag)
+    distance = abs(p.at(t))
+    if turn:
+        # Lead with the higher hand and dip the lower one *before*
+        # convergence. The two wrists then pass without a sudden
+        # horizontal jump when the shorter lobe leaves the centre.
+        mid = sum(turn) / 2
+        height = p.at(mid).imag * (-1) ** sum(mid > u for u in swaps)
+        bow = max(0, 1 - (distance / 0.52) ** 2) ** 2
+        x += (78j if height > 0 else -78j) * bow / radius
+    sag = 0j
+    if high or turn:
+        sag = (
+            (42j if turn else 65j if single else 38j)
+            / radius
+            * max(0, 1 - (distance / 0.54) ** 2) ** 2
+        )
+    return x + sag, -x + sag
+
+
 def loop_exchange(one, two):
     """Return to the near sides after two opposed loops.
 
@@ -466,12 +526,12 @@ def paired(g, radius, *, meetings=()):
                 swaps.append(sum(a.rest) / 2)
             # Opposite V shapes can touch C and rebound. Only trade
             # rails if their lateral order actually changes across C.
-            centers = [t for t in changes(p, q) if abs(p.at(t)) < 0.04]
-            roots = [
-                t for t in centers if p.at(t - 1e-5).real * p.at(t + 1e-5).real < 0
-            ]
-            swaps.extend(roots)
-            times.update(roots)
+            turns = changes(p, q)
+            centers = [t for t in turns if abs(p.at(t)) < 0.04]
+            roots = [t for t in turns if p.at(t - 1e-5).real * p.at(t + 1e-5).real < 0]
+            returns = loop_returns(p, roots, centers, radius) if not a.rest else {}
+            swaps.extend(t for t in roots if t in centers and t not in returns)
+            times.update(t for t in roots if t in centers)
         elif meetings or mirrored or radial:
             # The tips of two V-shaped rails may meet at C and return
             # to their original sides. Keep their contact and ownership.
@@ -494,32 +554,9 @@ def paired(g, radius, *, meetings=()):
             if not mirrored and sum(t > u for u in swaps) % 2:
                 x, y = y, x
             if opposed:
-                fade = max(0, min(1, (0.54 - abs(x.imag)) / 0.26))
-                edge = abs(x.real)
-                single = len(centers) == 1
-                # A break between the two passes must not restart
-                # the approach to an already completed crossing.
-                high = single or (p is a.passes[0] and t < 0.5 * (p.start + p.end))
-                margin = (127 if high else 54) / radius
-                outside = (
-                    max(margin, edge) + max(0, 0.09 - abs(edge - margin)) ** 2 / 0.36
-                )
-                sign = 1 if x.real > 0 else -1
-                if abs(x.real) < 1e-5:
-                    before = p.at(t - 1e-5).real
-                    sign = (1 if before > 0 else -1) * (-1) ** sum(
-                        t - 1e-5 > u for u in swaps
-                    )
-                x = complex(x.real + (sign * outside - x.real) * fade, x.imag)
-                y = -x
-                if high:
-                    sag = (
-                        (65j if single else 38j)
-                        / radius
-                        * max(0.0, 1 - (abs(p.at(t)) / 0.54) ** 2) ** 2
-                    )
-                    x += sag
-                    y += sag
+                # A rest must not restart the first approach to C.
+                first = p is a.passes[0] and t < 0.5 * (p.start + p.end)
+                x, y = opposed_guide(p, t, x, centers, swaps, returns, first, radius)
             elif nested:
                 v = x - y
                 u = (t - p.start) / (p.end - p.start)

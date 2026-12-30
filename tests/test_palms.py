@@ -388,3 +388,36 @@ def test_staggered_bends_share_only_the_two_handed_portion():
     t = (a.source.start + a.pair_start) / 2
     assert a.guides[0].at(t) == pytest.approx(a.source.at(t))
     assert abs(a.guides[0].path[-1][1] - b.guides[0].path[-1][1]) * 340 > 200
+
+
+@pytest.mark.parametrize(
+    "bpm,body,swaps",
+    [
+        (202, "3qq4[4:1]/7qq8[4:1]", 0),
+        (202, "7qq8[4:1]/3qq4[4:1]", 0),
+        (155, "4pp7[8:7]/8pp3[8:7]", 1),
+        (155, "8pp3[8:7]/4pp7[8:7]", 1),
+    ],
+)
+def test_opposed_loop_keeps_the_shallow_excursion_on_its_original_hand(
+    bpm, body, swaps
+):
+    notes = parse(f"&first=1\n&inote_5=({bpm}){{4}}{body},E")[1]
+    saved = [n.export() for n in notes]
+    pair = list(designs(notes, CFG).values())
+    a, b = pair
+    assert a.folds == b.folds and len(a.folds) == swaps
+    for trace in pair:
+        [guide] = trace.guides
+        [rail] = trace.passes
+        assert rail.path == trace.source.path
+        for t in trace.folds:
+            assert abs(rail.at(t)) < 0.04
+            assert t < (rail.start + rail.end) / 2
+        # A low and high pass can graze the midline in projection.
+        # At the centre keep the palm on the same side as its own start.
+        side = guide.path[0][1].real
+        near = [z for t, z in guide.path if abs(rail.at(t)) < 0.18]
+        assert near and all(z.real * side > 0 for z in near)
+        assert guide.path[-1][1].real * side > 0
+    assert saved == [n.export() for n in notes]
