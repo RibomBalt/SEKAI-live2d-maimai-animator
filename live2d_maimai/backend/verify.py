@@ -487,7 +487,7 @@ def hand_scale(config):
 def release_candidates(notes, config):
     if config.get("slide_mode") != "adaptive" or not hand_scale(config):
         return {}
-    return hold_releases(notes)
+    return hold_releases(notes, movement_settings(config).sweep_interval)
 
 
 def movement_settings(config):

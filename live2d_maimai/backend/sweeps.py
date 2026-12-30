@@ -4,13 +4,13 @@ from bisect import bisect_left, bisect_right
 from cmath import phase, rect
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from itertools import groupby, pairwise
+from itertools import pairwise
 from math import ceil, cos, pi, sin
 from typing import TYPE_CHECKING
 
 from .config import DEFAULT_SWEEP_MS
 from .geometry import STEP, key
-from .phrasing import beat
+from .phrasing import beat, parallel_sweeps, ring_groups
 
 if TYPE_CHECKING:
     from .plan import Task
@@ -27,18 +27,6 @@ class Sweep:
     @property
     def travel(self):
         return key(self.keys[-1]) - key(self.keys[0])
-
-
-def ring_groups(notes):
-    timed = sorted(
-        (n for n in notes if n.kind not in ("slide", "wifi")), key=lambda n: n.start
-    )
-    for time, group in groupby(timed, key=lambda n: beat(n.start)):
-        group = list(group)
-        if all(n.kind in ("tap", "star", "hold") for n in group):
-            yield time, tuple(int(n.token[0]) for n in group)
-        else:
-            yield time, ()
 
 
 def full_turns(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
@@ -520,6 +508,8 @@ def rim_links(notes, runs, sweep_interval=DEFAULT_SWEEP_MS / 1000):
 
     for run in runs:
         connect(run)
+    for edge in parallel_sweeps(notes, sweep_interval):
+        connect(edge)
     for rail, arc in rail_pickups(notes, sweep_interval):
         connect(arc[:4])
         connect(arc[4:])

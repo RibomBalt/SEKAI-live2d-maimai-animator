@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from itertools import groupby, pairwise
 from math import ceil, sqrt
 
-from .config import DEFAULT_ALTERNATION_MS, DEFAULT_JACK_MS
+from .config import DEFAULT_ALTERNATION_MS, DEFAULT_JACK_MS, DEFAULT_SWEEP_MS
 from .geometry import RADII, point
 
 RAILS = {"slide", "wifi"}
@@ -15,7 +15,47 @@ def beat(t):
     return round(t, 7)
 
 
-def hold_release_options(notes):
+def ring_groups(notes):
+    timed = sorted(
+        (n for n in notes if n.kind not in ("slide", "wifi")), key=lambda n: n.start
+    )
+    for time, group in groupby(timed, key=lambda n: beat(n.start)):
+        group = list(group)
+        if all(n.kind in ("tap", "star", "hold") for n in group):
+            yield time, tuple(int(n.token[0]) for n in group)
+        else:
+            yield time, ()
+
+
+def parallel_sweeps(notes, sweep_interval):
+    """Trace two co-rotating lanes, independent of token order or a final HOLD.
+
+    Two steps in the same direction distinguish a sweep from an isolated
+    chord change. Diametric pairs have their own continuity and turn rules.
+    """
+
+    def direction(pair):
+        (ta, a), (tb, b) = pair
+        if (
+            tb - ta <= sweep_interval + 1e-7
+            and len(a) == len(b) == 2
+            and abs(a[0] - a[1]) not in (0, 4)
+        ):
+            for step in (-1, 1):
+                if {(k - 1 + step) % 8 + 1 for k in a} == set(b):
+                    return step
+
+    for step, rows in groupby(pairwise(ring_groups(notes)), key=direction):
+        if not step:
+            continue
+        edges = list(rows)
+        if len(edges) >= 2:
+            for (ta, keys), (tb, _) in edges:
+                for k in keys:
+                    yield (ta, k), (tb, (k - 1 + step) % 8 + 1)
+
+
+def hold_release_options(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Candidate release times and costs for crowded ordinary HOLD endings.
 
     Only offer the last quarter to an actual transfer. Preserve as
@@ -32,6 +72,7 @@ def hold_release_options(notes):
         if n.kind not in RAILS:
             strikes.setdefault(beat(n.start), []).append(n)
     options, transfers = {}, set()
+    sweeping = {end for _, end in parallel_sweeps(notes, sweep_interval)}
     holds = (n for n in notes if n.kind == "hold")
     for n in sorted(holds, key=lambda q: -q.start):
         if n.end - n.start < 0.12:
@@ -53,6 +94,17 @@ def hold_release_options(notes):
             transfers.add(id(n))
             if row[0].path[0][1].real * n.path[-1][1].real < 0:
                 continue
+        elif (
+            len(row) == 1
+            and row[0].kind in {"tap", "star"}
+            and (beat(n.start), int(n.token[0])) in sweeping
+            and n.path[-1][1].real * row[0].path[0][1].real < 0
+            and abs(n.path[-1][1] - row[0].path[0][1]) < 0.8
+        ):
+            # A paired sweep may end with a hold just across the axis.
+            # Let that hand take the adjacent key at release, instead of
+            # threading the other wrist under it to reach the same side.
+            cost = 4
         elif len(row) == 1:
             # A single head can require both palms at its fork. Track the
             # key back through contiguous holds. The near hand can move
@@ -86,9 +138,11 @@ def hold_release_options(notes):
     return options
 
 
-def hold_releases(notes):
+def hold_releases(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """The measurement clock is independent of the scheduler's choice."""
-    return {key: t for key, (t, _) in hold_release_options(notes).items()}
+    return {
+        key: t for key, (t, _) in hold_release_options(notes, sweep_interval).items()
+    }
 
 
 def continuations(notes):

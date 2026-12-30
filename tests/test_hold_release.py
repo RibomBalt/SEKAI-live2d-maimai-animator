@@ -94,3 +94,18 @@ def test_hold_before_a_fork_can_free_the_anchor_hand_early():
         assert {r["hand"] for r in records[-2:]} == {"L", "R"}
     assert not hold_releases(score("7h[4:1],5-2[8:1]")[1])
     assert not hold_releases(score("E7h[4:1],5-2[8:1]*-8[8:1]")[1])
+
+
+def test_parallel_sweep_can_release_the_last_hold_to_keep_the_near_key():
+    meta, notes = score("{24}4/7,3/6,2/5,1/4h[8:3],,,,,,8,,,5,{16}4,5")
+    arms, timing = arrange(notes, 4, hand_scale=1830)
+    records = describe(notes, meta, arms, timing)["notes"]
+    hold = records[7]
+    assert hold["hand"] == records[5]["hand"] == records[9]["hand"]
+    assert hold["hand"] != records[8]["hand"]
+    assert 0 < notes[7].end - hold["info"]["release"] <= 0.09
+    assert hold["info"]["release"] >= notes[7].start + 0.75 * (
+        notes[7].end - notes[7].start
+    )
+    assert not hold_releases(notes, 0.05)
+    assert not hold_releases(score("1/4h[4:1],5")[1])

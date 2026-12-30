@@ -676,7 +676,9 @@ def arrange(
     # with staying in those lanes, just as at the other steps in the turn.
     turns.update(run.start for run in revolutions if run.hold_start is not None)
     releases = (
-        hold_release_options(notes) if hand_scale and slide_mode == "adaptive" else {}
+        hold_release_options(notes, movement.sweep_interval)
+        if hand_scale and slide_mode == "adaptive"
+        else {}
     )
     runs = list(accented_runs(jobs, movement.sweep_interval))
     wheels = rim_links(jobs, runs, movement.sweep_interval)

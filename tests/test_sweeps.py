@@ -15,6 +15,7 @@ from live2d_maimai.backend.clearance import (
 )
 from live2d_maimai.backend.config import Movement
 from live2d_maimai.backend.geometry import key
+from live2d_maimai.backend.phrasing import parallel_sweeps
 from live2d_maimai.backend.plan import Task, arrange, exposures, samples
 from live2d_maimai.backend.sweeps import (
     accents,
@@ -146,6 +147,34 @@ def test_opposite_lanes_remain_continuous_through_a_crossover():
     for arm in arms:
         for a, b in pairwise(q for q in arm if not q.idle):
             assert phase(b.first / a.first) == pytest.approx(-pi / 4)
+
+
+@pytest.mark.parametrize(
+    "body,lanes",
+    [
+        ("4/7,6/3,2/5,1/4h[8:3]", {"4321", "7654"}),
+        ("2/5,6/3,7/4,5h[4:1]/8", {"2345", "5678"}),
+        ("2/5,6/3,7/4,8/5h[8:1]", {"2345", "5678"}),
+        ("7/2,3/8,1/4,5/2", {"7812", "2345"}),
+    ],
+)
+def test_parallel_sweep_keeps_both_lanes_through_the_last_chord(body, lanes):
+    notes = score(body, div=24)
+    arms, _ = arrange(notes, 4, hand_scale=1830)
+    assert {
+        "".join(notes[i].token[0] for q in arm for i in q.events) for arm in arms
+    } == lanes
+    assert len(list(parallel_sweeps(notes, 0.08))) == 6
+    assert not list(parallel_sweeps(notes, 0.05))
+
+
+def test_parallel_sweep_needs_two_steps_and_manual_locks_still_win():
+    for body in ("4/7,3/6", "4/7,3/6,4/7", "4/7,B3/B6,2/5", "4/7,3/6,2/7"):
+        assert not list(parallel_sweeps(score(body, div=24), 0.08))
+    notes = score("4/7,3/6,2/5,1/4h[8:3]", div=24)
+    arms, _ = arrange(notes, 4, hands={4: 0, 6: 1})
+    assert any(4 in q.events for q in arms[0])
+    assert any(6 in q.events for q in arms[1])
 
 
 @pytest.mark.parametrize(("first", "direction"), [(3, 1), (2, -1)])
