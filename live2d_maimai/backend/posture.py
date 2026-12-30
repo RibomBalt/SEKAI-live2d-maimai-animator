@@ -223,7 +223,7 @@ def limit_reach(stage, paths, arms):
     ]
 
 
-def paired_contacts(arms):
+def paired_positions(arms):
     """Read the line between two simultaneous contacts in screen space.
 
     A held key can support several taps. Sample sustained pairs as well,
@@ -247,13 +247,43 @@ def paired_contacts(arms):
                     q.note.at(t) if q.note and q.end > q.start else q.first
                     for q in (a, b)
                 )
-                line = y - x
-                size = abs(line)
-                if size < 0.28:
-                    continue
-                # sin(2θ) is signed and invariant under hand exchange.
-                incline = 2 * line.real * line.imag / size**2
-                yield t, incline * ease((size - 0.28) / 0.36)
+                yield t, x, y
+
+
+def paired_contacts(arms):
+    for t, x, y in paired_positions(arms):
+        line = y - x
+        size = abs(line)
+        if size < 0.28:
+            continue
+        # sin(2θ) is signed and invariant under hand exchange.
+        incline = 2 * line.real * line.imag / size**2
+        yield t, incline * ease((size - 0.28) / 0.36)
+
+
+def release_opposite_lean(stage, arms, target):
+    """Follow both hands out to the rim when a diagonal collapses.
+
+    On a one-sided unison the previous line between the hands has lost
+    its leverage. Keeping the high shoulder raised on that side can force
+    the forearm past its limit. Ease back to the underlying reach in time
+    for the contact, then rejoin the phrase on the next separate pair.
+    """
+    release = [0.0] * len(stage)
+    for t, x, y in paired_positions(arms):
+        centre = (x.real + y.real) / 2
+        effort = ease((abs(centre) - 0.41) / 0.32)
+        if not effort:
+            continue
+        for i in range(
+            max(0, int((t - 0.38) * 30)), min(len(stage), ceil((t + 0.42) * 30))
+        ):
+            if centre * target[i] >= 0:
+                continue
+            dt = stage[i][0] - t
+            strength = effort * ease((dt + 0.38) / 0.28) * ease((0.42 - dt) / 0.29)
+            release[i] = max(release[i], strength)
+    return [w * (1 - amount) for w, amount in zip(target, release)]
 
 
 def diagonal_phrases(arms):
@@ -298,6 +328,7 @@ def align_shoulders(stage, arms, gain):
             t = stage[i][0]
             influence = ease((t - start + 0.52) / 0.47) * ease((end + 0.45 - t) / 0.4)
             target[i] += gain * influence * amount
+    target = release_opposite_lean(stage, arms, target)
     for i, w in enumerate(smooth(target, 4)):
         if not w:
             continue

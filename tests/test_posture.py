@@ -64,3 +64,24 @@ def test_axis_is_quiet_on_single_hits_and_quickly_reversing_pairs():
     assert poses == stage()
     align_shoulders(poses, [arms[0], []], 1)
     assert poses == stage()
+
+
+@pytest.mark.parametrize("pair, far, sign", [((1, 2), 6, 1), ((7, 8), 3, -1)])
+def test_rejoin_diagonal_after_a_shared_tail_on_the_far_rim(pair, far, sign):
+    # The hands meet on the opposite side between otherwise consistent
+    # diagonals. Follow that reach before resuming the original stance.
+    chords = [(t, pair) for t in (1, 1.5, 2, 2.5, 3, 3.5)]
+    away = stage()
+    arms = contacts([*chords[:3], (2.25, (far, far)), *chords[3:]])
+    align_shoulders(away, arms, 1)
+    assert sign * away[48][1] > 5
+    assert sign * away[64][1] < sign * away[60][1] < sign * away[56][1]
+    assert abs(away[68][1]) < 0.02
+    assert sign * away[91][1] > 5
+    assert max(abs(x[1] - y[1]) for x, y in pairwise(away)) < 1.2
+    # A convergence *towards* the active side does not reverse that tilt.
+    same = stage()
+    align_shoulders(
+        same, contacts([*chords[:3], (2.25, (9 - far, 9 - far)), *chords[3:]]), 1
+    )
+    assert sign * same[68][1] > 5
