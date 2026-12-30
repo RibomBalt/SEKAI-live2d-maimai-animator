@@ -3,6 +3,8 @@ from itertools import pairwise
 import pytest
 
 from live2d_maimai.backend.articulation import (
+    Linear,
+    gesture,
     low_bearing,
     predict_elbow,
     projectable_bearing,
@@ -264,6 +266,24 @@ def test_rapid_outer_arc_eases_into_tangent_without_cutting_or_extending(delay):
     assert max(speed) <= 37 + 1e-7
     assert all(abs(x - speed[-1]) < 1e-7 for x in speed[2:])
     assert shift(original, 0) is original
+
+
+def test_fixed_shoulders_clear_the_low_mirror_launch_with_the_forearms():
+    cfg = Config.read().for_model("v2_15nene_unit")
+    cfg.cabinet.posture = False
+    notes = score("4>5[2:1]/5<4[2:1]", 4)
+    arms, _ = arrange(notes, 4, hand_scale=cfg.cabinet.hand_scale)
+    paths, lifts = coordinate(arms, cfg.radius, stabilize_elbows=True)
+    for side, tasks in enumerate(arms):
+        path = paths[side]
+        rail = next(q for q in tasks if q.broad)
+        axes = dict(gesture(tasks, path, side, 4, cfg, None, lifts[side]))
+        angle = Linear(axes[8])
+        # With a stationary torso, near-horizontal hands overlap at
+        # buttons 4 and 5. Point down only on entry, then turn up the rim.
+        assert 27 < 2.5 * angle(rail.start) - 45 < 42
+        assert 2.5 * angle(rail.start + 0.26) - 45 < -40
+        assert Linear(path)(rail.start) == pytest.approx(rail.first)
 
 
 def test_outer_hold_keeps_the_wrapped_feasible_arm_sector():

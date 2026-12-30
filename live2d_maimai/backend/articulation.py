@@ -457,7 +457,11 @@ def gesture(
                 # Leave room between fingertips while preparing two
                 # adjacent low keys for a mirrored sweep.
                 if stroke.first.imag > 0.85 and abs(stroke.first.real) < 0.4:
-                    towards -= 25 * ease((0.24 - abs(t - stroke.start)) / 0.16)
+                    # A fixed torso cannot lower the shoulders to point
+                    # both hands up. Aiming horizontally would put the
+                    # fingertips together. Approach from above instead.
+                    entry = ease((0.24 - abs(t - stroke.start)) / 0.16)
+                    towards += (-25 if cam.posture else 51) * entry
                 aim += w * (towards - bend - aim)
             palm = origin + z * cfg.radius
             poses.append(
