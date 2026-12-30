@@ -13,9 +13,11 @@ from .clearance import (
 )
 from .config import FaceStyle
 from .contact_point import grip
+from .emotion import smile_track
 from .hands import flourishes, look_down, timeline
 from .ik import Arm
 from .plan import PoseError, ScheduleError, arrange
+from .secondary import costume_motion
 from .strokes import designs
 from .unit import UnitArm, sample
 
@@ -63,64 +65,6 @@ def curve(name, values, duration, ranges, tolerance=0.00015):
     return {"Target": "Parameter", "Id": name, "Segments": segments}
 
 
-class FollowThrough:
-    """Damped response to a moving attachment point in screen coordinates."""
-
-    def __init__(self, frequency):
-        self.frequency = frequency
-        self.position = self.velocity = 0j
-
-    def step(self, target):
-        # Two semi-implicit 60 Hz steps per 30 Hz body sample.
-        w = self.frequency
-        for _ in range(2):
-            self.velocity += (
-                w * w * (target - self.position) - 1.45 * w * self.velocity
-            ) / 60
-            self.position += self.velocity / 60
-        return self.position
-
-
-def costume_motion(stage, faces):
-    """V2 bangs, side locks, back hair, headpiece, shoulder trim and bow.
-
-    Only secondary channels that move visible parts of the supplied unit
-    costume and leave both palm meshes in place are used here.
-    """
-    fringe, lock, tips, back, bow = [FollowThrough(w) for w in (25, 18, 13, 10, 19)]
-    for (_, lean, height, *_), (t, params) in zip(stage, faces, strict=True):
-        chest = complex(0.12 * lean, -0.14 * height)
-        head = chest + complex(
-            0.025 * params["ParamAngleX"] + 0.031 * params["ParamAngleZ"],
-            -0.025 * params["ParamAngleY"],
-        )
-        top = fringe.step(head) - head
-        side = lock.step(head) - head
-        tip = tips.step(lock.position) - lock.position
-        tail = back.step(head) - head
-        ribbon = bow.step(chest) - chest
-        values = {
-            "ParamHairFront": 0.92 * top.real,
-            "ParamHairFront2": 0.63 * side.real,
-            "ParamHairSideA": 0.51 * side.real,
-            "ParamHairSideA2": 0.43 * tip.real,
-            "ParamHairBackA": 0.22 * tail.real,
-            "ParamHairBackA2": 0.18 * tip.real,
-            "ParamHairBackB": 0.22 * side.real,
-            "ParamHairBackB2": 0.17 * tail.real,
-            "ParamHairHuwa": -0.39 * side.imag,
-            "ParamHairHuwa2": -0.35 * tip.imag,
-            "ParamHeadSwingA": 0.83 * top.real,
-            "ParamHeadSwingB": -0.73 * top.imag,
-            "ParamBodySwingB": -0.67 * ribbon.imag,
-            "ParamBodySwingC": 0.68 * ribbon.real,
-            "ParamBodySwingE": 0.54 * ribbon.real,
-            "ParamSkirtSwing": 0.33 * ribbon.real,
-        }
-        fade = min(1, t / 0.4, (faces[-1][0] - t) / 0.4)
-        params.update({k: fade * max(-0.4, min(0.4, v)) for k, v in values.items()})
-
-
 def smile_pose(poses, level, blink, opening, fade):
     """Interpolate the actor's expression poses, with an independent blink."""
     i = int(level > 1)
@@ -142,12 +86,15 @@ def smile_pose(poses, level, blink, opening, fade):
     return channels
 
 
-def expression(stage, duration, style=None):
+def expression(stage, duration, style=None, *, notes=(), paths=()):
     """Fixate before the reach and relax the face as the phrase resolves."""
     lag = 0.0
     style = style or FaceStyle()
     for row, (gaze, head, blink), (effort, focus, relief) in zip(
-        stage, dynamics.focus_track(stage), dynamics.smile_track(stage), strict=True
+        stage,
+        dynamics.focus_track(stage),
+        smile_track(stage, style, notes, paths),
+        strict=True,
     ):
         t, lean, _, pressure, energy, pulse, *turn = row
         yaw = turn[0] if turn else 0
@@ -155,12 +102,12 @@ def expression(stage, duration, style=None):
         fade = max(0, min(1, t, duration - t))
         lag += 0.16 * (head.real - lag)
         sway = fade * 0.59 * (lag - head.real)
-        tension = 0.72 * energy + 0.28 * pulse
+        tension = 0.58 * effort + 0.42 * focus
         # Lift the corners across a phrase, not once per note. Keep a
         # small smile even during steady work. The peak of the smile is
         # inside the MouthForm range on many rigs; the maximum is an O.
         warmth = min(
-            1, 0.88 - 0.09 * effort - 0.57 * focus + 0.16 * breath + 0.48 * relief
+            1, 0.94 - 0.11 * effort - 0.60 * focus + 0.065 * breath + 0.35 * relief
         )
         face = {
             "ParamAngleZ": fade
@@ -203,15 +150,19 @@ def expression(stage, duration, style=None):
         old_form = fade * (0.31 + 0.14 * breath - 0.37 * energy)
         exhale = (1 - breath) ** 2
         opening = (0.032 + 0.14 * energy) * (0.24 + 0.54 * (1 - breath) + 0.21 * pulse)
-        happy = (0.018 + 0.11 * exhale + 0.04 * effort + 0.30 * relief) * style.opening
+        # Most of the phrase is a closed, lightly smiling mouth. Widen
+        # and part the lips together only *after* the brow has relaxed.
+        happy = (
+            0.008 + 0.026 * exhale + 0.008 * effort + 0.34 * relief
+        ) * style.opening
         face.update(
             {
                 "ParamMouthForm": (1 - style.smile) * old_form
                 + style.smile_form * smile,
                 "ParamMouthOpenY": fade
                 * ((1 - style.smile) * opening + style.smile * happy),
-                "ParamMouthScaleX": 0.80 * smile + 0.16 * brighten,
-                "ParamMouthScaleY": 0.38 * smile + 0.23 * brighten,
+                "ParamMouthScaleX": 0.09 * smile + 0.65 * brighten,
+                "ParamMouthScaleY": 0.05 * smile + 0.34 * brighten,
                 "ParamCheek": 0.16 * smile + 0.22 * brighten,
                 "ParamEyeLOpen": lids,
                 "ParamEyeROpen": lids,
@@ -449,6 +400,9 @@ def animate(notes, duration, rig, config, arms, performance=None):
             candidate = list(
                 dynamics.weight_shift(candidate, drives, duration, support)
             )
+            dynamics.shoulder_chain(
+                candidate, paths, support, config.movement.shoulder_follow
+            )
             posture.align_shoulders(candidate, arms, config.movement.axis_alignment)
             sweeps.counterbalance(candidate, wheels, config.movement)
             sweeps.turn_body(candidate, turns, config.movement)
@@ -588,10 +542,14 @@ def animate(notes, duration, rig, config, arms, performance=None):
             if name in changed:
                 continue
             curves.append(curve(name, [(0, value)], duration, ranges))
-    faces = list(expression(stage, duration, config.face)) if config.expressions else []
+    faces = (
+        list(expression(stage, duration, config.face, notes=notes, paths=paths))
+        if config.expressions
+        else []
+    )
     look_down(faces, breaks)
-    if faces and "ParamHairSideA" in ranges and "ParamHairBackA" in ranges:
-        costume_motion(stage, faces)
+    if faces and ("ParamHairBackA" in ranges or "ParamHairBack" in ranges):
+        costume_motion(stage, faces, config.movement, ranges)
     for name in faces[0][1] if faces else ():
         if name not in ranges or any(c["Id"] == name for c in curves):
             continue

@@ -22,10 +22,21 @@ movement:
   alternation_interval_ms: 140
   # Follow sustained diagonals in the two contact tracks with waist and shoulders.
   axis_alignment: 1.0
+  # Additional shoulder follow, then response of hair and clothing.
+  shoulder_follow: 1.0
+  hair_swing: 1.0
+  accessory_swing: 1.0
   anticipation: 1.35
   follow_through: 1.28
 # Broad closed-mouth smile. Use expressions: false to disable the entire layer.
-face: {smile: 0.90, smile_form: 0.50, opening: 1.0}
+face:
+  smile: 0.90
+  smile_form: 0.50
+  opening: 1.0
+  # Relative weights for note density, changes of subdivision, overlapping
+  # actions and hand speed. These affect only expressions.
+  weights: {density: 0.46, rhythm: 0.24, coordination: 0.16, travel: 0.14}
+  smile_gap_s: 8.0
 
 # TAPs, star heads, holds and TOUCH appear 1.28 / note_speed seconds early.
 # Speed is in ring radii per second. Size is relative to the old 64 px

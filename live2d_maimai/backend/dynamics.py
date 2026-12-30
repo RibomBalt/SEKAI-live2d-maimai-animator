@@ -182,6 +182,52 @@ def weight_shift(stage, drives, duration, support):
         )
 
 
+def shoulder_chain(stage, paths, support, strength):
+    """Lead an overhead/cross-body reach and let the shoulder blade settle.
+
+    The shoulder follows the slower arc of each hand, not individual hits
+    within a sweep. React to a push back up from a crouch as well. Keep the
+    low paired landing anchored and leave the final pose to the turn solver.
+    """
+    if not strength or not stage:
+        return
+    n = len(stage)
+    arms = []
+    for path in paths:
+        position = Linear(path)
+        arms.append(smooth([position(row[0]) for row in stage], 6))
+    height = smooth([row[2] for row in stage], 5)
+    twist = smooth([row[6] for row in stage], 6)
+    extra = [[], []]
+    for k, row in enumerate(stage):
+        t = row[0]
+        a, b = max(0, k - 2), min(n - 1, k + 3)
+        # Follow the torso through the change in height. Stagger the two
+        # shoulders on entry to and release from a turn.
+        spring = 1.35 * tanh((height[b] - height[a]) / 2.3)
+        rotate = 1.45 * tanh((twist[b] - twist[a]) / 4.5)
+        fade = ease((t - 0.48) / 0.48) * ease((stage[-1][0] - t - 0.48) / 0.48)
+        weight = strength * fade * (1 - 0.92 * support[k][0])
+        for hand, (path, old) in enumerate(zip(arms, row[9:])):
+            sign = 1 if hand == 0 else -1
+            reach = path[min(k + 1, n - 1)]
+            high = ease((-reach.imag + 0.08) / 0.85)
+            across = ease((sign * reach.real + 0.28) / 1.04)
+            rise = tanh(1.9 * (path[a] - path[b]).imag)
+            impulse = 0.43 * old + 1.6 * high + 1.65 * across + 1.55 * rise
+            change = impulse + spring + sign * rotate
+            extra[hand].append(0.78 * weight * change)
+
+    # The scapula takes longer to reverse than the elbow or the hand.
+    for k, (dr, dl) in enumerate(zip(*(smooth(side, 5) for side in extra))):
+        shoulders = []
+        for old, delta in zip(stage[k][9:], (dr, dl)):
+            # Keep room for a diagonal accent when already near an extreme.
+            margin = 9.5 - abs(old)
+            shoulders.append(old + margin * tanh(delta / max(margin, 0.1)))
+        stage[k] = (*stage[k][:9], *shoulders)
+
+
 def blink_track(stage):
     """Choose low-demand moments for a brief close and softer reopening."""
     eyes = [0.0] * len(stage)
@@ -208,30 +254,3 @@ def focus_track(stage):
     eyes = smooth([target[min(i + 4, n - 1)] for i in range(n)], 3)
     head = smooth([target[min(i + 1, n - 1)] for i in range(n)], 7)
     return zip(eyes, head, blink_track(stage))
-
-
-def smile_track(stage):
-    """Focus on a rise in effort, then relax after the run, at 30 Hz.
-
-    An unbroken dense section should not keep the brow furrowed for the
-    entire chorus. Compare effort to the surrounding phrase. Give the
-    clearest releases a separate, slower smile and exhalation.
-    """
-    fast = smooth([r[4] for r in stage], 9)
-    slow = smooth(fast, 48)
-    n = len(fast)
-    falls = [fast[max(0, i - 13)] - fast[min(n - 1, i + 8)] for i in range(n)]
-    release = [0.0] * n
-    last = -90
-    for i, drop in enumerate(falls):
-        if drop < 0.27 or i - last < 78 or drop < max(falls[max(0, i - 14) : i + 15]):
-            continue
-        last = i
-        size = 0.45 + 0.55 * ease((drop - 0.27) / 0.37)
-        # The mouth reaches its widest point just after the shoulders settle.
-        for j in range(i, min(n, i + 50)):
-            release[j] = size * pulse((j - i - 13) / 30, 0.42, 1.18)
-    for effort, baseline, relief in zip(fast, slow, release, strict=True):
-        rise = ease((effort - baseline + 0.035) / 0.21)
-        focus = ease((effort - 0.68) / 0.29) * (0.18 + 0.82 * rise)
-        yield effort, focus, relief

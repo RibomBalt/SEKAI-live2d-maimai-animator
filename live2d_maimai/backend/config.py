@@ -6,6 +6,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
@@ -126,6 +127,21 @@ class SmilePoses(Strict):
     cheek02: FaceTriplet
 
 
+class EffortWeights(Strict):
+    """Relative contributions to the expression signal only."""
+
+    density: NonNegativeFloat = 0.46
+    rhythm: NonNegativeFloat = 0.24
+    coordination: NonNegativeFloat = 0.16
+    travel: NonNegativeFloat = 0.14
+
+    @model_validator(mode="after")
+    def check_weights(self):
+        if not any(self.model_dump().values()):
+            raise ValueError("At least one expression weight must be positive")
+        return self
+
+
 class FaceStyle(Strict):
     """Independent facial channels. No change to the gaze or the body solve."""
 
@@ -133,6 +149,8 @@ class FaceStyle(Strict):
     smile_form: float = Field(default=0.5, ge=0, le=1)
     opening: float = Field(default=1.0, ge=0, le=2.0)
     poses: SmilePoses | None = None
+    weights: EffortWeights = Field(default_factory=EffortWeights)
+    smile_gap_s: float = Field(default=8.0, ge=3, le=90)
 
 
 class ModelProfile(ArmGeometry):
@@ -195,6 +213,9 @@ class Movement(Strict):
     alternation_interval_ms: float = Field(
         default=DEFAULT_ALTERNATION_MS, ge=24, le=250
     )
+    shoulder_follow: float = Field(default=1, ge=0, le=2)
+    hair_swing: float = Field(default=1, ge=0, le=2)
+    accessory_swing: float = Field(default=1, ge=0, le=2)
     axis_alignment: float = Field(default=1, ge=0, le=2)
     anticipation: float = Field(default=1.35, ge=0, le=2)
     follow_through: float = Field(default=1.28, ge=0, le=2)
@@ -296,7 +317,15 @@ class Config(Strict):
         if profile.arms:
             settings["arms"] = profile.arms
         if profile.face:
-            settings["face"] = profile.face
+            # A character's authored mouth and brow poses should not
+            # accidentally reset the global rhythm weights or spacing.
+            settings["face"] = profile.face.model_copy(
+                update={
+                    key: getattr(self.face, key)
+                    for key in ("weights", "smile_gap_s")
+                    if key not in profile.face.model_fields_set
+                }
+            )
         return self.model_copy(update=settings)
 
     def for_rig(self, rig, model=None):
