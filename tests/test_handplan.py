@@ -486,3 +486,34 @@ def test_center_touch_leaves_the_other_palm_at_the_star(config):
     assert pad["hand"] == "R"
     assert rail["stroke_start"] == pad["info"]["hit"]
     assert rail["info"]["passes"][-1][-1] == "R"
+
+
+def test_seven_joined_slides_keep_one_hand_past_star_heads_and_a_touch(config):
+    # 11358 D5, the continuous passage starting at 91.875 s. The D4
+    # double slide at this time is a different pattern altogether.
+    chart = score(
+        "1x/8x<3[4:1],3V17[4:1],7V13[4:1],3<1[4:1],1V75[4:1],5V71[4:1],1q2[4:1],C1",
+        bpm=128,
+    )
+    _, notes = chart
+    plan = arrange(chart, config)["notes"]
+    rails = [p for p in plan if p["kind"] == "slide"]
+    assert len(rails) == 7
+    assert len(continuations(notes)) == 6
+    assert {p["hand"] for p in rails} == {"R"}
+    assert all(p["info"]["passes"] == [[p["time"], p["end"], "R"]] for p in rails)
+    assert all(
+        p["hand"] == "L"
+        for p in plan
+        if p["kind"] in ("star", "touch") and p["time"] >= rails[0]["time"]
+    )
+
+
+def test_concurrent_long_rails_are_not_a_chain(config):
+    chart = score("3qq4[4:5]/6<4[4:5]", bpm=128)
+    assert not continuations(chart[1])
+    a, b = [p for p in arrange(chart, config)["notes"] if p["kind"] == "slide"]
+    assert a["time"] == b["time"] and a["end"] == b["end"]
+    for first, second in zip(a["info"]["passes"], b["info"]["passes"], strict=True):
+        assert first[:2] == second[:2]
+        assert first[2] != second[2]
