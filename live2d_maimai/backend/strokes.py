@@ -294,16 +294,40 @@ def paired(g, radius, *, meetings=()):
         and max(len(n.path) for n in (one, two)) == 3
         and all(abs(z) > 0.99 for n in (one, two) for _, z in n.path)
     )
-    if bends and crossings(one, two, gap=12 / radius):
+    outside_crossing = bends and crossings(one, two, gap=12 / radius)
+    align_rest = (
+        joined
+        and a.rest
+        and b.rest
+        and not meetings
+        and not bends
+        and abs(a.rest[0] - b.rest[0]) + abs(a.rest[1] - b.rest[1]) > 1e-5
+    )
+    if outside_crossing or align_rest:
         if a.rest and b.rest:
-            # Give the two hands one rest interval. The cut is at the
-            # same relative progress, not the same number of pixels.
+            # Both arms leave and replant together. Use equal fractional
+            # progress, preserving the corners of both scored curves.
+            reference = (
+                one
+                if outside_crossing
+                else max(
+                    (one, two),
+                    key=lambda n: sum(
+                        abs(u - v) for (_, u), (_, v) in pairwise(n.path)
+                    ),
+                )
+            )
+
             def align(trace):
-                parts = split(trace.source, one)
+                parts = split(trace.source, reference)
                 return replace(trace, passes=parts, guides=parts)
 
             a, b = g = align(a), align(b)
-        meetings = crossings(a.passes[0], b.passes[0], gap=12 / radius)
+        meetings = tuple(
+            t
+            for p, q in zip(a.passes, b.passes)
+            for t in crossings(p, q, gap=12 / radius)
+        )
     if len(a.passes) != len(b.passes) or any(
         abs(p.start - q.start) + abs(p.end - q.end) > 1e-5
         for p, q in zip(a.passes, b.passes)
@@ -321,7 +345,20 @@ def paired(g, radius, *, meetings=()):
     exchange = opposed and not a.rest and loop_exchange(one, two)
     if exchange:
         a, b = g = exchange
-    if opposed and a.rest and abs(a.passes[0].path[-1][1]) < 0.20:
+    # A tilted pair of final diameters can also meet very close to C.
+    # Finish crossing before both hands lift. Their next pass should
+    # start with enough room to replant the palms separately.
+    tight_stop = (
+        a.rest
+        and b.rest
+        and all(
+            len(q.path) > 2
+            and abs(q.path[-2][1] + q.path[-1][1]) < 1e-5
+            and abs(r.passes[0].path[-1][1]) < 0.20
+            for q, r in ((one, a), (two, b))
+        )
+    )
+    if tight_stop or (opposed and a.rest and abs(a.passes[0].path[-1][1]) < 0.20):
         # Pausing at C can split two successive rail exchanges across
         # a rest. Complete the return crossing and leave a shorter tail.
         def finish_loop(trace):
@@ -329,6 +366,12 @@ def paired(g, radius, *, meetings=()):
             return replace(trace, passes=parts, guides=parts)
 
         a, b = g = finish_loop(a), finish_loop(b)
+        if meetings:
+            meetings = tuple(
+                t
+                for p, q in zip(a.passes, b.passes)
+                for t in crossings(p, q, gap=12 / radius)
+            )
     # Tilted reflection symmetry can continue through a chained
     # arc and loop. Only exchange at a simultaneous meeting. A pair
     # with a common head and tail follows its rotating chord instead.
@@ -349,6 +392,11 @@ def paired(g, radius, *, meetings=()):
         and abs(one.path[0][1].real) > 0.1
         and all(abs(z + two.at(t).conjugate()) < 1e-5 for t, z in one.path)
     )
+    # A reflected p/q loop can also cross away from the rim. Exchange
+    # at the common point, not at the next shared end button.
+    converging = joined and not (shared or mirrored or opposed or radial)
+    if converging and not meetings:
+        meetings = tuple(t for p, q in zip(a.passes, b.passes) for t in crossings(p, q))
     if not (mirrored or opposed or shared or joined or radial):
         return g
     if mirrored and not changes(one, two):
@@ -364,7 +412,7 @@ def paired(g, radius, *, meetings=()):
     )
     sign0 = 1 if span >= 0 else -1
     # Start on the side of the outgoing arc, including shared heads.
-    if radial or meetings:
+    if radial or meetings or (converging and a.rest):
         sign0 = next(
             (
                 1 if z.real > two.at(t).real else -1
@@ -406,6 +454,13 @@ def paired(g, radius, *, meetings=()):
         steps = ceil((p.end - p.start) * 240)
         times = {p.start + (p.end - p.start) * i / steps for i in range(1, steps)}
         times.update(t for r in (p, q) for t, _ in r.path)
+        if converging and a.rest and p is a.passes[-1]:
+            # The branches may have passed on opposite sides of the
+            # cabinet without ever touching. Pick up the nearer path
+            # during the lift, without skipping a single scored point.
+            direction = (p.path[0][1] - q.path[0][1]).real
+            if direction * sign0 * (-1) ** len(swaps) < -1e-5:
+                swaps.append(sum(a.rest) / 2)
         if opposed:
             if exchange and p is a.passes[1]:
                 swaps.append(sum(a.rest) / 2)
@@ -434,13 +489,11 @@ def paired(g, radius, *, meetings=()):
             )
         for t in sorted(times):
             x, y = p.at(t), q.at(t)
-            if not opposed and (radial or meetings) and sum(t > u for u in swaps) % 2:
+            # The vertical mirror case already fixes the absolute side.
+            # All other paths must follow ownership through each exchange.
+            if not mirrored and sum(t > u for u in swaps) % 2:
                 x, y = y, x
             if opposed:
-                # Two opposite loops can meet at the centre twice. Switch
-                # branches there, not when the hands are a diameter apart.
-                if sum(t > u for u in swaps) % 2:
-                    x, y = y, x
                 fade = max(0, min(1, (0.54 - abs(x.imag)) / 0.26))
                 edge = abs(x.real)
                 single = len(centers) == 1
@@ -560,6 +613,7 @@ def paired(g, radius, *, meetings=()):
                     # the instrument. The same lateral spread opens a gap
                     # between the fingers there. Ease the two palms inward.
                     u = min(1, max(0, (abs(middle.real) - 0.62) / 0.20))
+                    margin += 5 / radius * max(0, min(1, (middle.imag - 0.75) / 0.15))
                     margin -= 20 / radius * height * u * u * (3 - 2 * u)
                     # Reserve room to unfold the inside hand at launch,
                     # while keeping the outside palm over the only head.
@@ -734,6 +788,31 @@ def staggered(a, b, radius):
     return result
 
 
+def joined_bends(a, b, radius):
+    """Two different launches converging along the same final ray."""
+    if not (
+        a.start < b.start < b.end
+        and abs(a.end - b.end) < 1e-6
+        and len(a.path) == len(b.path) == 3
+        and abs(a.path[-1][1] - b.path[-1][1]) < 1e-5
+        and b.start < a.path[1][0]
+        and abs(a.at(b.start) - b.path[0][1]) * radius > 236
+    ):
+        return ()
+    x, y = a.path[-1][1] - a.path[-2][1], b.path[-1][1] - b.path[-2][1]
+    if min(abs(x), abs(y)) < 1e-6 or abs(x / abs(x) - y / abs(y)) > 1e-5:
+        return ()
+    cut = replace(a, path=[(b.start, a.at(b.start)), *a.path[1:]])
+    p, q = paired([Trace(n, (n,), (n,)) for n in (cut, b)], radius)
+    if not p.paired or p.folds:
+        return ()
+    guide = replace(a, path=[a.path[0], *p.guides[0].path])
+    return (
+        replace(p, source=a, passes=(a,), guides=(guide,), pair_start=b.start),
+        replace(q, partner=a, pair_start=b.start),
+    )
+
+
 def joined_loops(a, b, radius):
     """Synchronize opposed loops with two common crossings and a shared end.
 
@@ -866,7 +945,8 @@ def designs(notes, config):
                     for trace in staggered(group[0], alt, config["radius"]):
                         result[id(trace.source)] = trace
                 if group[0].start < alt.start and id(alt) not in result:
-                    for trace in joined_loops(group[0], alt, config["radius"]):
+                    args = group[0], alt, config["radius"]
+                    for trace in joined_loops(*args) or joined_bends(*args):
                         result[id(trace.source)] = trace
                 continue
             # A few isolated Touches can be covered by the free hand.

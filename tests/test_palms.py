@@ -335,3 +335,56 @@ def test_opposite_loops_handoff_on_glass_then_in_air():
         )
     assert [n.export() for n in notes] == snapshot
     assert designs(notes, dict(CFG, slide_mode="follow")) == {}
+
+
+def test_two_loops_to_a_common_end_trade_at_the_inside_crossing():
+    # Alea jacta est! D4. Chasing the original q/p tokens across the
+    # centre made the later part look like an unrelated early clear.
+    _, notes = parse("&first=1\n&inote_5=(162){4}4q1[4:1]/6p1[4:1],E")
+    snapshot = [n.export() for n in notes]
+    a, b = designs(notes, CFG).values()
+    [t] = a.folds
+    assert b.folds == a.folds
+    assert abs(a.source.at(t) - b.source.at(t)) < 1e-6
+    assert abs(a.source.at(t)) < 0.8
+    after = (t + a.source.end) / 2
+    for tr in (a, b):
+        tip = tr.guides[0].at(after)
+        assert abs(tip - tr.partner.at(after)) < abs(tip - tr.source.at(after))
+    assert [n.export() for n in notes] == snapshot
+
+
+@pytest.mark.parametrize(
+    "bpm, body, inside, lift",
+    [(128, "3qq4[4:5]/6<4[4:5]", 0, 1), (132, "2xqq5[4:5]/7xpp5[4:5]", 2, 0)],
+)
+def test_long_unequal_rails_keep_both_paths_and_reassign_during_rest_only_if_needed(
+    bpm, body, inside, lift
+):
+    _, notes = parse(f"&first=1\n&inote_5=({bpm}){{4}}{body},E")
+    a, b = designs(notes, CFG).values()
+    assert a.rest == pytest.approx(b.rest)
+    assert a.folds == b.folds
+    stop, resume = a.rest
+    assert sum(t < stop for t in a.folds) == inside
+    assert sum(stop < t < resume for t in a.folds) == lift
+    for tr in (a, b):
+        first, last = tr.passes
+        assert first.end == pytest.approx(stop)
+        assert last.start == pytest.approx(resume)
+        assert first.path[-1][1] == pytest.approx(last.path[0][1])
+        assert last.end == tr.source.end
+        assert last.path[-1][1] == tr.source.path[-1][1]
+        vertices = {z for part in tr.passes for _, z in part.path}
+        assert all(z in vertices for _, z in tr.source.path)
+
+
+def test_staggered_bends_share_only_the_two_handed_portion():
+    _, notes = parse("&first=1\n&inote_5=(162){16}2V84[4:1],2v4[16:3],E")
+    a, b = designs(notes, CFG).values()
+    assert a.source.start < a.pair_start == b.pair_start == b.source.start
+    assert a.partner is b.source and b.partner is a.source
+    assert a.passes == (a.source,) and b.passes == (b.source,)
+    t = (a.source.start + a.pair_start) / 2
+    assert a.guides[0].at(t) == pytest.approx(a.source.at(t))
+    assert abs(a.guides[0].path[-1][1] - b.guides[0].path[-1][1]) * 340 > 200

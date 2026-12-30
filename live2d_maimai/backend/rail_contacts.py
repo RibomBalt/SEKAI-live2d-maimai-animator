@@ -222,7 +222,7 @@ def terminal_chord(group, free, radius):
             if second:
                 # Open the free hand below the common start; the other
                 # remains exactly on the button for a simultaneous tap.
-                x = 221 - 136 * ease(u / 0.36)
+                x = 221 - 130 * ease(u / 0.36)
                 y = 45 + 51 * ease(u / 0.26)
                 offset += complex(side * x, y) * (1 - ease((u - 0.31) / 0.58)) / radius
             motion.append((mid.start + (t - mid.start) * k, phase * u, offset))
