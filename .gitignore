@@ -50,3 +50,6 @@ Thumbs.db
 
 # 补充adx暂不入库
 maimai-assets/adx-more-example
+
+# 示例 motion3 暂不入库，后续按基线版本走 Release
+/docs/evidence/motion3/
