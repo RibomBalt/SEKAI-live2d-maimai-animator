@@ -204,8 +204,14 @@ export function player(rig, motion, cfg) {
     for (const id of [
       "ParamArmR4",
       "ParamArmR5",
+      "ParamArmR7",
+      "ParamArmR8",
+      "ParamArmR9",
       "ParamArmL4",
       "ParamArmL5",
+      "ParamArmL7",
+      "ParamArmL8",
+      "ParamArmL9",
       "ParamBreath",
       "ParamPositionX",
       "ParamShoulderR",
@@ -283,7 +289,10 @@ export function player(rig, motion, cfg) {
     rig.model.update();
     if (project) return project();
     return rig
-      .palms(lifted.map((i) => i >= 0 && p.values[i] > 0.57))
+      .palms(
+        lifted.map((i) => i >= 0 && p.values[i] > 0.57),
+        cfg.button_contact === "middle",
+      )
       .map(([x, y]) => [960 + x * cfg.scale, cfg.origin_y - y * cfg.scale]);
   };
 }

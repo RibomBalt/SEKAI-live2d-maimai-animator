@@ -288,6 +288,12 @@ def main():
             models.add_argument(
                 "--model", type=Path, help="预设名、模型目录或 model3.json"
             )
+        if name in ("generate", "batch", "probe"):
+            cmd.add_argument(
+                "--button-contact",
+                choices=("middle", "palm"),
+                help="TAP、星头和 HOLD 的触键点",
+            )
         if name == "batch":
             cmd.add_argument("--all-difficulties", action="store_true")
         if name == "probe":
@@ -466,6 +472,8 @@ def run(ap, args):
         return
     custom = getattr(args, "model_config", None)
     config = Config.read(args.config, custom)
+    if contact := getattr(args, "button_contact", None):
+        config.button_contact = contact
     if (
         custom
         and getattr(args, "model", None)

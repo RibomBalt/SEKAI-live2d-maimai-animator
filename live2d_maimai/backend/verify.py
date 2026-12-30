@@ -790,7 +790,7 @@ def assess(
     camera = config.get("cabinet") or {}
     depth = lift_curves(motion) if motion and camera.get("articulation") else {}
     headings = (
-        palms.replay_angles(motion)
+        palms.replay_angles(motion, config.get("button_contact") == "middle")
         if motion and camera.get("native") and camera.get("articulation")
         else None
     )
@@ -1447,6 +1447,7 @@ def _measure(sid, entry, cache):
         not result["misses"]
         and result["control_px"]["maximum"] <= 24
         and result["hand_states"]["passed"]
+        and result["buttons"]["passed"]
         and result["rail_overlap"].get("overlap", 0) == 0
         and [(v[0], v[1]) for v in result["jack_visibility"]] == expected_strikes
         and all(v[2] >= 0.5 for v in result["jack_visibility"])

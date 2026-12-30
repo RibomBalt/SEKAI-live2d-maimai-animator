@@ -4,6 +4,7 @@ from bisect import bisect_right
 from cmath import rect
 from itertools import pairwise
 from math import acos, atan2, ceil, cos, degrees, pi, radians, sin, sqrt
+from typing import NamedTuple
 
 from .plan import (
     REST_GAP,
@@ -584,7 +585,26 @@ def project_forearm(delta, lift, axis, bend, hand, cam):
     return solve(hi), hi
 
 
-def bake_projection(points, arm, config, transform, channels):
+def finger_weight(spread):
+    """Contact runs from palm (-4 and above) to middle pad (-8 and below).
+
+    Keep in sync with fingerWeight() in core.js. ParamFinger is a standard
+    Cubism channel, so both players can recover this without the chart.
+    """
+    return min(1, max(0, (-spread - 4) / 4))
+
+
+class Projection(NamedTuple):
+    time: float
+    delta: complex  # shoulder to contact in mirrored screen pixels
+    lift: float
+    bearing: float  # forearm degrees
+    bend: float  # relative wrist radians
+    hand: complex  # wrist to contact in local model units
+    weight: float
+
+
+def bake_projection(points, arm, config, transform, channels, spread=None):
     """Arm3 drives actual wrist flexion. Arm7/8 store a projected vector.
 
     Projection has no influence on the native IK or the contact point.
@@ -597,7 +617,8 @@ def bake_projection(points, arm, config, transform, channels):
     length = []
     heading = []
     curves = {key: Linear(values) for key, values in channels.items()}
-    for t, z in points:
+
+    def projection(t, z):
         x, y = shoulder.real, shoulder.imag
         if transform:
             a, b, c, d, e, f = transform(t)
@@ -605,19 +626,35 @@ def bake_projection(points, arm, config, transform, channels):
         origin = complex(960, cam.body_origin_y) + cam.body_scale * complex(x, -y)
         delta = complex(*config.center) + z * config.radius - origin
         delta = complex(arm.sign * delta.real, delta.imag)
-        try:
-            s, angle = project_forearm(
-                delta,
-                curves[9](t),
-                radians(2.5 * curves[8](t) - 45),
-                radians(curves[7](t)),
-                hand,
-                cam,
-            )
-        except ValueError as error:
-            raise PoseError(arm.side, t, error) from error
+        g = spread(t) if spread else 0
+        vector = arm.contact_vector(g) if spread else hand
+        weight = arm.contact_weight(g) if spread else 0
+        return Projection(
+            t,
+            delta,
+            curves[9](t),
+            2.5 * curves[8](t) - 45,
+            radians(curves[7](t)),
+            vector,
+            weight,
+        )
+
+    rows = [projection(t, z) for t, z in points]
+    if spread:
+        from .pressure import project
+
+        joints = project(rows, cam, arm.side)
+    else:
+        joints = []
+        for t, delta, lift, angle, bend, hand, _ in rows:
+            try:
+                s, a = project_forearm(delta, lift, radians(angle), bend, hand, cam)
+            except ValueError as error:
+                raise PoseError(arm.side, t, error) from error
+            joints.append((s, degrees(a)))
+    for (t, z), (s, angle) in zip(points, joints):
         length.append((t, min(10, 10 * s / cam.forearm_length)))
-        heading.append((t, (degrees(angle) + 45) / 2.5))
+        heading.append((t, (angle + 45) / 2.5))
     return length, heading, curves
 
 

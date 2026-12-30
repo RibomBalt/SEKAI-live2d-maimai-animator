@@ -208,7 +208,10 @@ def test_missing_depth_or_compact_range_retains_wrist_and_forearm_rotation():
         for i, v in ((7, [-10, 0, 10]), (8, [-40, 0, 40]), (9, [-1, 0, 1]))
     }
     rig = {"ranges": ranges, "posture": [True, True]}
-    assert cfg.for_rig(rig) == cfg
+    # No calibrated middle finger for this compact rig. Only the contact
+    # reference falls back, leaving the selected camera channels intact.
+    assert cfg.for_rig(rig) == cfg.model_copy(update={"button_contact": "palm"})
+    assert cfg.button_contact == "middle"
     primary = cfg.for_rig(rig, cfg.model / "v2_15nene_unit.model3.json")
     assert primary.cabinet.stabilize_elbows
     assert primary.cabinet.reach_depth > primary.cabinet.upper_length

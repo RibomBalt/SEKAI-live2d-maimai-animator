@@ -33,6 +33,9 @@ class Binding(Strict):
     meshes: list[str]
     vertices: PositiveInt
     vertex: NonNegativeInt
+    middle_vertex: NonNegativeInt | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     axes: tuple[Axis, Axis]
     fixed: dict[str, int | float]
 
@@ -40,6 +43,10 @@ class Binding(Strict):
     def check_vertex(self):
         if not self.meshes or self.vertex >= self.vertices:
             raise ValueError("Invalid palm reference")
+        if self.middle_vertex is not None and (
+            self.middle_vertex >= self.vertices or self.middle_vertex == self.vertex
+        ):
+            raise ValueError("Invalid middle finger reference")
         return self
 
 
@@ -47,6 +54,7 @@ class NativePlane(Strict):
     """Palm circle under the same global transform as the whole body."""
 
     center_y: int
+    middle_center_y: int | None = Field(default=None, exclude_if=lambda v: v is None)
     radius: PositiveFloat
 
 
@@ -217,6 +225,7 @@ class Config(Strict):
     expressions: bool = True
     face: FaceStyle = Field(default_factory=FaceStyle)
     dynamics: bool = True
+    button_contact: Literal["palm", "middle"] = "palm"
     movement: Movement = Field(default_factory=Movement)
     preview: Preview = Field(default_factory=Preview)
     cabinet: Cabinet | None = None
@@ -295,7 +304,7 @@ class Config(Strict):
         selected = self.for_model(model)
         cam = selected.cabinet
         if not cam:
-            return selected
+            return selected.model_copy(update={"button_contact": "palm"})
         # A few costumes use a compact range for one bearing or lack a
         # depth channel. Both forearms can still turn with their hands.
         ranges = rig["ranges"]
@@ -315,8 +324,26 @@ class Config(Strict):
             }
         )
         settings = {"cabinet": adjusted}
+        units = rig.get("unit")
+        if not (
+            adjusted.native
+            and isinstance(units, (list, tuple))
+            and len(units) == len(selected.arms)
+            and all(
+                a.middle_vertex is not None and u.get("middle") and u.get("offsets")
+                for a, u in zip(selected.arms, units)
+            )
+        ):
+            settings["button_contact"] = "palm"
+        elif (
+            selected.button_contact == "middle"
+            and adjusted.native.middle_center_y is not None
+        ):
+            adjusted.native = adjusted.native.model_copy(
+                update={"center_y": adjusted.native.middle_center_y}
+            )
         if plane := adjusted.native:
-            # The very same raw palm vertices have one affine image in each
+            # The very same raw reference vertices have one affine image in each
             # view. Both share the whole-body framing and a single motion.
             ratio = self.radius / plane.radius
             settings.update(

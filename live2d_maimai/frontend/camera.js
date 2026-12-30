@@ -181,6 +181,7 @@ function follow(base, now, point) {
 }
 
 export function camera(rig, cfg, forms = []) {
+  const middle = cfg.button_contact === "middle";
   const { model: m, pivot } = rig,
     d = m.drawables,
     p = m.parameters;
@@ -343,7 +344,8 @@ export function camera(rig, cfg, forms = []) {
           bind[i] = rest[upper][i] + fold * (contracted[i] - rest[upper][i]);
       const raw = d.vertexPositions[palm],
         Q = at(raw, arm.vertex),
-        D = front(Q),
+        K = rig.reference(raw, h, middle),
+        D = front(K),
         shoulder = follow(bind, d.vertexPositions[upper], S),
         A = body(shoulder);
       let dot = 0,
@@ -409,11 +411,24 @@ export function camera(rig, cfg, forms = []) {
             bend,
           );
       const rot = ((solution?.handAngle ?? bearing + bend) - original) * side;
-      const hand = (q) =>
-        plus(
-          D,
-          rotate(mul([q[0] - Q[0], Q[1] - q[1]], size / nativeSize), rot),
-        );
+      // Finger contact tilts the hand into the screen with the forearm.
+      // Apply the same longitudinal and transverse projection used by
+      // the generator, anchored at the unmodified Core contact vertex.
+      const compression = middle
+        ? rig.fingerWeight(h) * 0.56 * (1 - p.values[axis7] / 10)
+        : 0;
+      const axis = unit([Q[0] - wrist[0], wrist[1] - Q[1]]);
+      const hand = (q) => {
+        const v = [q[0] - K[0], K[1] - q[1]];
+        const depth = axis[0] * v[0] + axis[1] * v[1];
+        const tilted = compression
+          ? sub(
+              mul(v, 1 - 0.18 * compression),
+              mul(axis, 0.82 * compression * depth),
+            )
+          : v;
+        return plus(D, rotate(mul(tilted, size / nativeSize), rot));
+      };
       const C = hand(wrist);
       const length = (cam.forearm_length * p.values[axis7]) / 10;
       const B = solution
@@ -426,7 +441,7 @@ export function camera(rig, cfg, forms = []) {
         shoulder: A,
         elbow: B,
         wrist: C,
-        angle: angle(sub(D, C)),
+        angle: angle(sub(hand(Q), C)),
         forearm: angle(sub(C, B)),
         length: norm(sub(C, B)),
         elbowClearance:
@@ -462,9 +477,9 @@ export function camera(rig, cfg, forms = []) {
   return () => {
     for (const arm of arms) arm();
     // Read the exact buffers that will be uploaded by the WebGL renderer.
-    const raw = rig.palms(raised);
+    const raw = rig.palms(raised, middle);
     return rig.hands.map((id, i) => {
-      const screen = body(at(pos[id], cfg.arms[i].vertex));
+      const screen = body(rig.reference(pos[id], i, middle));
       // The camera may articulate the arm, never correct a missed note.
       const deviation = norm(sub(screen, front(raw[i])));
       if (!(deviation < 0.001)) throw Error("Cabinet moved the palm reference");

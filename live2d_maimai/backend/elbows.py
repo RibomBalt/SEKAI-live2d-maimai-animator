@@ -31,18 +31,15 @@ class Pose(NamedTuple):
     error: float
 
 
-class ElbowPath:
-    def __init__(self, arm, palms):
-        self.arm = arm
-        self.palms = palms
-        self.limits = [arm.extension_limit(q) for q in palms]
-        long, mid, short = map(abs, arm.lower(-5, 0))
+class Forearm:
+    """Measured reach and fold for the selected marker at one pose."""
+
+    def __init__(self, arm, long, mid, short):
+        self.maximum = long - 0.75
         self.minimum = short + 1.5
-        self.maximum = arm.reach
         self.mid = mid
         self.knot = arm.knot
         self.slopes = ((long - mid) / arm.knot, (mid - short) / (20 - arm.knot))
-        self.unit = arm.scale_px / 1650
 
     def fold(self, distance):
         return self.knot + (self.mid - distance) / self.slopes[distance < self.mid]
@@ -50,16 +47,36 @@ class ElbowPath:
     def radius(self, fold):
         return self.mid + (self.knot - fold) * self.slopes[fold > self.knot]
 
+
+class ElbowPath:
+    def __init__(self, arm, palms, radii=None):
+        self.arm = arm
+        self.palms = palms
+        self.limits = [arm.extension_limit(q) for q in palms]
+        self.unit = arm.scale_px / 1650
+        if radii:
+            self.limbs = [Forearm(arm, *shape) for shape in radii]
+            self.minimum_length = [
+                arm.required(q, arm.short, short)
+                for q, (_, _, short) in zip(palms, radii)
+            ]
+        else:
+            base = Forearm(arm, *map(abs, arm.lower(-5, 0)))
+            base.maximum = arm.reach
+            self.limbs = [base] * len(palms)
+            self.minimum_length = [arm.short] * len(palms)
+
     def project(self, i, elbow):
         q = self.palms[i]
         distance = abs(elbow - q)
-        if not self.minimum <= distance <= self.maximum:
-            radius = max(self.minimum, min(self.maximum, distance))
+        limb = self.limbs[i]
+        if not limb.minimum <= distance <= limb.maximum:
+            radius = max(limb.minimum, min(limb.maximum, distance))
             elbow = q + (elbow - q) * (radius / max(distance, 1e-8))
-        length = max(self.arm.short, min(self.limits[i], abs(elbow)))
+        length = max(self.minimum_length[i], min(self.limits[i], abs(elbow)))
         angle = min(MAX_ANGLE, max(MIN_ANGLE, heading(elbow)))
         angle = self.arm.clamp_direction(
-            q, length, angle, self.minimum - 1, self.maximum + 0.5
+            q, length, angle, limb.minimum - 1, limb.maximum + 0.5
         )
         return rect(length, angle)
 
@@ -71,8 +88,9 @@ class ElbowPath:
         if high - low > 2 * step:
             middle = (low + high) * 0.5
             low, high = middle - step, middle + step
-        small = max(self.minimum, self.radius(low + step))
-        large = min(self.maximum, self.radius(high - step))
+        limb = self.limbs[i]
+        small = max(limb.minimum, limb.radius(low + step))
+        large = min(limb.maximum, limb.radius(high - step))
         axis = self.palms[i] - target
         d = abs(axis)
         if d > 1e-5 and not small <= d <= large:
@@ -94,7 +112,9 @@ class ElbowPath:
         """
         elbows = [self.project(i, e) for i, e in enumerate(reference)]
         facing = [(q - e) / abs(q - e) for q, e in zip(self.palms, elbows)]
-        folds = [self.fold(abs(q - e)) for q, e in zip(self.palms, elbows)]
+        folds = [
+            limb.fold(abs(q - e)) for q, e, limb in zip(self.palms, elbows, self.limbs)
+        ]
         speed, accel = 1.8, 8
         rotation, angular_accel = 2.1, 7
         pos_weight = 1 + 2 * speed + 6 * accel
@@ -126,7 +146,7 @@ class ElbowPath:
                 e = elbows[i] = self.project(i, target)
                 ray = self.palms[i] - e
                 facing[i] = ray / abs(ray)
-                folds[i] = self.fold(abs(ray))
+                folds[i] = self.limbs[i].fold(abs(ray))
         return self.refine(elbows)
 
     def candidates(self, i, pose, origin, scale):
@@ -153,14 +173,14 @@ class ElbowPath:
                 ray = self.palms[i] - e
                 if (
                     abs(pose.elbow - e) < self.unit
-                    or not self.minimum <= abs(ray) <= self.maximum
+                    or not self.limbs[i].minimum <= abs(ray) <= self.limbs[i].maximum
                 ):
                     continue
                 yield Pose(
                     e,
                     length,
                     angle,
-                    self.fold(abs(ray)),
+                    self.limbs[i].fold(abs(ray)),
                     phase(ray),
                     abs(e - origin) ** 2,
                 )
@@ -172,8 +192,8 @@ class ElbowPath:
         poses at each end so velocity and acceleration match at the join.
         """
         poses = [
-            Pose(e, abs(e), heading(e), self.fold(abs(q - e)), phase(q - e), 0)
-            for q, e in zip(self.palms, elbows)
+            Pose(e, abs(e), heading(e), limb.fold(abs(q - e)), phase(q - e), 0)
+            for q, e, limb in zip(self.palms, elbows, self.limbs)
         ]
         windows = []
         for i in range(1, len(poses)):

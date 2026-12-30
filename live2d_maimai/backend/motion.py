@@ -12,6 +12,7 @@ from .clearance import (
     wind_up,
 )
 from .config import FaceStyle
+from .contact_point import grip
 from .hands import flourishes, look_down, timeline
 from .ik import Arm
 from .plan import PoseError, ScheduleError, arrange
@@ -472,6 +473,12 @@ def animate(notes, duration, rig, config, arms, performance=None):
         for i, name in enumerate(("ParamBodyAngleZ", "ParamPositionY"), 1):
             curves.append(curve(name, ((p[0], p[i]) for p in stage), duration, ranges))
     articulated = config.cabinet and config.cabinet.articulation
+    grips = [
+        grip(tracks["RL"[h]], duration, drives[h] if drives else None, arms[h])
+        if native and config.button_contact == "middle"
+        else None
+        for h in range(2)
+    ]
     bearings = []
     if articulated:
         for h, (tasks, points) in enumerate(zip(arms, paths)):
@@ -495,18 +502,19 @@ def animate(notes, duration, rig, config, arms, performance=None):
             )
             bearings.append((axes, body))
         if native:
-            palms.steer(arms, paths, [a for a, _ in bearings], config)
+            palms.steer(arms, paths, [a for a, _ in bearings], config, grips)
             guard_holds(wheels, bearings)
             stagger_elbows(turns, bearings, paths)
             reach_over(transfers, bearings, notes, config)
     for h, (tasks, points) in enumerate(zip(arms, paths)):
         arm = solvers[h]
         controls = None
+        spread = grips[h]
         if articulated:
             axes, body = bearings[h]
             if native:
                 axes[7], axes[8], controls = bake_projection(
-                    points, arm, config, body, axes
+                    points, arm, config, body, axes, spread
                 )
             for axis, values in axes.items():
                 name = f"ParamArm{'RL'[h]}{axis}"
@@ -522,15 +530,31 @@ def animate(notes, duration, rig, config, arms, performance=None):
             return arm.compensate(z, *posture.at(stage, t)) if moving else z
 
         if native:
-            arm.prepare(((t, local(t, z)) for t, z in points), duration)
+            arm.prepare(
+                ((t, local(t, z)) for t, z in points),
+                duration,
+                (
+                    lambda t, arm=arm, controls=controls, spread=spread: arm.lower(
+                        -9 - controls[7](t), spread(t)
+                    )
+                )
+                if spread
+                else None,
+            )
 
-        def solve(t, z, arm=arm, h=h, controls=controls, local=local):
+        def solve(t, z, arm=arm, h=h, controls=controls, local=local, spread=spread):
             u = local(t, z)
             try:
                 if native:
-                    fingers = sample(drives[h].fingers, t) if drives else 0
+                    fingers = (
+                        spread(t)
+                        if spread
+                        else sample(drives[h].fingers, t)
+                        if drives
+                        else 0
+                    )
                     pose = arm.pose(u, t, -9 - controls[7](t), fingers, controls[9](t))
-                    return (*pose, fingers) if drives else pose
+                    return (*pose, fingers) if drives or spread else pose
                 return arm.solve(u)
             except ValueError as error:
                 raise PoseError(h, t, error) from error
@@ -540,7 +564,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
         names = [a.id for a in binding.axes]
         if native:
             names.extend(f"ParamArm{'RL'[h]}{j}" for j in (3, 4, 5))
-            if drives:
+            if drives or spread:
                 names.append(f"ParamFinger{'RL'[h]}")
         for j, name in enumerate(names, 1):
             curves.append(

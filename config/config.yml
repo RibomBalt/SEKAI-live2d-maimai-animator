@@ -10,6 +10,8 @@ slide_mode: adaptive
 star_clock: chart
 # Anticipation, weight transfer, impact, recovery and hand opening.
 dynamics: true
+# Close the fingers for outer keys. TOUCH and sliding can use the whole hand.
+button_contact: middle
 # Maximum time between adjacent buttons in a continuous sweep. Slower
 # steps progressively settle at each key. Gains apply around the contact.
 movement:
@@ -52,7 +54,8 @@ arm_profiles:
     path: public/models/15nene/v2_15nene_unit
     suffix: "-v2"
     <<: &unit_arm_geometry
-      native: {center_y: 702, radius: 204}
+      # The finger pad extends further from the wrist in the unprojected model.
+      native: {center_y: 702, middle_center_y: 831, radius: 204}
       upper_length: 420
       forearm_length: 375
       reach_depth: 470
@@ -105,6 +108,7 @@ arms:
   - meshes: [ArtMesh243]
     vertices: 85
     vertex: 80
+    middle_vertex: 58
     axes:
       - {id: ParamArmR1, low: -55, high: 60}
       - {id: ParamArmR2, low: 0, high: 50}
@@ -112,6 +116,7 @@ arms:
   - meshes: [ArtMesh274, ArtMesh250, ArtMesh260, ArtMesh270]
     vertices: 85
     vertex: 80
+    middle_vertex: 58
     axes:
       - {id: ParamArmL1, low: -55, high: 60}
       - {id: ParamArmL2, low: 0, high: 50}

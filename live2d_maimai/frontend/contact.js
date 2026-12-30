@@ -109,6 +109,67 @@ async function handMasks({ rig, data }, textures) {
   return { gl, hands, d, layer, surface, down };
 }
 
+// During a key press read the configured vertex directly from the buffers
+// uploaded to WebGL. Never re-use the mixed reference returned by player().
+export function buttonAudit({ data, rig }) {
+  const { config, hand_states: tracks } = data;
+  const middle = config.button_contact === "middle";
+  const { body_scale: scale, body_origin_y: origin } = config.cabinet ?? {
+    body_scale: config.scale,
+    body_origin_y: config.origin_y,
+  };
+  const positions = rig.projected ?? rig.model.drawables.vertexPositions;
+  const hands = rig.hands.map((id, h) => {
+    const binding = config.arms[h];
+    const taps = (tracks?.["RL"[h]] ?? []).filter((q) => q[2] === "tap");
+    const marker = middle ? binding.middle_vertex : binding.vertex;
+    return { id, taps, marker, cursor: 0, seen: new Set(), samples: 0 };
+  });
+  let maximum = 0,
+    hidden = 0,
+    worst = null;
+  function measure(t, points) {
+    for (const [h, r] of hands.entries()) {
+      while (r.cursor < r.taps.length && r.taps[r.cursor][1] < t - 1e-6)
+        r.cursor++;
+      if (r.cursor >= r.taps.length || r.taps[r.cursor][0] > t + 1e-6) continue;
+      r.seen.add(r.cursor);
+      r.samples++;
+      const xy = positions[r.id],
+        k = 2 * r.marker;
+      const dist = Math.hypot(
+        960 + scale * xy[k] - points[2 * h],
+        origin - scale * xy[k + 1] - points[2 * h + 1],
+      );
+      if (!Number.isFinite(dist)) throw Error("Missing button vertex");
+      if (dist > maximum) {
+        maximum = dist;
+        worst = { hand: "RL"[h], time: t };
+      }
+      if (rig.model.drawables.opacities[r.id] < 0.99) hidden++;
+    }
+  }
+  function report() {
+    return {
+      mode: middle ? "middle" : "palm",
+      maximum_px: maximum,
+      hidden,
+      worst,
+      hands: hands.map((r) => ({
+        vertex: r.marker,
+        presses: r.taps.length,
+        checked: r.seen.size,
+        samples: r.samples,
+      })),
+      passed:
+        !hidden &&
+        maximum <= 0.001 &&
+        hands.every((r) => r.taps.length === r.seen.size),
+    };
+  }
+  return { measure, report };
+}
+
 export async function contactSurfaces(world, textures, requests) {
   const { pose } = world;
   const { gl, hands, d, layer, surface, down } = await handMasks(

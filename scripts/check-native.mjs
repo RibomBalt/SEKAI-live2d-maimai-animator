@@ -35,6 +35,18 @@ async function audit({ song, events, shots, textures }) {
     origin - d.vertexPositions[i][2 * j + 1] * scale,
   ];
   const palms = () => hands.map((i, h) => at(i, config.arms[h].vertex));
+  // Read the second Core model independently. The reference changes
+  // with the actual finger spread encoded in the motion, never the chart.
+  function contacts() {
+    if (config.button_contact !== "middle") return palms();
+    return palms().map((xy, h) => {
+      const g = p.values[ids["ParamFinger" + "RL"[h]]];
+      if (g >= -4) return xy;
+      const pad = at(hands[h], config.arms[h].middle_vertex);
+      if (g <= -8) return pad;
+      return xy.map((v, i) => v + ((pad[i] - v) * (-4 - g)) / 4);
+    });
+  }
   const dist = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
   const set = (name, v) => {
     p.values[ids[name]] = v;
@@ -267,7 +279,7 @@ async function audit({ song, events, shots, textures }) {
   for (const t of [...times].sort((a, b) => a - b)) {
     direct(t);
     const live = demo.pose(t),
-      rawPalms = palms();
+      rawPalms = contacts();
     for (let h = 0; h < 2; h++)
       maximum = Math.max(maximum, dist(rawPalms[h], live[h]));
     if (!frameTimes.has(t) && !shots.includes(t)) continue;

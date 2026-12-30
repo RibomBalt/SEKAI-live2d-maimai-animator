@@ -55,14 +55,27 @@ export function loadModel(buffer, arms) {
     return matches[0];
   });
   if (hands[0] === hands[1]) throw Error("Both arms use the same palm");
-  function palms(raised = []) {
+  const spread = ["R", "L"].map((h) => p.ids.indexOf("ParamFinger" + h));
+  // ParamFinger is present in motion3 even with body motion disabled.
+  // -4 and above keep a broad palm. The pad is planted by -8.
+  function fingerWeight(h) {
+    return Math.min(1, Math.max(0, (-p.values[spread[h]] - 4) / 4));
+  }
+  function reference(v, h, middle) {
+    const arm = arms[h];
+    const a = 2 * arm.vertex;
+    const w = middle && arm.middle_vertex != null ? fingerWeight(h) : 0;
+    if (!w) return [v[a], v[a + 1]];
+    const b = 2 * arm.middle_vertex;
+    return [v[a] + w * (v[b] - v[a]), v[a + 1] + w * (v[b + 1] - v[a + 1])];
+  }
+  function palms(raised = [], middle = false) {
     return hands.map((i, h) => {
       if (!raised[h] && d.opacities[i] < 0.99) throw Error("Palm mesh hidden");
-      const offset = 2 * arms[h].vertex;
-      return Array.from(d.vertexPositions[i].subarray(offset, offset + 2));
+      return reference(d.vertexPositions[i], h, middle);
     });
   }
-  return { model, moc, set, palms, hands, pivot };
+  return { model, moc, set, palms, hands, pivot, reference, fingerWeight };
 }
 export function calibrate(buffer, arms) {
   const { model, set, palms, hands } = loadModel(buffer, arms);
@@ -102,7 +115,7 @@ export function calibrate(buffer, arms) {
     grid,
     arms,
     meshes: hands.map((i) => model.drawables.ids[i]),
-    unit: measureUnit(model, set, palms, ranges, hands),
+    unit: measureUnit(model, set, palms, ranges, hands, arms),
     posture: measurePosture(model, set, palms, arms, ranges),
   };
 }
@@ -111,7 +124,7 @@ export function calibrate(buffer, arms) {
 // model space. Arm2=45 turns the lower link by half a revolution. Arm1=60
 // turns both links by 60 degrees about the shoulder. Neither depends on
 // the chart or the size of the cabinet.
-function measureUnit(model, set, palms, ranges, hands) {
+function measureUnit(model, set, palms, ranges, hands, arms) {
   const required = [
     [-50, 60],
     [0, 50],
@@ -143,8 +156,10 @@ function measureUnit(model, set, palms, ranges, hands) {
     const palm = pulse(0, 0, 32);
     const open = hands.map((i) => model.drawables.vertexPositions[i].slice());
     pulse(0, 0, -30);
-    const hand_length = hands.map((id, h) => {
-      const [x, y] = pivot(open[h], model.drawables.vertexPositions[id]);
+    const pivots = hands.map((id, h) =>
+      pivot(open[h], model.drawables.vertexPositions[id]),
+    );
+    const hand_length = pivots.map(([x, y], h) => {
       return Math.hypot(palm[h][0] - x, palm[h][1] - y);
     });
     const q = pulse(),
@@ -166,21 +181,56 @@ function measureUnit(model, set, palms, ranges, hands) {
     const knot =
       Math.round((100 * (v - s - 20 * slope)) / ((t - s) / 5 - slope)) / 100;
     if (!(knot > 5 && knot < 17)) return null;
-    const wrists = Array.from({ length: 17 }, (_, i) =>
+    // Sample the two markers on the same evaluated mesh. Neither a
+    // guessed finger length nor the nominal texture pivot is accurate
+    // when wrist flexion and finger splay change together.
+    const finger = arms.every((a) => a.middle_vertex != null);
+    const measurements = Array.from({ length: 17 }, (_, i) =>
       [0, knot, 20].map((r) =>
-        [-10, 0, 10].map((g) => pulse(0, 0, i - 12, 0, r, g)),
+        [-10, 0, 10].map((g) => {
+          const palm = pulse(0, 0, i - 12, 0, r, g);
+          if (!finger) return { palm };
+          const pad = hands.map((id, h) => {
+            const v = model.drawables.vertexPositions[id],
+              k = 2 * arms[h].middle_vertex;
+            return [v[k], v[k + 1]];
+          });
+          return { palm, pad };
+        }),
       ),
     );
-    return q.map((_, h) => ({
-      shoulder: shoulder[h],
-      hand_length: hand_length[h],
-      elbow: elbow[h],
-      near: near[h],
-      knot,
-      wrists: wrists.map((t) =>
-        t.map((z) => z.map((pair) => pair[h].map((x, i) => x - elbow[h][i]))),
-      ),
-    }));
+    return hands.map((_, h) => {
+      function relative(marker) {
+        return measurements.map((t) =>
+          t.map((z) =>
+            z.map((row) => row[marker][h].map((x, i) => x - elbow[h][i])),
+          ),
+        );
+      }
+      // Express the displacement in the local wrist-palm frame,
+      // mirrored for the left hand. Wrist = -5, forearm fully extended.
+      const offsets = finger
+        ? measurements[7][0].map(({ palm, pad }) => {
+            const [x, y] = palm[h].map((v, i) => v - pivots[h][i]);
+            const length = Math.hypot(x, y);
+            const [a, b] = pad[h].map((v, i) => v - palm[h][i]);
+            return [
+              (x * a + y * b) / length,
+              ((h ? -1 : 1) * (y * a - x * b)) / length,
+            ];
+          })
+        : undefined;
+      return {
+        shoulder: shoulder[h],
+        hand_length: hand_length[h],
+        elbow: elbow[h],
+        near: near[h],
+        knot,
+        wrists: relative("palm"),
+        middle: finger ? relative("pad") : undefined,
+        offsets,
+      };
+    });
   } finally {
     p.values.set(saved);
     model.update();

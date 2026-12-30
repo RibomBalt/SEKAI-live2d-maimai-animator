@@ -8,8 +8,8 @@ bone position or corrective offset needs to be stored outside motion3.
 from cmath import phase, rect
 from math import acos, asin, ceil, degrees, pi, radians, sqrt
 
-from .articulation import ease, smooth
-from .elbows import ElbowPath, heading
+from .articulation import ease, finger_weight, smooth
+from .elbows import MAX_ANGLE, ElbowPath, heading
 from .ik import Arm
 
 
@@ -49,6 +49,13 @@ class UnitArm(Arm):
         self.wrists = [
             [[local(q) for q in finger] for finger in row] for row in measured["wrists"]
         ]
+        self.middle = None
+        if config.button_contact == "middle":
+            self.middle = [
+                [[local(q) for q in finger] for finger in row]
+                for row in measured["middle"]
+            ]
+            self.offsets = [complex(*p) for p in measured["offsets"]]
         self.short = abs(self.near)
         self.long = abs(self.upper)
         self.reach = min(abs(row[0][1]) for row in self.wrists) - 1
@@ -71,7 +78,7 @@ class UnitArm(Arm):
         x, y = q.real, q.imag
         return min(self.long, max(self.short, y + sqrt(max(0, self.reach**2 - x * x))))
 
-    def prepare(self, points, duration):
+    def prepare(self, points, duration, lower=None):
         """Shorten the upper arm before a high reach, relax it afterwards."""
         # The motion clock is rounded to seven decimals. A fractional
         # tail within plan.frames' endpoint tolerance is the final frame,
@@ -95,7 +102,12 @@ class UnitArm(Arm):
         # two link lengths again after blending the elbow preferences.
         self.angles = smooth([self.preferred(q, l) for q, l in zip(path, cap)], 4)
         base = [rect(l, angle) for l, angle in zip(self.bounds, self.angles)]
-        joints = ElbowPath(self, path).fit(base)
+        radii = (
+            [tuple(map(abs, lower(min(i / 60, duration)))) for i in range(len(path))]
+            if lower
+            else None
+        )
+        joints = ElbowPath(self, path, radii).fit(base)
         self.bounds = list(map(abs, joints))
         self.angles = list(map(heading, joints))
 
@@ -109,10 +121,32 @@ class UnitArm(Arm):
         i = min(15, int(wrist + 12))
         j = int(finger >= 0)
         w, f = wrist + 12 - i, finger / 10 + 1 - j
-        return [
-            mix(mix(a[j], a[j + 1], f), mix(b[j], b[j + 1], f), w)
-            for a, b in zip(self.wrists[i], self.wrists[i + 1])
-        ]
+
+        def measure(table):
+            return [
+                mix(mix(a[j], a[j + 1], f), mix(b[j], b[j + 1], f), w)
+                for a, b in zip(table[i], table[i + 1])
+            ]
+
+        values = measure(self.wrists)
+        weight = self.contact_weight(finger)
+        if weight:
+            return [mix(a, b, weight) for a, b in zip(values, measure(self.middle))]
+        return values
+
+    def contact_weight(self, finger):
+        if self.middle is None:
+            return 0
+        return finger_weight(finger)
+
+    def contact_vector(self, finger):
+        w = self.contact_weight(finger)
+        return (
+            self.hand_length
+            + w * mix(self.offsets[0], self.offsets[1], max(0, 1 + finger / 10))
+            if w
+            else self.hand_length
+        )
 
     def pose(self, target, t=0, wrist=-5, finger=0, lift=0):
         q = self.relative(target)
@@ -121,6 +155,8 @@ class UnitArm(Arm):
         length = self.extension_limit(q)
         if self.bounds:
             length = min(length, sample(self.bounds, t))
+        if self.contact_weight(finger):
+            length = self.required(q, length, lo)
         # Constrain the elbow to the intersection of the upper-arm circle
         # with the reachable annulus of the forearm. Follow the outward
         # branch, including during a pass directly over the shoulder.
@@ -128,6 +164,19 @@ class UnitArm(Arm):
         direction -= radians(2) * lift
         direction = self.clamp_direction(q, length, direction, lo, hi)
         return self.parameters(q, length, direction, wrist, full, mid, short, t)
+
+    def required(self, q, length, lo):
+        """Keep room to fold the lower arm behind a fingertip near the shoulder.
+
+        At least one end of the permitted shoulder sector must be
+        outside the inner circle. Solve for the first such length.
+        """
+        outward = rect(1, MAX_ANGLE)
+        dot = min((q * outward.conjugate()).real, q.imag)
+        r = dot * dot + (lo + 1.5) ** 2 - abs(q) ** 2
+        if r > 0 and abs(q) < lo + 1.5:
+            return min(self.long, max(length, dot + sqrt(r)))
+        return length
 
     @staticmethod
     def clamp_direction(q, length, direction, lo, hi):
@@ -145,7 +194,7 @@ class UnitArm(Arm):
             if direction - a > pi:
                 a += 2 * pi
             if abs(direction - a) < nearest:
-                direction = a + nearest if a + nearest < radians(192) else a - nearest
+                direction = a + nearest if a + nearest < MAX_ANGLE else a - nearest
             direction = max(a - farthest, min(a + farthest, direction))
         return direction
 

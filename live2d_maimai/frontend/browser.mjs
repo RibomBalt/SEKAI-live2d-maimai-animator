@@ -102,7 +102,9 @@ try {
             )
           : null;
         const result = await page.evaluate(
-          ({ times, low }) => {
+          async ({ times, low }) => {
+            const { buttonAudit } = await import("/contact.js");
+            const buttons = buttonAudit(demo);
             const { pose, motion, rig } = demo,
               p = rig.model.parameters;
             const lower = [],
@@ -142,6 +144,7 @@ try {
             for (const t of times) {
               const palms = pose(t).flat();
               samples.push(palms);
+              buttons.measure(t, palms);
               if (rig.joints && marks.has(t))
                 lower.push([
                   t,
@@ -230,6 +233,7 @@ try {
             }
             return {
               samples,
+              buttons: buttons.report(),
               brushes: demo.brushes,
               lower,
               drift,

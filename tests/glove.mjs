@@ -48,3 +48,49 @@ const track = [
 ];
 for (const t of [1, 1.5, 2]) assert.equal(onGlass(track, t), true);
 for (const t of [0.999, 2.01, 3]) assert.equal(onGlass(track, t), false);
+
+// The audit must read the actual hand meshes. A plausible control track
+// with an offset or invisible finger cannot stand in for painted contact.
+import { buttonAudit } from "../live2d_maimai/frontend/contact.js";
+
+function keyCheck(mode = "middle", opacity = 1) {
+  const binding = { vertex: 0, middle_vertex: 1 };
+  const config = {
+    arms: [binding, binding],
+    button_contact: mode,
+    cabinet: { body_scale: 10, body_origin_y: 400 },
+  };
+  const hand_states = {
+    R: [
+      [1, 1, "tap"],
+      [1.2, 1.8, "tap"],
+    ],
+    L: [[1, 1.4, "touch"]],
+  };
+  const rig = {
+    hands: [0, 1],
+    projected: [[5, -1, 5, 2], []],
+    model: { drawables: { opacities: [opacity, 1] } },
+  };
+  return buttonAudit({ data: { config, hand_states }, rig });
+}
+
+for (const [mode, y] of [
+  ["middle", 380],
+  ["palm", 410],
+]) {
+  const probe = keyCheck(mode);
+  probe.measure(1, [1010, y]);
+  assert.equal(probe.report().passed, false);
+  probe.measure(1.1, [0, 0]);
+  probe.measure(1.3, [1010, y]);
+  assert.equal(probe.report().passed, true);
+  probe.measure(1.7, [1010, y + 5]);
+  assert.equal(probe.report().passed, false);
+  assert.equal(probe.report().maximum_px, 5);
+}
+const hiddenKey = keyCheck("middle", 0);
+hiddenKey.measure(1, [1010, 380]);
+hiddenKey.measure(1.3, [1010, 380]);
+assert.equal(hiddenKey.report().passed, false);
+assert.equal(hiddenKey.report().hidden, 2);

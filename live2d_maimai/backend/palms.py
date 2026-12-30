@@ -2,11 +2,11 @@
 
 from bisect import bisect_left, bisect_right
 from cmath import rect
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from math import ceil, radians
 
-from .articulation import Linear
+from .articulation import Linear, finger_weight
 from .hands import paired_rails
 
 # Local pixels at the calibrated hand_scale, x towards the fingertips,
@@ -122,7 +122,18 @@ def constraints(base, z, angles, scale):
     """
     shapes, pads = zip(*(outline(h, a, scale) for h, a in enumerate(angles)))
     n, need = separating_axis(shapes, base[1] - base[0])
-    if abs((base[1] - base[0]).imag) < 15 and abs(angles[0] - angles[1]) < 8:
+    # Adjacent diagonal diameters exchange vertical order at C. The
+    # nearest separating edge flips just before that instant, and
+    # interpolating the two safe poses would pass through the other
+    # glove. Maintain horizontal separation throughout the exchange.
+    through_center = (
+        max(map(abs, z)) < 96 * scale
+        and abs((base[1] - base[0]).imag) < 92 * scale
+        and abs(angles[0] - angles[1]) < 20
+    )
+    if through_center or (
+        abs((base[1] - base[0]).imag) < 15 and abs(angles[0] - angles[1]) < 8
+    ):
         n = 1 if base[1].real > base[0].real else -1
         need = (
             5
@@ -246,6 +257,18 @@ def adjust(guides, passes, headings, radius, hand_scale):
     angles = [tuple(a(t) for a in headings) for t in times]
     scale = hand_scale / 1830
     shifts = fit(points, targets, angles, scale)
+    if abs(targets[0][0] - targets[0][1]) < 0.1:
+        for h, a in enumerate(headings):
+            grip = getattr(a, "grip", None)
+            if not grip or grip(first) > -7.99 or abs(points[0][h] - targets[0][h]) > 1:
+                continue
+            for i, t in enumerate(times):
+                w = finger_weight(grip(t))
+                if not w and t > first + 0.034:
+                    break
+                shift = list(shifts[i])
+                shift[h] += w * (targets[i][h] - points[i][h] - shift[h])
+                shifts[i] = tuple(shift)
     shifts[0] = shifts[-1] = (0j, 0j)
 
     def move(t, h):
@@ -262,15 +285,26 @@ def adjust(guides, passes, headings, radius, hand_scale):
     ]
 
 
-def steer(arms, paths, axes, config):
+@dataclass(frozen=True, slots=True)
+class Heading:
+    axis: Linear
+    wrist: Linear
+    grip: Linear | None
+    replay: bool = False
+
+    def __call__(self, t):
+        # After baking, Arm7 stores length and Arm3 stores -9 - bend.
+        bend = -9 - self.wrist(t) if self.replay else self.wrist(t)
+        return 2.5 * self.axis(t) - 45 + bend
+
+
+def steer(arms, paths, axes, config, grips=None):
     """Offset palm centers inside their slide interval only, before native IK."""
 
-    def heading(channels):
-        axis = Linear(channels[8])
-        bend = Linear(channels[7])
-        return lambda t: axis(t) * 2.5 - 45 + bend(t)
-
-    headings = [heading(a) for a in axes]
+    headings = [
+        Heading(Linear(a[8]), Linear(a[7]), g)
+        for a, g in zip(axes, grips or [None, None])
+    ]
     for jobs in paired_rails(arms):
         guides = adjust(
             [q.note for q in jobs],
@@ -287,7 +321,7 @@ def steer(arms, paths, axes, config):
                 path[j] = t, guide.at(t)
 
 
-def replay_angles(motion):
+def replay_angles(motion, middle=False):
     """Decode unit palm rotations without reading positions or plan metadata."""
 
     axes = {c["Id"]: c["Segments"] for c in motion["Curves"]}
@@ -296,9 +330,12 @@ def replay_angles(motion):
         s = axes[name]
         return Linear(zip(s[::3], s[1::3]))
 
-    def heading(hand):
-        flex = channel(f"ParamArm{hand}3")
-        axis = channel(f"ParamArm{hand}8")
-        return lambda t: 2.5 * axis(t) - 45 - 9 - flex(t)
-
-    return [heading(h) for h in "RL"]
+    return [
+        Heading(
+            channel(f"ParamArm{hand}8"),
+            channel(f"ParamArm{hand}3"),
+            channel(f"ParamFinger{hand}") if middle else None,
+            replay=True,
+        )
+        for hand in "RL"
+    ]
