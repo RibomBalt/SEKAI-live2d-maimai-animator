@@ -10,7 +10,7 @@ from .articulation import Linear
 
 # Local pixels at the calibrated hand_scale, x towards the fingertips,
 # y towards the thumb. Fit an outer envelope for separating the gloves and
-# small inscribed discs for contact. Final scoring uses real drawables.
+# overlapping discs for contact. Score the hull of each rendered glove.
 OUTLINE = (
     -53 - 10j,
     -49 - 21j,
@@ -32,6 +32,9 @@ PADS = (
     (8 + 37j, 20),
     (33 + 59j, 13),
     (40 + 69j, 6),
+    # Fill the web between thumb and index. A continuous glove can
+    # slide along this edge without snapping between two separate pads.
+    *((40 + 69j + (77 - 35j) * k / 6, 6 + 2 * k / 6) for k in range(1, 6)),
     (60 - 2j, 39),
     (80 - 4j, 41),
     (85 - 38j, 11),
@@ -168,8 +171,7 @@ def fit(points, targets, angles, scale):
     ):
         return mirrored(points, targets, angles, scale)
     rows = [constraints(p, z, a, scale) for p, z, a in zip(points, targets, angles)]
-    n = len(rows)
-    shifts = [(0j, 0j)] * n
+    shifts = [(0j, 0j)] * len(rows)
     for k in range(26):
         moved = [step(a, b) for (a, b), step in zip(shifts, rows)]
         moved[0] = moved[-1] = (0j, 0j)
@@ -204,21 +206,23 @@ def mirrored(points, targets, angles, scale):
         gap = max(margin - distance, 0)
         sag = max(0, -(rect(scale, radians(y)) * (118 + 35j)).imag)
         u = min(1, max(0, (gap - 38) / 65))
-        # Use a fingertip through the centre. Near the upper rim
-        # a vertical thumb already covers the narrowest approach.
-        # Switch earlier at an upper-rim crossing. At mid-screen the
-        # same bearing still needs the reach of the fingertips.
-        # Keep the fingers on a steep diameter or loop through the
-        # inner sensors. Switching to the thumb here leaves a gap
-        # between the two contact patches for a few milliseconds.
+        # Fingertips reach the middle of a steep diameter. At the
+        # upper rim the thumb can take over earlier. Blend the depth
+        # of the approach while keeping the two hands symmetric.
         upper = min(1, max(0, (-z[0].imag / scale - 205) / 75))
-        thumb = min(1, max(0, (-y - 66 + 8 * upper) / (6 - upper)))
-        sag *= u * u * (3 - 2 * u) * (1 - thumb * thumb * (3 - 2 * thumb))
+        thumb = min(1, max(0, (-y - 70 + 20 * upper) / 4))
+        sag += (7 * scale - sag) * thumb * thumb * (3 - 2 * thumb)
+        sag *= u * u * (3 - 2 * u)
         # A fresh strike spreads the fingers wider than a relaxed palm.
         # Reserve space on the high approach, tapering back to the
         # contact envelope before the rails actually meet.
-        opening = min(1, max(0, (distance / scale - 18) / 38))
-        margin += 12 * scale * upper * opening**2 * (3 - 2 * opening)
+        opening = min(1, max(0, (distance / scale - 5) / 25))
+        clearance = min(1, max(0, (-z[0].imag / scale - 140) / 65))
+        margin += (
+            scale
+            * clearance
+            * (3 * upper + (10 - 3 * upper) * opening**2 * (3 - 2 * opening))
+        )
         growth = max(margin - edge, 0) - min(
             max(0, edge - margin), max(0, edge - distance - 72)
         )

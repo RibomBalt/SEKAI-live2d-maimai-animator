@@ -1,6 +1,7 @@
 // Run after maimai batch and verify. The UI must work with an audio clock,
 // chart, model and editing modes, precise seeking and the real local HTTP server.
 import assert from "node:assert/strict";
+import "./glove.mjs";
 import {
   stateAt,
   brushEvents,

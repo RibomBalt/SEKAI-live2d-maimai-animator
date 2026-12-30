@@ -1,5 +1,6 @@
 // Rasterize the moving hand meshes with their actual texture alpha. Do not
 // accept fingers of the idle hand, the forearm, chart sprites or a UI dot.
+import { envelope, contactGap, onGlass, intersectionArea } from "./glove.js";
 import { renderer } from "./renderer.js";
 
 const half = 25,
@@ -27,23 +28,6 @@ function sample(gl, [x, y]) {
   };
 }
 
-// Distance to the nearest occupied pixel cell, capped one pixel beyond
-// the 24 px tolerance. A sensor inside the palm silhouette has zero gap.
-function gap(mask) {
-  let nearest = 25;
-  mask((_, dx, dy, alpha) => {
-    if (alpha >= 0.5)
-      nearest = Math.min(
-        nearest,
-        Math.hypot(
-          Math.max(0, Math.abs(dx) - 0.5),
-          Math.max(0, Math.abs(dy) - 0.5),
-        ),
-      );
-  });
-  return nearest;
-}
-
 async function handMasks({ rig, data }, textures) {
   const d = rig.model.drawables;
   const isolated = new Float32Array(d.count);
@@ -66,32 +50,71 @@ async function handMasks({ rig, data }, textures) {
     for (const id of ids) isolated[id] = d.opacities[id];
     draw();
   }
+  const { cabinet: cam, origin_y, scale } = data.config;
+  const zoom = cam?.body_scale ?? scale,
+    origin = cam?.body_origin_y ?? origin_y;
+  const p = rig.model.parameters;
+  const depth = ["R", "L"].map((h) => p.ids.indexOf("ParamArm" + h + "9"));
+  const down = (h) => depth[h] < 0 || Math.abs(p.values[depth[h]]) <= 0.002;
+
   function bounds(ids) {
     let x0 = 1920,
       y0 = 1080,
       x1 = 0,
       y1 = 0;
-    const cam = data.config.cabinet;
     for (const i of ids) {
       if (!(d.dynamicFlags[i] & 1) || d.opacities[i] < 0.001) continue;
-      const v = rig.projected[i];
+      const v = rig.projected?.[i] ?? d.vertexPositions[i];
       for (let j = 0; j < v.length; j += 2) {
-        const x = 960 + cam.body_scale * v[j],
-          y = cam.body_origin_y - cam.body_scale * v[j + 1];
+        const x = 960 + zoom * v[j],
+          y = origin - zoom * v[j + 1];
         x0 = Math.min(x, x0);
         x1 = Math.max(x, x1);
         y0 = Math.min(y, y0);
         y1 = Math.max(y, y1);
       }
     }
-    return [Math.floor(x0), Math.floor(y0), Math.ceil(x1), Math.ceil(y1)];
+    return [
+      Math.max(0, Math.floor(x0)),
+      Math.max(0, Math.floor(y0)),
+      Math.min(1920, Math.ceil(x1)),
+      Math.min(1080, Math.ceil(y1)),
+    ];
   }
-  return { gl, hands, d, layer, bounds };
+  function surface(ids) {
+    layer(ids);
+    const [x, y, r, b] = bounds(ids);
+    const width = r - x,
+      height = b - y;
+    if (width <= 0 || height <= 0) return { hull: [] };
+    const pixels = new Uint8Array(width * height * 4);
+    gl.readPixels(
+      x,
+      1080 - b,
+      width,
+      height,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      pixels,
+    );
+    return {
+      hull: envelope(pixels, x, b, width, height),
+      pixels,
+      x,
+      b,
+      width,
+      height,
+    };
+  }
+  return { gl, hands, d, layer, surface, down };
 }
 
 export async function contactSurfaces(world, textures, requests) {
   const { pose } = world;
-  const { gl, hands, d, layer, bounds } = await handMasks(world, textures);
+  const { gl, hands, d, layer, surface, down } = await handMasks(
+    world,
+    textures,
+  );
   const touches = [],
     visibility = [],
     rails = [];
@@ -103,11 +126,20 @@ export async function contactSurfaces(world, textures, requests) {
   };
   for (const { time, targets, strike, rails: checks } of requests) {
     const palms = pose(time);
+    const handsOnGlass = checks?.length
+      ? hands.map(
+          (_, h) => down(h) && onGlass(world.data.hand_states?.["RL"[h]], time),
+        )
+      : [];
+    const masks = hands.map((ids, h) =>
+      targets?.length || handsOnGlass[h] ? surface(ids) : { hull: [] },
+    );
     if (targets?.length) {
       const rows = targets.map(([index]) => [index, time]);
-      for (const ids of hands) {
-        layer(ids);
-        targets.forEach(([, x, y], i) => rows[i].push(gap(sample(gl, [x, y]))));
+      for (const { hull } of masks) {
+        targets.forEach(([, x, y], i) =>
+          rows[i].push(contactGap(hull, [x, y])),
+        );
       }
       touches.push(...rows);
     }
@@ -116,38 +148,21 @@ export async function contactSurfaces(world, textures, requests) {
       // A virtual guide dot or a raised glove cannot supply a contact.
       const [[x, y], [a, b]] = palms;
       const distance = Math.hypot(x - a, y - b);
-      if (separation.closest_px == null || distance < separation.closest_px)
+      const bothDown = handsOnGlass.every(Boolean);
+      if (
+        bothDown &&
+        (separation.closest_px == null || distance < separation.closest_px)
+      )
         separation.closest_px = distance;
-      const [[l, t, r, u], [l2, t2, r2, u2]] = hands.map(bounds);
-      const left = Math.max(l, l2),
-        top = Math.max(t, t2),
-        w = Math.min(r, r2) - left,
-        h = Math.min(u, u2) - top;
-      let first = null,
-        area = 0;
-      const errors = checks.map(() => 25);
-      for (const ids of hands) {
-        layer(ids);
-        for (const [k, [, px, py]] of checks.entries())
-          errors[k] = Math.min(errors[k], gap(sample(gl, [px, py])));
-        if (w > 0 && h > 0) {
-          const bytes = new Uint8Array(4 * w * h);
-          gl.readPixels(
-            left,
-            1080 - top - h,
-            w,
-            h,
-            gl.RGBA,
-            gl.UNSIGNED_BYTE,
-            bytes,
-          );
-          if (first) {
-            for (let i = 3; i < bytes.length; i += 4)
-              if (first[i] >= 128 && bytes[i] >= 128) area++;
-          } else first = bytes;
-        }
-      }
-      separation.samples++;
+      const area = bothDown ? intersectionArea(...masks) : 0;
+      const errors = checks.map(([, px, py]) =>
+        Math.min(
+          ...masks.map(({ hull }, h) =>
+            handsOnGlass[h] ? contactGap(hull, [px, py]) : 25,
+          ),
+        ),
+      );
+      if (bothDown) separation.samples++;
       if (area > 0) {
         separation.overlap++;
         if (area > separation.peak_pixels) {
@@ -204,16 +219,15 @@ export async function measureBrushes(world, textures) {
   const { data, pose, rig } = world;
   if (!data.hand_states || !rig.armLayers) return [];
   const { brushEvents } = await import("./track.js");
-  const { gl, hands, layer } = await handMasks(world, textures);
+  const { gl, hands, surface, down } = await handMasks(world, textures);
   const {
     center: [cx, cy],
     radius,
   } = data.config;
-  const p = rig.model.parameters;
-  const depth = ["R", "L"].map((h) => p.ids.indexOf("ParamArm" + h + "9"));
   const measure = [];
   let time = null,
     palms,
+    hull,
     painted = -1;
   function covered(t, side, [, x, y]) {
     const h = side === "R" ? 0 : 1;
@@ -222,25 +236,15 @@ export async function measureBrushes(world, textures) {
       time = t;
       painted = -1;
     }
-    if (depth[h] >= 0 && p.values[depth[h]] > 0.002) return false;
+    if (!down(h)) return false;
     const u = cx + x * radius,
       v = cy + y * radius;
     if (Math.hypot(palms[h][0] - u, palms[h][1] - v) > 180) return false;
     if (painted !== h) {
-      layer(hands[h]);
+      hull = surface(hands[h]).hull;
       painted = h;
     }
-    const rgba = new Uint8Array(4);
-    gl.readPixels(
-      Math.floor(u),
-      1079 - Math.floor(v),
-      1,
-      1,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      rgba,
-    );
-    return rgba[3] >= 128;
+    return contactGap(hull, [u, v]) === 0;
   }
   for (const [index, n] of data.notes.entries()) {
     if (!n.slide) continue;
