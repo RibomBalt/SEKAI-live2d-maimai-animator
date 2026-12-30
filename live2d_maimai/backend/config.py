@@ -187,6 +187,7 @@ class Movement(Strict):
     alternation_interval_ms: float = Field(
         default=DEFAULT_ALTERNATION_MS, ge=24, le=250
     )
+    axis_alignment: float = Field(default=1, ge=0, le=2)
     anticipation: float = Field(default=1.35, ge=0, le=2)
     follow_through: float = Field(default=1.28, ge=0, le=2)
 

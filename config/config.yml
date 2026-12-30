@@ -18,6 +18,8 @@ movement:
   jack_interval_ms: 93.8
   # Prefer alternating hands on quick reversals, including a final HOLD.
   alternation_interval_ms: 140
+  # Follow sustained diagonals in the two contact tracks with waist and shoulders.
+  axis_alignment: 1.0
   anticipation: 1.35
   follow_through: 1.28
 # Broad closed-mouth smile. Use expressions: false to disable the entire layer.

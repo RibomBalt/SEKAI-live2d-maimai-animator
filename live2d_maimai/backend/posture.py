@@ -4,7 +4,7 @@ from bisect import bisect_left, bisect_right
 from itertools import pairwise
 from math import ceil, cos, exp, pi
 
-from .articulation import smooth
+from .articulation import ease, smooth
 from .config import DEFAULT_SWEEP_MS
 from .plan import frames
 from .sweeps import accents
@@ -221,3 +221,106 @@ def limit_reach(stage, paths, arms):
         (t, w * x, w * y, p, e, a, *(w * z for z in extra))
         for (t, x, y, p, e, a, *extra), w in zip(stage, weights)
     ]
+
+
+def paired_contacts(arms):
+    """Read the line between two simultaneous contacts in screen space.
+
+    A held key can support several taps. Sample sustained pairs as well,
+    but don't infer an axis from the position of an idle or lifted hand.
+    """
+    first, second = ([q for q in arm if not q.idle] for arm in arms)
+    j = 0
+    for a in first:
+        while j < len(second) and second[j].end < a.start - 1e-6:
+            j += 1
+        for i in range(j, len(second)):
+            b = second[i]
+            if b.start > a.end + 1e-6:
+                break
+            start = max(a.start, b.start)
+            end = min(a.end, b.end)
+            count = max(1, ceil((end - start) * 5))
+            for step in range(count + 1 if end > start + 0.1 else 1):
+                t = start + (end - start) * step / count
+                x, y = (
+                    q.note.at(t) if q.note and q.end > q.start else q.first
+                    for q in (a, b)
+                )
+                line = y - x
+                size = abs(line)
+                if size < 0.28:
+                    continue
+                # sin(2θ) is signed and invariant under hand exchange.
+                incline = 2 * line.real * line.imag / size**2
+                yield t, incline * ease((size - 0.28) / 0.36)
+
+
+def diagonal_phrases(arms):
+    """Pool a repeated diagonal into one stance, including delayed slides."""
+    group = []
+    for t, v in paired_contacts(arms):
+        # A slide tail level with the intervening tap carries no tilt
+        # information. In particular its signed round-off must not
+        # split one of two otherwise mirrored runs.
+        if abs(v) < 0.45:
+            continue
+        if group and (t - group[-1][0] > 0.68 or v * group[-1][1] < 0):
+            yield from stance(group)
+            group = []
+        if not group or t - group[-1][0] > 0.055:
+            group.append((t, v))
+    yield from stance(group)
+
+
+def stance(group):
+    if len(group) < 3:
+        return
+    a, b = group[0][0], group[-1][0]
+    strength = ease((b - a - 0.36) / 0.60)
+    if strength:
+        yield a, b, strength * sum(x for _, x in group) / len(group)
+
+
+def align_shoulders(stage, arms, gain):
+    """Hold the average shoulder line across a diagonal phrase.
+
+    Cross-fade opposing stances before the next pair lands. Wheel and
+    full-turn choreography can take over this pose further downstream.
+    """
+    if not gain:
+        return
+    target = [0.0] * len(stage)
+    for start, end, amount in diagonal_phrases(arms):
+        for i in range(
+            max(0, int((start - 0.52) * 30)), min(len(stage), ceil((end + 0.45) * 30))
+        ):
+            t = stage[i][0]
+            influence = ease((t - start + 0.52) / 0.47) * ease((end + 0.45 - t) / 0.4)
+            target[i] += gain * influence * amount
+    for i, w in enumerate(smooth(target, 4)):
+        if not w:
+            continue
+        t, lean, y, pressure, energy, pulse, yaw, x, breath, right, left = stage[i]
+        weight = min(1, abs(w)) * ease(t / 0.4) * ease((stage[-1][0] - t) / 0.48)
+        side = 1 if w > 0 else -1
+        # Keep the feet planted. The spine inclines toward the low
+        # shoulder, with the hips partway back under the centre of mass.
+        lean += weight * (side * 5.4 - 0.78 * lean)
+        yaw += weight * (side * 4.5 - 0.70 * yaw)
+        x += weight * (-side * 0.85 - 0.60 * x)
+        y -= weight * 0.84
+        shoulders = side * 3.15 * weight
+        stage[i] = (
+            t,
+            max(-7, min(7, lean)),
+            max(-9.65, y),
+            pressure,
+            energy,
+            pulse,
+            max(-9.5, min(9.5, yaw)),
+            x,
+            breath,
+            max(-9.5, min(9.5, right + shoulders)),
+            max(-9.5, min(9.5, left - shoulders)),
+        )

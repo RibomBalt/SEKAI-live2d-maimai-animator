@@ -448,6 +448,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
             candidate = list(
                 dynamics.weight_shift(candidate, drives, duration, support)
             )
+            posture.align_shoulders(candidate, arms, config.movement.axis_alignment)
             sweeps.counterbalance(candidate, wheels, config.movement)
             sweeps.turn_body(candidate, turns, config.movement)
         stage = (
