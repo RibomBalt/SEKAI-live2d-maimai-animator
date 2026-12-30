@@ -19,6 +19,16 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["live2d_maimai*"]
+exclude = [
+    "tmp*",
+    "artifacts*",
+    "public*",
+    "maimai-assets*",
+    "tests*",
+    "docs*",
+    "scripts*",
+    "node_modules*",
+]
 
 [tool.setuptools.package-data]
 "live2d_maimai.frontend" = ["*.js", "*.mjs", "*.html", "*.css", "export/*.mjs"]
