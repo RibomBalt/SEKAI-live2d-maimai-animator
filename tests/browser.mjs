@@ -894,10 +894,11 @@ try {
   await page.selectOption("#inspect", { label: exchange.label });
   // The trajectories meet, but the two rendered palms stay apart.
   const spacing = await distance();
-  // The calibrated V2 thumb pads meet the crossing while the two
-  // centres remain 186.93 px apart. WebGL rail verification separately
-  // checks the two alpha masks for actual overlap on every sample.
-  assert.ok(Math.abs(spacing - 186.93) < 1, String(spacing));
+  // V2 thumb-side clearance at the upper rim includes 3 px on
+  // each hand beyond the original 93.465 px envelope. The WebGL rail
+  // check also tests the two alpha masks at every sample.
+  const halfSpan = 93.465 + 3;
+  assert.ok(Math.abs(spacing - 2 * halfSpan) < 1, String(spacing));
   assert.match(await page.textContent("#metrics"), /沿原侧返回/);
   const short = feeds.filter(
     (r) => Number(r.time) > 120.71 && Number(r.time) < 120.81,
