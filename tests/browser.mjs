@@ -156,6 +156,17 @@ assert.deepEqual(
   ),
   [],
 );
+// A pair may converge only on its final leg. A different hand can
+// legitimately brush the approach before the shared interval begins.
+const common = { R: [[2, 3, "touch", 1.5, "8-7", [[1.5, "2-7", 2.5]]]] };
+assert.deepEqual(
+  brushEvents(lane, common, 60, (t, h, [, x]) => t < 2.1 && x <= 0.3),
+  [[2, 2.3, "R"]],
+);
+assert.deepEqual(
+  brushEvents(lane, common, 60, (t) => t >= 2.5),
+  [],
+);
 // Expose a complete brush to the verifier instead of hiding the last pixel.
 assert.deepEqual(
   brushEvents(lane, { R: [[1.1, 2.1, "touch"]] }, 60, () => true),

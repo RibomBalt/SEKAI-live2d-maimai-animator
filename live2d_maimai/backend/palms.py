@@ -7,6 +7,7 @@ from itertools import pairwise
 from math import ceil, radians
 
 from .articulation import Linear
+from .hands import paired_rails
 
 # Local pixels at the calibrated hand_scale, x towards the fingertips,
 # y towards the thumb. Fit an outer envelope for separating the gloves and
@@ -270,16 +271,7 @@ def steer(arms, paths, axes, config):
         return lambda t: axis(t) * 2.5 - 45 + bend(t)
 
     headings = [heading(a) for a in axes]
-    groups = [
-        {
-            round(q.pair_start if q.pair_start is not None else q.start, 5): q
-            for q in tasks
-            if q.rail is not None
-        }
-        for tasks in arms
-    ]
-    for key in groups[0].keys() & groups[1].keys():
-        jobs = [g[key] for g in groups]
+    for jobs in paired_rails(arms):
         guides = adjust(
             [q.note for q in jobs],
             [q.rail for q in jobs],

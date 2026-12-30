@@ -3,7 +3,64 @@
 from math import cos, pi
 
 
-def hand_states(tasks, duration):
+def shared_tail(first, second, radius):
+    """First instant when two paired rails share the rest of their path.
+
+    Both have to finish at the same place and time. Walk *backwards*
+    over the union of the two polylines' knots. Between two knots the
+    separation is convex, so a bend away cannot be missed. Keep the
+    tolerance inside half the 24-pixel contact allowance.
+    """
+    a, b = first.rail, second.rail
+    if abs(a.end - b.end) > 1e-7 or abs(a.path[-1][1] - b.path[-1][1]) * radius > 0.1:
+        return None
+    start = max(a.start, b.start, first.ownership[-1][0], second.ownership[-1][0])
+    last = min(a.end, b.end)
+    if last <= start:
+        return None
+    marks = {start}
+    marks.update(t for rail in (a, b) for t, _ in rail.path if start < t < last)
+    for t in sorted(marks, reverse=True):
+        if abs(a.at(t) - b.at(t)) * radius > 12:
+            for _ in range(20):
+                mid = (t + last) * 0.5
+                if abs(a.at(mid) - b.at(mid)) * radius > 12:
+                    t = mid
+                else:
+                    last = mid
+            return last
+        last = t
+    return start
+
+
+def paired_rails(arms):
+    """Match coupled slides, including staggered starts and split strokes."""
+    groups = [
+        {
+            round(q.pair_start if q.pair_start is not None else q.start, 5): q
+            for q in arm
+            if q.rail is not None
+        }
+        for arm in arms
+    ]
+    for key in sorted(groups[0].keys() & groups[1].keys()):
+        yield groups[0][key], groups[1][key]
+
+
+def common_ends(arms, radius):
+    """Only tag simultaneous, actively covered terminal segments."""
+    tails = {}
+    for a, b in paired_rails(arms):
+        if not a.ownership or not b.ownership:
+            continue
+        start = shared_tail(a, b, radius)
+        if start is not None:
+            tails[id(a)] = (*b.ownership[-1][2:], start)
+            tails[id(b)] = (*a.ownership[-1][2:], start)
+    return tails
+
+
+def hand_states(tasks, duration, tails=None):
     """A tap is a point event. The open intervals in between are lifted."""
     states = []
     end = 0
@@ -27,8 +84,17 @@ def hand_states(tasks, duration):
         if q.ownership:
             for a, b, head, token in q.ownership:
                 state = [a, b, mode, head, token]
-                if q.co_owners:
-                    state.append(q.co_owners)
+                owners = q.co_owners
+                tail = tails.get(id(q)) if tails else None
+                if (
+                    tail
+                    and a <= tail[2] < b
+                    and tail[:2] != (head, token)
+                    and tail[:2] not in owners
+                ):
+                    owners = (*owners, tail)
+                if owners:
+                    state.append(owners)
                 states.append(state)
         else:
             states.append(event)
@@ -38,8 +104,9 @@ def hand_states(tasks, duration):
     return states
 
 
-def timeline(arms, duration):
-    return {side: hand_states(a, duration) for side, a in zip("RL", arms)}
+def timeline(arms, duration, radius=340):
+    tails = common_ends(arms, radius)
+    return {side: hand_states(a, duration, tails) for side, a in zip("RL", arms)}
 
 
 def breaks(tracks, duration):

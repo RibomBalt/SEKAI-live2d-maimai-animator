@@ -11,7 +11,7 @@ from live2d_maimai.backend.contact_states import (
     inspect_brushes,
     validate_tracks,
 )
-from live2d_maimai.backend.hands import breaks, hand_states, timeline
+from live2d_maimai.backend.hands import breaks, hand_states, shared_tail, timeline
 from live2d_maimai.backend.phrasing import windows
 from live2d_maimai.backend.plan import Task, arrange, crossing_cost
 from live2d_maimai.backend.strokes import designs, scheduled_paths
@@ -246,3 +246,51 @@ def test_a_raised_glove_cannot_win_a_subpixel_tie():
     motion["Curves"][1]["Segments"][1] = 0.7
     _, hits = assess([note], config, [1], {1: (z + 0.03, z + 0.04)}, motion=motion)
     assert contact_lift(motion, camera, hits)["maximum"] > 35
+
+
+@pytest.mark.parametrize("pattern", ("5v2[8:1]/7v2[8:1]", "1-5[8:1]/2-5[8:1]"))
+def test_shared_tail_begins_only_after_last_convergence(pattern):
+    notes = score(pattern)
+    arms, _ = arrange(notes, 4, traces=designs(notes, CFG))
+    a, b = [q.rail for arm in arms for q in arm if q.rail]
+    tracks = timeline(arms, 4)
+    rows = [q for tr in tracks.values() for q in tr if q[2] == "touch"]
+    assert len(rows) == 2
+    for row, peer in zip(rows, reversed(rows)):
+        [(head, token, since)] = row[5]
+        assert [head, token] == peer[3:5]
+        assert a.start < since < a.end
+        assert abs(a.at(since) - b.at(since)) * 340 <= 12
+        assert abs(a.at(since - 0.00001) - b.at(since - 0.00001)) * 340 > 12
+    idx = next(
+        i for i, n in enumerate(notes) if n.token == rows[1][4] and n.kind == "slide"
+    )
+    data = {"notes": [n.export() for n in notes]}
+
+    def check(t):
+        return inspect_brushes(
+            data, [{"index": idx, "events": [[t, t + 0.0002, "R"]]}], tracks
+        )
+
+    assert not check(since - 0.001)
+    assert check(since + 0.001)
+
+
+def test_rail_crossing_is_not_shared_ownership():
+    def stroke(path, begin=1):
+        rail = Note("slide", "1-5", "", path, 0)
+        task = Task.from_note(rail)
+        task.rail = rail
+        task.ownership = ((begin, rail.end, 0, "1-5"),)
+        return task
+
+    a = stroke([(1, 0j), (3, 1j)])
+    # First half coincides. A later bend in *only one* path splits them.
+    b = stroke([(1, 0j), (2, 0.5j), (2.5, 1 + 0.75j), (3, 1j)])
+    assert shared_tail(a, b, 300) == pytest.approx(3 - 0.5 * 12 / 300)
+    assert shared_tail(b, a, 150) == pytest.approx(3 - 0.5 * 12 / 150)
+    # Neither an open-ended near miss nor a later arrival qualifies.
+    assert shared_tail(a, stroke([(1, 0j), (3, 1.01j)]), 300) is None
+    assert shared_tail(a, stroke([(1, 0j), (3.001, 1j)]), 300) is None
+    # A handoff must transfer the new owner, never the earlier one.
+    assert shared_tail(a, stroke([(1, 0j), (3, 1j)], 2.99), 300) == 2.99

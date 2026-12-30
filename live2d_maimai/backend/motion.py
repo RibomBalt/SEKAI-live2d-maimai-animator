@@ -408,7 +408,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
     )
     round_holds(wheels, paths)
     transfers = list(rim_transfers(arms, paths)) if native else []
-    tracks = timeline(arms, duration)
+    tracks = timeline(arms, duration, config.radius)
     gestures_enabled = bool(
         depth
         and config.cabinet

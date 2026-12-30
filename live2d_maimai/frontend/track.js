@@ -96,17 +96,20 @@ export function brushEvents(n, states, radius, covered) {
       if (
         b < n.start - 1e-7 ||
         mode !== "touch" ||
-        (head === n.head && token === n.token) ||
-        owners?.some(([h, tag]) => h === n.head && tag === n.token)
+        (head === n.head && token === n.token)
       )
         continue;
+      // A shared tail belongs to both strokes only after convergence.
+      // Keep checking independent brushes on their different approaches.
+      const owner = owners?.find(([h, tag]) => h === n.head && tag === n.token);
+      const joined = owner ? (owner[2] ?? a) : Infinity;
       const x = Math.max(a, n.start),
-        y = Math.min(b, n.end);
-      if (y < x - 1e-7) continue;
+        y = Math.min(b, n.end, joined);
+      if (y < x - 1e-7 || x >= joined) continue;
       touches.push([x, hand]);
       for (let k = Math.floor(x * 120) + 1; k / 120 < y; k++)
         touches.push([k / 120, hand]);
-      if (y > x + 1e-7) touches.push([y, hand]);
+      if (y > x + 1e-7 && y < joined) touches.push([y, hand]);
     }
   }
   if (!touches.length) return [];
