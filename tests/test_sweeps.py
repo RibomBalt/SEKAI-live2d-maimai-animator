@@ -270,12 +270,20 @@ def test_crossed_wind_up_releases_into_a_lap_around_the_held_button(mirror):
             for t, z in paths[1 - h]
             if hold.start <= t <= hold.end
         )
-    bearings = [({8: [(i / 60, 0) for i in range(151)]}, None) for _ in arms]
+    bends = [(i / 60, -3 + i * 0.01) for i in range(151)]
+    bearings = [
+        ({7: bends.copy(), 8: [(i / 60, 0) for i in range(151)]}, None) for _ in arms
+    ]
     guard_holds([wheel], bearings)
+    # Leading with the elbow must not overwrite the relaxed wrist
+    # curve. This also covers a mirrored entry from the other side.
+    assert all(axes[7] == bends for axes, _ in bearings)
     lower, upper = [b[0][8] for b in bearings[:: 1 - 2 * h]]
     assert lower[60][1] < -18 and upper[60][1] > 36
     assert -46 < upper[80][1] * 2.5 - 45 < -39
     assert upper[74][1] == upper[80][1]
+    for axis in (lower, upper):
+        assert max(2.5 * abs(v - u) for (_, u), (_, v) in pairwise(axis[60:66])) < 17.6
     stage = [(i / 30, 0, 0, 0j, 1, 0, 0, 0, 0, 0, 0) for i in range(91)]
     counterbalance(stage, [wheel], Movement())
     before, crossing, after = stage[27], stage[33], stage[42]

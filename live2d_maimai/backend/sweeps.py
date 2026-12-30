@@ -335,7 +335,7 @@ def counterbalance(stage, wheels, movement):
                 if len(rest) == 3:
                     rest[1 + wheel.hand] += w * (2.2 - rest[1 + wheel.hand])
                     rest[2 - wheel.hand] += mix * (9.4 - rest[2 - wheel.hand])
-                height = -2 - brace(lean, yaw) - 1.65 * load
+                height = -1.35 - brace(lean, yaw) - 1.65 * load
             y += mix * (height - y)
             stage[k] = t, lean, y, pressure, energy, pulse, yaw, x, *rest
 

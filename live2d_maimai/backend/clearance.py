@@ -586,11 +586,13 @@ def release_entry(wheel, hold, bearings):
     """Unfold the two forearms on opposite sides of the crossed reach.
 
     Bearings are in each arm's local coordinates. Lead with the lower
-    elbow, then straighten both wrists over three rim intervals. Cap the
-    angular rate even when the hands cover a key in under two frames.
+    elbow. Unwind both arms over three rim intervals, preserving the
+    original relaxed wrist curves even on a two-frame key change.
     """
+    lower, upper = -103.5, 48
     max_speed = 1040
     speed = min(max_speed, 29 / wheel.period)
+    unwind = min(1050, 30 / wheel.period)
     start = wheel.pickup.start - 0.09 if wheel.pickup else wheel.start - wheel.windup
     for h, (axes, _) in enumerate(bearings):
         curve = axes[8]
@@ -610,18 +612,18 @@ def release_entry(wheel, hold, bearings):
                 if u > 6.5:
                     break
                 aim = (
-                    min(-15 if wheel.pickup else 0, -102 + 41 * phase)
+                    min(-15 if wheel.pickup else 0, lower + 41 * phase)
                     if d < 0
-                    else min(6, -102 + speed * d)
+                    else min(6, lower + speed * d)
                 )
                 mix *= ease((4.3 - max(phase, u)) / 1.15)
             else:
                 if d >= 0:
-                    aim = max(-44, 53 - min(1180, 33.3 / wheel.period) * d)
+                    aim = max(-44, upper - unwind * d)
                 elif wheel.pickup:
-                    aim = -71 + 96 * progress + 28 * ease(1 + d / 0.14)
+                    aim = -71 + 96 * progress + (upper - 25) * ease(1 + d / 0.14)
                 else:
-                    aim = max(-58, 53 - 40 * phase)
+                    aim = max(-58, upper - 40 * phase)
                 mix *= ease((hold.end + 0.11 - t) / 0.16)
             value = v + mix * ((aim + 45) / 2.5 - v)
             if h == wheel.hand and u > 2.8:
@@ -629,16 +631,3 @@ def release_entry(wheel, hold, bearings):
                 limit = max_speed * (t - prev) / 2.5
                 value = min(angle + limit, max(angle - limit, value))
             curve[j] = t, value
-
-        if h != wheel.hand:
-            # The wrist counter-rotates a few degrees while the forearm
-            # unfolds. Bend has its own sampling clock.
-            bends = axes.get(7, [])
-            lo = bisect_right(bends, wheel.start - 0.13, key=lambda row: row[0])
-            hi = bisect_left(bends, wheel.start + 0.21, key=lambda row: row[0])
-            for j in range(lo, hi):
-                t, v = bends[j]
-                d = t - wheel.start
-                target = -6.5 + 9.2 * max(0, min(1, d / 0.077))
-                weight = ease(min((d + 0.13) / 0.09, (0.21 - d) / 0.12))
-                bends[j] = t, v + weight * (target - v)
