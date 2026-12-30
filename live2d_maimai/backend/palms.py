@@ -33,9 +33,13 @@ PADS = (
     (8 + 37j, 20),
     (33 + 59j, 13),
     (40 + 69j, 6),
-    # Fill the web between thumb and index. A continuous glove can
-    # slide along this edge without snapping between two separate pads.
-    *((40 + 69j + (77 - 35j) * k / 6, 6 + 2 * k / 6) for k in range(1, 6)),
+    # Round the support between thumb and index within the glove's
+    # contact allowance. On a flat tangent, an infinitesimal change
+    # in wrist angle can flip the supporting point by a finger length.
+    *(
+        (40 + 69j + (77 - 35j) * u, 6 + 2 * u + 12 * u * (1 - u))
+        for u in (k / 6 for k in range(1, 6))
+    ),
     (60 - 2j, 39),
     (80 - 4j, 41),
     (85 - 38j, 11),

@@ -501,14 +501,14 @@ def paired(g, radius, *, meetings=()):
     )
     paths = [[], []]
     swaps = []
-    # A final diameter after a turn arrives next to a returning loop
-    # at a much steeper angle. At a low common key the inside fingertips
+    # A final diameter can converge with another incoming lane
+    # at a steep angle. At a low common key the inside fingertips
     # otherwise clear the other lane before the two strokes finish.
-    diameter_turn = any(
-        len(q.path) > 2 and abs(q.path[-2][1] + q.path[-1][1]) < 1e-5
+    diameter_finish = any(
+        len(q.path) >= 2 and abs(q.path[-2][1] + q.path[-1][1]) < 1e-5
         for q in (one, two)
     )
-    low_clearance = 16 if diameter_turn else 4
+    low_clearance = 16 if diameter_finish else 4
     for p, q in zip(a.passes, b.passes):
         # Preserve corners and densely sample bends at the meeting.
         steps = ceil((p.end - p.start) * 240)

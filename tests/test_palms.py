@@ -1,11 +1,19 @@
 """The contact solver may move the centre of a palm, never the scored rail."""
 
+from itertools import pairwise
 from math import isclose
 
 import pytest
 
 from live2d_maimai.backend.chart import parse
-from live2d_maimai.backend.palms import adjust, mirrored, outline, pull, separating_axis
+from live2d_maimai.backend.palms import (
+    adjust,
+    fit,
+    mirrored,
+    outline,
+    pull,
+    separating_axis,
+)
 from live2d_maimai.backend.strokes import delayed, designs
 
 CFG = {"slide_mode": "adaptive", "radius": 340, "cabinet": {"palm_slides": True}}
@@ -421,3 +429,38 @@ def test_opposed_loop_keeps_the_shallow_excursion_on_its_original_hand(
         assert near and all(z.real * side > 0 for z in near)
         assert guide.path[-1][1].real * side > 0
     assert saved == [n.export() for n in notes]
+
+
+@pytest.mark.parametrize("pair", ["7-4[8:1]/8-4[8:1]", "2-5[8:1]/1-5[8:1]"])
+def test_incoming_diameter_clears_a_low_shared_end_without_premature_contact(pair):
+    notes = parse(f"&first=1\n&inote_5=(185){{8}}{pair},E")[1]
+    a, b = designs(notes, CFG).values()
+    p, q = a.guides[0], b.guides[0]
+    assert a.source.end == b.source.end == p.end == q.end
+    assert a.source.at(p.end) == b.source.at(q.end)
+    # At the low rim both flat hands have to stay outside the common
+    # endpoint, with one fingertip reaching in from each side.
+    target = a.source.at(p.end)
+    assert p.at(p.end).real < target.real < q.at(q.end).real or (
+        q.at(q.end).real < target.real < p.at(p.end).real
+    )
+    assert abs(p.at(p.end) - q.at(q.end)) * 340 >= 295
+
+
+def test_near_tangent_glove_is_stable_under_baked_wrist_rounding():
+    # While two branches still share a rail, the inside edge rotates
+    # across the line between thumb and index. A small change to the
+    # second wrist must not send the first palm to the next fingertip.
+    pairs = [(-410.5 - 111j, -201.5 - 111j)] * 61
+    sensors = [(-306 - 111j,) * 2] * len(pairs)
+
+    def right(delta):
+        angles = [
+            (-66.86 - 0.342 * i, -63.04 - 0.067 * i + delta) for i in range(-30, 31)
+        ]
+        return [r for r, _ in fit(pairs, sensors, angles, 1)][8:-8]
+
+    guide = right(0)
+    assert max(abs(a - b) for a, b in pairwise(guide)) < 6
+    for offset in (-0.024, 0.024):
+        assert max(abs(a - b) for a, b in zip(guide, right(offset))) < 4
