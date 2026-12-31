@@ -464,3 +464,22 @@ def test_near_tangent_glove_is_stable_under_baked_wrist_rounding():
     assert max(abs(a - b) for a, b in pairwise(guide)) < 6
     for offset in (-0.024, 0.024):
         assert max(abs(a - b) for a, b in zip(guide, right(offset))) < 4
+
+
+@pytest.mark.parametrize("delay", [0.0, 0.024])
+def test_small_gloves_can_both_finish_a_low_diameter_after_delayed_launch(delay):
+    notes = parse("&first=1\n&inote_5=(185){8}7-4[8:1]/8-4[8:1],E")[1]
+    radius, scale = 312.8, 1732.5
+    config = {
+        **CFG,
+        "radius": radius,
+        "cabinet": {"palm_slides": True, "hand_scale": scale},
+    }
+    traces = list(designs(notes, config).values())
+    a, b = delayed(traces, delay, radius, hand_scale=scale)
+    assert a.source.end == b.source.end == a.passes[-1].end == b.passes[-1].end
+    assert a.passes[-1].path[-1][1] == b.passes[-1].path[-1][1]
+    # Avoid both an early brush of the other rail and a miss at the shared end.
+    assert (
+        289 <= radius * abs(a.guides[-1].path[-1][1] - b.guides[-1].path[-1][1]) <= 291
+    )

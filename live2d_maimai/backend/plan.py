@@ -654,7 +654,7 @@ def arrange(
             {
                 "slide_mode": slide_mode,
                 "radius": radius,
-                "cabinet": {"palm_slides": True},
+                "cabinet": {"palm_slides": True, "hand_scale": hand_scale or 1830},
             },
         )
     sources = {id(n): (i,) for i, n in enumerate(notes)}
@@ -784,6 +784,7 @@ def arrange(
                     [traces[id(jobs[k])] for k in keys],
                     delay if launch == t else 0,
                     radius,
+                    hand_scale=hand_scale or 1830,
                 )
                 for k, trace in zip(keys, alternatives):
                     guide = trace.combined(guide=True)

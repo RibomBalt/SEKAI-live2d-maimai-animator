@@ -337,7 +337,7 @@ def loop_exchange(one, two):
     return split_loop(one), split_loop(two)
 
 
-def paired(g, radius, *, meetings=()):
+def paired(g, radius, *, meetings=(), hand_scale=1830):
     """Give each hand the nearest branch of symmetric, overlapping rails."""
     a, b = g
     one, two = a.source, b.source
@@ -508,7 +508,13 @@ def paired(g, radius, *, meetings=()):
         len(q.path) >= 2 and abs(q.path[-2][1] + q.path[-1][1]) < 1e-5
         for q in (one, two)
     )
-    low_clearance = 16 if diameter_finish else 4
+    low_clearance = 4
+    if diameter_finish:
+        # The outer finger pads lie about 120 px from the palm at the
+        # reference scale. Share the loss of reach between the two
+        # incoming hands. Keep at least the ordinary low-key clearance.
+        loss = round(120 * (1 - hand_scale / 1830))
+        low_clearance = max(4, 16 - max(0, loss))
     for p, q in zip(a.passes, b.passes):
         # Preserve corners and densely sample bends at the meeting.
         steps = ceil((p.end - p.start) * 240)
@@ -615,9 +621,13 @@ def paired(g, radius, *, meetings=()):
                     # wait between a star tap and the same hand's slide.
                     blend = min(0.10, 0.16 * (p.end - p.start))
                     approach = min(1, (t - p.start) / blend)
-                    edge = distance + (edge - distance) * approach**2 * (
-                        3 - 2 * approach
-                    )
+                    launch = distance
+                    # After a TOUCH sweep there is no planted button to
+                    # preserve. Give both index fingers clearance on a
+                    # delayed, low launch into diverging mirrored arcs.
+                    if p.start > one.start + 1e-6 and x.imag > 0.85:
+                        launch = max(launch, 126 / radius)
+                    edge = launch + (edge - launch) * approach**2 * (3 - 2 * approach)
                 x = complex(sign * edge, x.imag)
                 y = complex(-sign * edge, y.imag)
             else:
@@ -750,7 +760,7 @@ def paired(g, radius, *, meetings=()):
     )
 
 
-def delayed(traces, delay, radius):
+def delayed(traces, delay, radius, *, hand_scale=1830):
     # Apply a launch delay to the original geometry before offsetting the
     # hands: the offset curve and the source rail have different lengths.
     from .phrasing import shift
@@ -773,7 +783,7 @@ def delayed(traces, delay, radius):
         n = shift(trace.source, delay)
         parts = split(n) if trace.rest else (n,)
         fresh.append(Trace(trace.source, parts, parts))
-    return paired(fresh, radius) if len(fresh) == 2 else fresh
+    return paired(fresh, radius, hand_scale=hand_scale) if len(fresh) == 2 else fresh
 
 
 def staggered(a, b, radius):
@@ -997,7 +1007,11 @@ def designs(notes, config):
             parts = split(n)
             traces.append(Trace(n, parts, parts))
         if len(traces) == 2:
-            traces = paired(traces, config["radius"])
+            traces = paired(
+                traces,
+                config["radius"],
+                hand_scale=config["cabinet"].get("hand_scale", 1830),
+            )
         for trace in traces:
             if trace.rest or trace.paired:
                 result[id(trace.source)] = trace
@@ -1076,7 +1090,12 @@ def alternatives(notes, config, windows):
         yield (
             t,
             {
-                offset: delayed(group, offset, config["radius"])
+                offset: delayed(
+                    group,
+                    offset,
+                    config["radius"],
+                    hand_scale=config["cabinet"].get("hand_scale", 1830),
+                )
                 for offset in (0, *allowed)
             },
         )
