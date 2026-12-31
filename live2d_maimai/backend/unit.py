@@ -55,6 +55,9 @@ class UnitArm(Arm):
                 [[local(q) for q in finger] for finger in row]
                 for row in measured["middle"]
             ]
+            self.finger_reach = min(abs(r[0][0]) for r in self.middle) - 1.5
+            self.finger_fold = max(abs(r[-1][0]) for r in self.middle) + 2
+            self.palm_fold = max(abs(r[-1][0]) for r in self.wrists) + 2
             self.offsets = [complex(*p) for p in measured["offsets"]]
         self.short = abs(self.near)
         self.long = abs(self.upper)
@@ -73,6 +76,22 @@ class UnitArm(Arm):
         # branch through a cross-body passage. Leave room for the wrist.
         q = self.relative(target)
         return (), max(0, abs(q - self.short * 1j) - self.reach)
+
+    def can_reach(self, target, spread):
+        """Leave space to *fold* the arm as well as to extend it.
+
+        At an outer key the extra reach of a finger allows a longer
+        cross-body press. Near the shoulder the same lever needs more
+        room between the elbow and the button even on the shortest arm.
+        """
+        w = self.contact_weight(spread)
+        if not w:
+            return self.fit(target)[1] <= 0.01
+        q = self.relative(target)
+        reach = mix(self.reach, self.finger_reach, w)
+        fold = mix(self.palm_fold, self.finger_fold, w)
+        far = max(abs(q - 1j * self.long), abs(q - rect(self.long, MAX_ANGLE)))
+        return abs(q - 1j * self.short) <= reach and far >= fold
 
     def extension_limit(self, q):
         x, y = q.real, q.imag

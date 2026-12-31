@@ -187,22 +187,24 @@ def dense(points):
     yield items[-1]
 
 
-def limit_reach(stage, paths, arms):
+def limit_reach(stage, paths, arms, grips=None):
     """Ease back from a native cross-body limit for the whole phrase.
 
     Use a single weight for both sides so a reach cannot pull one shoulder
     away from the body. Evaluate subframe contact keys as well.
     """
     weights = [1.0] * len(stage)
-    for arm, points in zip(arms, paths):
+    for h, (arm, points) in enumerate(zip(arms, paths)):
+        grip = grips[h] if grips else None
         for t, point in points:
             k = min(len(stage) - 2, int(t * 30))
             pose = at(stage, t)
+            spread = grip(t) if grip else 0.0
             hi = max(weights[k], weights[k + 1])
 
-            def fits(weight, arm=arm, point=point, pose=pose):
+            def fits(weight, arm=arm, point=point, pose=pose, spread=spread):
                 q = arm.compensate(point, *(x * weight for x in pose))
-                return arm.fit(q)[1] <= 0.01
+                return arm.can_reach(q, spread)
 
             if fits(hi):
                 continue

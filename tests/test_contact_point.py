@@ -13,8 +13,11 @@ from live2d_maimai.backend.articulation import (
 )
 from live2d_maimai.backend.config import Binding, Config
 from live2d_maimai.backend.contact_point import grip
+from live2d_maimai.backend.dynamics import support_buttons
+from live2d_maimai.backend.geometry import key
 from live2d_maimai.backend.plan import PoseError, Task
-from live2d_maimai.backend.pressure import project
+from live2d_maimai.backend.posture import limit_reach
+from live2d_maimai.backend.pressure import cone, project, reach, settle
 
 
 def test_binding_and_fallback_are_per_model():
@@ -75,7 +78,7 @@ def test_landing_on_a_rail_releases_the_palm_without_moving_either_press():
 
 
 @pytest.mark.parametrize("weight", (0.0, 0.4, 1.0))
-def test_solve_keeps_the_upper_arm_on_its_sphere_with_an_inclined_hand(weight):
+def test_elbow_stays_on_the_upper_arm_sphere_with_a_rigid_glove(weight):
     cfg = Config.read()
     cam = cfg.for_model(cfg.model).cabinet
     vector = 0.026 + (0.054 + 0.007j) * weight
@@ -88,16 +91,68 @@ def test_solve_keeps_the_upper_arm_on_its_sphere_with_an_inclined_hand(weight):
         assert (length, radians(angle)) == pytest.approx((s, a))
     else:
         assert angle < row.bearing
-    # Independently reconstruct from the camera tilt and the upper joint.
+    # Reconstruct from the full-size wrist-to-pad vector in the camera.
     assert 0 < length < cam.forearm_length
     size = cam.hand_scale / (1 + 0.14 * row.lift * cam.reach_depth / 1150)
-    tilt = 0.56 * weight * (1 - length / cam.forearm_length)
-    palm = complex(vector.real * (1 - tilt), vector.imag * (1 - tilt * 0.18))
-    wrist = row.delta - palm * rect(size, radians(angle) + row.bend)
+    wrist = row.delta - vector * rect(size, radians(angle) + row.bend)
     elbow = wrist - rect(length, radians(angle))
     dz = cam.reach_depth * (1 - 0.14 * row.lift) - 0.16 * weight * cam.forearm_length
     depth = dz - sqrt(cam.forearm_length**2 - length**2)
     assert abs(complex(abs(elbow), depth)) == pytest.approx(cam.upper_length, abs=0.012)
+
+
+def test_cross_body_reach_retains_both_sectors_at_the_angular_seam():
+    cfg = Config.read()
+    cam = cfg.for_model(cfg.model).cabinet
+    row = Projection(0, -260, 0, -25, -0.06, 0.08, 1)
+    negative, positive = cone(row, reach(row, cam), cam, reserve=True)
+    assert negative[0] == -145 and negative[1] < 0
+    assert positive[0] > 0 and positive[1] == 55
+
+
+def test_wifi_approach_leaves_the_preceding_touch_grip_locked():
+    rows = [Projection(i / 120, 150j, 0, 0, 0, 0.026, 0) for i in range(9)]
+    angles = [0.0] * 8 + [-60.0]
+    settle(rows, angles, [(0, 2 / 120)])
+    assert angles[:3] == [0, 0, 0]
+    assert angles[-1] == -60
+    assert angles[3:] == pytest.approx([-10, -20, -30, -40, -50, -60])
+
+
+def test_finger_reach_preserves_a_turn_limited_by_a_palm_at_a_subframe():
+    class ShortArm:
+        def compensate(self, point, lean, y):
+            return point + lean
+
+        def can_reach(self, target, spread):
+            return abs(target) <= (8 if spread < -8 else 2)
+
+    stage = [(i / 30, 5, -3, 0j, 1, 0) for i in range(31)]
+    t = 0.513
+    points = [[(t, 2)]]
+    assert limit_reach(stage, points, [ShortArm()])[15][1] == 0
+    assert (
+        limit_reach(stage, points, [ShortArm()], [lambda u: -9 if u == t else 0])
+        == stage
+    )
+
+
+@pytest.mark.parametrize("side,button", [(0, 5), (1, 4)])
+def test_low_rapid_presses_share_one_crouch_and_lower_the_striking_shoulder(
+    side, button
+):
+    stage = [(i / 30, 0, -1, 0j, 1, 0, 0, 0, 0, 0, 0) for i in range(91)]
+    tracks = [[], []]
+    tracks[side] = [(t, t, "tap") for t in (1.0, 1.1, 1.2)]
+    tracks[1 - side] = [(1.0, 1.2, "touch")]
+    paths = [[(0, key(button)), (3, key(button))] for _ in tracks]
+    support_buttons(stage, tracks, paths, 1)
+    assert stage[0][1:] == stage[-1][1:]
+    assert stage[24][2] < stage[0][2]
+    assert max(row[2] for row in stage[30:37]) < -3.6
+    assert stage[33][9 + side] < -2.6
+    assert stage[33][10 - side] == 0
+    assert stage[48][2] > stage[36][2]
 
 
 def test_unreachable_button_reports_the_side_and_time():

@@ -301,7 +301,20 @@ export function camera(rig, cfg, forms = []) {
         if (far < 0.42 * norm(axis) ** 2) caps.push(i);
       }
     }
-    rig.armLayers.push({ groups, upper, caps, covered: cloth.has(upper) });
+    // Measure the relaxed palm before projection. The bind pose has
+    // an extended wrist, which distorts the palm in several unit rigs.
+    const relaxed = middle ? turned(keys[2], -5)[palm] : null;
+    const padSpan = relaxed
+      ? cam.hand_scale *
+        norm(sub(at(relaxed, arm.middle_vertex), at(relaxed, arm.vertex)))
+      : null;
+    rig.armLayers.push({
+      groups,
+      upper,
+      caps,
+      covered: cloth.has(upper),
+      padSpan,
+    });
     const [wristIndex, upperIndex, lowerIndex] = [3, 4, 5].map((j) =>
       p.ids.indexOf("ParamArm" + "RL"[h] + j),
     );
@@ -411,23 +424,11 @@ export function camera(rig, cfg, forms = []) {
             bend,
           );
       const rot = ((solution?.handAngle ?? bearing + bend) - original) * side;
-      // Finger contact tilts the hand into the screen with the forearm.
-      // Apply the same longitudinal and transverse projection used by
-      // the generator, anchored at the unmodified Core contact vertex.
-      const compression = middle
-        ? rig.fingerWeight(h) * 0.56 * (1 - p.values[axis7] / 10)
-        : 0;
-      const axis = unit([Q[0] - wrist[0], wrist[1] - Q[1]]);
+      // The Core spread controls the spacing between fingers. A folded
+      // forearm must never shorten the glove at a press.
       const hand = (q) => {
         const v = [q[0] - K[0], K[1] - q[1]];
-        const depth = axis[0] * v[0] + axis[1] * v[1];
-        const tilted = compression
-          ? sub(
-              mul(v, 1 - 0.18 * compression),
-              mul(axis, 0.82 * compression * depth),
-            )
-          : v;
-        return plus(D, rotate(mul(tilted, size / nativeSize), rot));
+        return plus(D, rotate(mul(v, size / nativeSize), rot));
       };
       const C = hand(wrist);
       const length = (cam.forearm_length * p.values[axis7]) / 10;
@@ -437,6 +438,11 @@ export function camera(rig, cfg, forms = []) {
             C[0] - side * length * Math.cos(bearing),
             C[1] - length * Math.sin(bearing),
           ];
+      const wristClearance =
+        lift +
+        (middle && cam.native
+          ? 0.16 * cam.forearm_length * rig.fingerWeight(h)
+          : 0);
       rig.joints[h] = {
         shoulder: A,
         elbow: B,
@@ -444,8 +450,9 @@ export function camera(rig, cfg, forms = []) {
         angle: angle(sub(hand(Q), C)),
         forearm: angle(sub(C, B)),
         length: norm(sub(C, B)),
+        wristClearance,
         elbowClearance:
-          lift +
+          wristClearance +
           (solution?.forearmDepth ??
             Math.sqrt(Math.max(0, cam.forearm_length ** 2 - length ** 2))),
       };

@@ -84,7 +84,7 @@ def wind_up(notes, arms, paths, sweep_interval=DEFAULT_SWEEP_MS / 1000):
         yield run
 
 
-def stagger_elbows(turns, bearings, paths):
+def stagger_elbows(turns, bearings, paths, middle=False):
     """Fold the upper passing arm in front of the chest.
 
     Aim the forearm at the moving rim contact. The opposite elbow drops
@@ -122,6 +122,16 @@ def stagger_elbows(turns, bearings, paths):
                     # the re-strike. Lift the upper passing elbow first.
                     rest = (-18 if high else -26) if forward else aim
                     v += planted * ((rest + 45) / 2.5 - v)
+                if middle:
+                    # A rigid glove places each wrist closer to the chest.
+                    # Stack the forearms through the re-strike, then keep
+                    # the returning elbow down until both wrists are clear.
+                    entry = ease((2 - abs(t - under) / duration) / 1.65)
+                    if forward:
+                        entry = max(entry, planted)
+                    v += (-4 if high else 5) * entry / 2.5
+                    if not high:
+                        v -= 32 * ease((2 - abs(t - over) / duration) / 1.65) / 2.5
                 axes[8][j] = t, min(40, v)
 
 

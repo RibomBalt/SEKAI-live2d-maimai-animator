@@ -254,3 +254,57 @@ def focus_track(stage):
     eyes = smooth([target[min(i + 4, n - 1)] for i in range(n)], 3)
     head = smooth([target[min(i + 1, n - 1)] for i in range(n)], 7)
     return zip(eyes, head, blink_track(stage))
+
+
+def support_buttons(stage, tracks, paths, strength):
+    """Make room under a finger press on the lower rim.
+
+    One weight transfer covers the whole low phrase. Let the torso lead
+    and the striking shoulder follow it. A cross-body reach already has
+    some horizontal room for the wrist, so needs less vertical travel.
+    """
+    n = len(stage)
+    crouch = [0.0] * n
+    shoulders = [[0.0] * n for _ in paths]
+    for h, (track, path) in enumerate(zip(tracks, paths)):
+        at = Linear(path)
+        sign = -1 if h == 0 else 1
+        for a, b, mode, *_ in track:
+            if mode != "tap":
+                continue
+            p = at(a)
+            low = ease((p.imag - 0.53) / 0.35)
+            if not low:
+                continue
+            own = ease((sign * p.real + 0.38) / 0.76)
+            for i in range(max(0, int((a - 0.34) * 30)), min(n, ceil((b + 0.4) * 30))):
+                t = stage[i][0]
+                load = ease((t - a + 0.34) / 0.30) * ease((b + 0.40 - t) / 0.36)
+                settle = ease((t - a + 0.23) / 0.21) * ease((b + 0.30 - t) / 0.25)
+                crouch[i] = max(crouch[i], low * load * (1.25 + 1.65 * own))
+                shoulders[h][i] = max(shoulders[h][i], low * settle * (1.1 + 1.9 * own))
+
+    def lower(current, change, limit):
+        margin = max(1e-4, limit + current)
+        return current - margin * tanh(change / margin)
+
+    # A wheel or a downward sweep may already be taking the weight.
+    # Leave its wind-up and rebound intact.
+    room = smooth(
+        [
+            ease((9.1 + min(p[2] for p in stage[max(0, i - 5) : i + 8])) / 2.3)
+            for i in range(n)
+        ],
+        4,
+    )
+    for i, (down, dr, dl) in enumerate(
+        zip(smooth(crouch, 3), *(smooth(s, 3) for s in shoulders))
+    ):
+        if down <= 0:
+            continue
+        row = stage[i]
+        fade = room[i] * ease(row[0] / 0.45) * ease((stage[-1][0] - row[0]) / 0.48)
+        y = lower(row[2], down * fade, 9.65)
+        r = lower(row[9], dr * fade * strength, 9.5)
+        l = lower(row[10], dl * fade * strength, 9.5)
+        stage[i] = (*row[:2], y, *row[3:9], r, l)

@@ -1,7 +1,7 @@
 # Change this line to select a preset. See docs/MODELS.md.
 model: v2_15nene_unit
 center: [960, 598]
-radius: 340
+radius: 312.8
 scale: 3000
 origin_y: 490
 fps: 60
@@ -45,12 +45,12 @@ preview:
   note_speed: 2.4
   note_size: 1.5
 
-# 1.6 m standing height = 2176 px. The cabinet is 0.5 m across.
+# 1.6 m standing height = 2176 px. A 23 cm ring radius is 312.8 px.
 # The contact plane is closer to the lens than the body.
 cabinet:
   body_scale: 1650
   body_origin_y: 804
-  hand_scale: 1830
+  hand_scale: 1732.5
   upper_length: 396
   forearm_length: 350
   reach_depth: 370
@@ -67,7 +67,7 @@ arm_profiles:
     <<: &unit_arm_geometry
       # The finger pad extends further from the wrist in the unprojected model.
       native: {center_y: 702, middle_center_y: 831, radius: 204}
-      upper_length: 420
+      upper_length: 430
       forearm_length: 375
       reach_depth: 470
       stabilize_elbows: true

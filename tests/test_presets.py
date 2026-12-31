@@ -11,8 +11,8 @@ from live2d_maimai.cli import song_id
 @pytest.mark.parametrize(
     "name,suffix,framing",
     [
-        ("v2_15nene_unit", "-v2", (1650, 804, 1830)),
-        ("15nene_unit", "", (1650, 804, 1830)),
+        ("v2_15nene_unit", "-v2", (1650, 804, 1732.5)),
+        ("15nene_unit", "", (1650, 804, 1732.5)),
         ("v2_14emu_unit", "-emu-v2", (1678, 789, 1861)),
     ],
 )

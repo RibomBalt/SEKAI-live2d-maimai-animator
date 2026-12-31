@@ -123,7 +123,17 @@ export function buttonAudit({ data, rig }) {
     const binding = config.arms[h];
     const taps = (tracks?.["RL"[h]] ?? []).filter((q) => q[2] === "tap");
     const marker = middle ? binding.middle_vertex : binding.vertex;
-    return { id, taps, marker, cursor: 0, seen: new Set(), samples: 0 };
+    const neutral = rig.armLayers?.[h].padSpan;
+    const pad =
+      middle && neutral != null
+        ? {
+            neutral_px: neutral,
+            minimum_px: null,
+            maximum_px: null,
+            samples: 0,
+          }
+        : null;
+    return { id, taps, marker, cursor: 0, seen: new Set(), samples: 0, pad };
   });
   let maximum = 0,
     hidden = 0,
@@ -132,11 +142,23 @@ export function buttonAudit({ data, rig }) {
     for (const [h, r] of hands.entries()) {
       while (r.cursor < r.taps.length && r.taps[r.cursor][1] < t - 1e-6)
         r.cursor++;
-      if (r.cursor >= r.taps.length || r.taps[r.cursor][0] > t + 1e-6) continue;
-      r.seen.add(r.cursor);
-      r.samples++;
+      const press = r.cursor < r.taps.length && r.taps[r.cursor][0] <= t + 1e-6;
       const xy = positions[r.id],
         k = 2 * r.marker;
+      // Read the final vertex buffer, including on rails. A compressed
+      // glove may put the marker exactly on the button and still be wrong.
+      if (r.pad && (press || onGlass(tracks?.["RL"[h]], t))) {
+        const palm = 2 * config.arms[h].vertex;
+        const span =
+          scale * Math.hypot(xy[k] - xy[palm], xy[k + 1] - xy[palm + 1]);
+        const pad = r.pad;
+        pad.samples++;
+        pad.minimum_px = Math.min(pad.minimum_px ?? span, span);
+        pad.maximum_px = Math.max(pad.maximum_px ?? span, span);
+      }
+      if (!press) continue;
+      r.seen.add(r.cursor);
+      r.samples++;
       const dist = Math.hypot(
         960 + scale * xy[k] - points[2 * h],
         origin - scale * xy[k + 1] - points[2 * h + 1],
@@ -160,11 +182,18 @@ export function buttonAudit({ data, rig }) {
         presses: r.taps.length,
         checked: r.seen.size,
         samples: r.samples,
+        ...(r.pad && { palm_to_finger: r.pad }),
       })),
       passed:
         !hidden &&
         maximum <= 0.001 &&
-        hands.every((r) => r.taps.length === r.seen.size),
+        hands.every(
+          ({ taps, seen, pad }) =>
+            taps.length === seen.size &&
+            (!pad?.samples ||
+              (pad.minimum_px >= 0.96 * pad.neutral_px &&
+                pad.maximum_px <= 1.04 * pad.neutral_px)),
+        ),
     };
   }
   return { measure, report };

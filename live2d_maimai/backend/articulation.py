@@ -507,6 +507,16 @@ def gesture(
         )
     else:
         headings = lead_low_reaches(headings, heights, cam)
+    if cam.stabilize_elbows and cfg.button_contact == "middle":
+        # Begin turning inwards before the low button. Set the bearing
+        # before any grip locks or coupled-rail clearance are applied.
+        tuck = []
+        for contact, shoulder in poses:
+            delta = (contact - shoulder) / cam.upper_length
+            low = ease((delta.imag - 0.37) / 0.26)
+            near = ease((0.41 - abs(delta.real)) / 0.26)
+            tuck.append(10 * low * near)
+        headings = [v - d for v, d in zip(headings, smooth(tuck, 4))]
     # Aim the whole forearm before covering a wide chord. The wrist
     # keeps its usual small relative bend and the palm stays planted.
     grips = [q for q in tasks if q.palm_angle is not None]
@@ -549,7 +559,7 @@ def gesture(
     yield 9, lift
 
 
-def project_forearm(delta, lift, axis, bend, hand, cam):
+def project_forearm(delta, lift, axis, bend, hand, cam, minimum=0.04):
     """Project one physical elbow before serializing the two unit rigs.
 
     Solve the intersection on the ray from the wrist at the planned
@@ -569,16 +579,16 @@ def project_forearm(delta, lift, axis, bend, hand, cam):
         return (q * k + depth * sqrt(disc)) / r if disc >= 0 else -1
 
     projected = solve(axis)
-    if projected >= lower * 0.04:
+    if projected >= lower * minimum:
         return projected, axis
     lo = axis
     target = atan2(delta.imag, delta.real) - axis
     hi = axis + atan2(sin(target), cos(target))
-    if solve(hi) < lower * 0.04:
+    if solve(hi) < lower * minimum:
         raise ValueError("Cannot reach the contact plane")
     for _ in range(20):
         mid = (lo + hi) / 2
-        if solve(mid) >= lower * 0.04:
+        if solve(mid) >= lower * minimum:
             hi = mid
         else:
             lo = mid
@@ -604,7 +614,7 @@ class Projection(NamedTuple):
     weight: float
 
 
-def bake_projection(points, arm, config, transform, channels, spread=None):
+def bake_projection(points, arm, config, transform, channels, spread=None, tasks=()):
     """Arm3 drives actual wrist flexion. Arm7/8 store a projected vector.
 
     Projection has no influence on the native IK or the contact point.
@@ -643,7 +653,12 @@ def bake_projection(points, arm, config, transform, channels, spread=None):
     if spread:
         from .pressure import project
 
-        joints = project(rows, cam, arm.side)
+        fixed = [
+            (q.start, q.end)
+            for q in tasks
+            if q.palm_angle is not None or q.sensor_hits or q.broad or q.ownership
+        ]
+        joints = project(rows, cam, arm.side, fixed)
     else:
         joints = []
         for t, delta, lift, angle, bend, hand, _ in rows:

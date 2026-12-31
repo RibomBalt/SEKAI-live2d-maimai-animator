@@ -23,9 +23,6 @@ function replay({ song, lo, hi, hz }) {
   if (!depth || !data.config.cabinet?.native || hi > data.duration)
     throw Error("Use a valid interval and a unit model in cabinet view");
   const params = rig.model.parameters;
-  const lift = Array.from("RL", (h) =>
-    params.ids.indexOf("ParamArm" + h + "9"),
-  );
   // Closest points of two closed segments. The unconstrained minimum
   // can be outside either segment, so test all four boundaries as well.
   const dot = (a, b) => a.reduce((v, x, i) => v + x * b[i], 0);
@@ -86,10 +83,10 @@ function replay({ song, lo, hi, hz }) {
       range[1] = Math.max(range[1], v);
     }
     const bones = rig.joints.map(
-      ({ shoulder, elbow, wrist, elbowClearance }, h) => [
+      ({ shoulder, elbow, wrist, elbowClearance, wristClearance }) => [
         [...shoulder, depth],
         [...elbow, elbowClearance],
-        [...wrist, 0.14 * depth * params.values[lift[h]]],
+        [...wrist, wristClearance],
       ],
     );
     const [r, l] = bones.map((arm) => arm.map((p) => p.slice(0, 2)));

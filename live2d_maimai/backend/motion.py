@@ -382,6 +382,12 @@ def animate(notes, duration, rig, config, arms, performance=None):
     )
     solver = UnitArm if native else Arm
     solvers = [solver(rig, h, config) for h in range(2)]
+    grips = [
+        grip(tracks["RL"[h]], duration, drives[h] if drives else None, arms[h])
+        if native and config.button_contact == "middle"
+        else None
+        for h in range(2)
+    ]
     stage = posture.stage_motion(notes, duration)
     if moving:
         turning = (
@@ -405,9 +411,16 @@ def animate(notes, duration, rig, config, arms, performance=None):
             )
             posture.align_shoulders(candidate, arms, config.movement.axis_alignment)
             sweeps.counterbalance(candidate, wheels, config.movement)
+            if config.button_contact == "middle":
+                dynamics.support_buttons(
+                    candidate,
+                    (tracks["R"], tracks["L"]),
+                    paths,
+                    config.movement.shoulder_follow,
+                )
             sweeps.turn_body(candidate, turns, config.movement)
         stage = (
-            posture.limit_reach(candidate, paths, solvers)
+            posture.limit_reach(candidate, paths, solvers, grips)
             if native
             else posture.limit_crouch(candidate, stage, paths, solvers)
         )
@@ -427,12 +440,6 @@ def animate(notes, duration, rig, config, arms, performance=None):
         for i, name in enumerate(("ParamBodyAngleZ", "ParamPositionY"), 1):
             curves.append(curve(name, ((p[0], p[i]) for p in stage), duration, ranges))
     articulated = config.cabinet and config.cabinet.articulation
-    grips = [
-        grip(tracks["RL"[h]], duration, drives[h] if drives else None, arms[h])
-        if native and config.button_contact == "middle"
-        else None
-        for h in range(2)
-    ]
     bearings = []
     if articulated:
         for h, (tasks, points) in enumerate(zip(arms, paths)):
@@ -458,7 +465,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
         if native:
             palms.steer(arms, paths, [a for a, _ in bearings], config, grips)
             guard_holds(wheels, bearings)
-            stagger_elbows(turns, bearings, paths)
+            stagger_elbows(turns, bearings, paths, config.button_contact == "middle")
             reach_over(transfers, bearings, notes, config)
     for h, (tasks, points) in enumerate(zip(arms, paths)):
         arm = solvers[h]
@@ -468,7 +475,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
             axes, body = bearings[h]
             if native:
                 axes[7], axes[8], controls = bake_projection(
-                    points, arm, config, body, axes, spread
+                    points, arm, config, body, axes, spread, tasks
                 )
             for axis, values in axes.items():
                 name = f"ParamArm{'RL'[h]}{axis}"

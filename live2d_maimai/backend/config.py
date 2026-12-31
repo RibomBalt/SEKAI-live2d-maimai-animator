@@ -238,7 +238,7 @@ class Config(Strict):
     center: tuple[int, int]
     radius: PositiveFloat
     scale: PositiveFloat
-    origin_y: int
+    origin_y: float
     fps: Literal[60]
     arms: tuple[Binding, Binding]
     star_clock: Literal["chart"] = "chart"
@@ -377,9 +377,7 @@ class Config(Strict):
             ratio = self.radius / plane.radius
             settings.update(
                 scale=cam.body_scale * ratio,
-                origin_y=round(
-                    self.center[1] + ratio * (cam.body_origin_y - plane.center_y)
-                ),
+                origin_y=self.center[1] + ratio * (cam.body_origin_y - plane.center_y),
             )
         return selected.model_copy(update=settings)
 
