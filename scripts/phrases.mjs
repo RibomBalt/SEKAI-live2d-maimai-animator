@@ -74,10 +74,14 @@ try {
                   n.start + n.slide_time / 3,
                   ...[1, 2].map((i) => (2 * n.path[0][i] + mid[i]) / 3),
                 ];
+          // Use the same 60 Hz samples as slide_timing.hovers for the
+          // airborne transfer from finger to palm. Keep the strike,
+          // launch, moving contact and tail on their exact clocks.
+          const waiting = (t) => Math.round(t * 60) / 60;
           frames = [
             [n.head, "击打"],
-            [(n.head + n.start) / 2, "等待"],
-            [n.start - 0.02, "启动前"],
+            [waiting((n.head + n.start) / 2), "等待"],
+            [waiting(n.start - 0.02), "启动前"],
             [n.start, "启动"],
             [during[0], "划动", during],
             [n.end, "终点", n.path.at(-1)],
@@ -318,7 +322,9 @@ try {
               (i === 1 && lift < 10) ||
               ([0, 3, 5].includes(i) && Math.abs(lift) > 0.001)
             )
-              throw Error("Star contact mismatch at " + stamp + " s");
+              throw Error(
+                `Star contact mismatch at ${stamp} s, frame ${i}, ${hand} error ${err} px, lift ${lift} px`,
+              );
             text(hand + "  " + caption, 193, 503, 20, color, "center");
             text(
               "离面 " + lift.toFixed(1) + " px",

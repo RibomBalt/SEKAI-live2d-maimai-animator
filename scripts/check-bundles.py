@@ -114,7 +114,32 @@ def workspace(base):
     return work
 
 
-def check(source, level, model, config, output, focus, cache):
+def playback(report, clip):
+    """Attach full-song measurements only to the exact motion and timeline tested."""
+    for field, key in (
+        ("song", "sid"),
+        ("motion_sha256", "motion_sha256"),
+        ("chart_sha256", "chart_sha256"),
+    ):
+        if report[field] != clip[key]:
+            raise ValueError(f"Playback report mismatch for {field}")
+    if not report["passed"]:
+        raise ValueError("Full-song playback failed")
+    return {
+        "samples": report["runtime_samples"],
+        "contacts": report["contacts"],
+        "group_credits": report["group_credits"],
+        "misses": len(report["misses"]),
+        "position_px": report["position_px"]["maximum"],
+        "control_px": report["control_px"]["maximum"],
+        "timing_ms": report["timing_ms"]["maximum"],
+        "over_8ms": report["over_8ms"],
+        "frame60_misses": len(report["frame60_misses"]),
+        "follow_misses": len(report["follow_misses"]),
+    }
+
+
+def check(source, level, model, config, output, focus, cache, verify=False):
     sid = song_id(source_id(source), level, model, config)
     work = workspace(sid)
     log = work / "check.log"
@@ -158,8 +183,10 @@ def check(source, level, model, config, output, focus, cache):
             clip,
             *(["--keep-cache"] if cache else []),
         )
+        if verify:
+            run("verify", sid)
     unique = decode(clip)
-    return {
+    result = {
         "sid": sid,
         "notes": len(rows["notes"]),
         "start": start,
@@ -172,6 +199,10 @@ def check(source, level, model, config, output, focus, cache):
         "chart_sha256": sha256(chart_file.read_bytes()).hexdigest(),
         "sha256": sha256(clip.read_bytes()).hexdigest(),
     }
+    if verify:
+        report = json.loads(plan.with_name("report.json").read_bytes())
+        result["playback"] = playback(report, result)
+    return result
 
 
 def discover(assets):
@@ -199,6 +230,11 @@ def main():
         help="JSON mapping of filename stems with -dN suffix to target seconds",
     )
     parser.add_argument("--keep-cache", action="store_true")
+    parser.add_argument(
+        "--verify",
+        action="store_true",
+        help="Also run WebGL verification on each entire song and record the results",
+    )
     args = parser.parse_args()
     assets = ROOT / "maimai-assets"
     sources = sorted({p.resolve() for p in args.sources} or discover(assets))
@@ -234,6 +270,7 @@ def main():
                 out,
                 focus.get(f"{src.stem}-d{d}"),
                 args.keep_cache,
+                args.verify,
             ): (src, d)
             for _, src, d in sorted(queue)
         }
@@ -243,6 +280,10 @@ def main():
             try:
                 row.update(f.result())
                 status = f"PASS {row['frames']} frames at {row['start']:.3f}s"
+                if args.verify:
+                    status += (
+                        f", {row['playback']['contacts']} contacts across full song"
+                    )
             except (
                 OSError,
                 ValueError,

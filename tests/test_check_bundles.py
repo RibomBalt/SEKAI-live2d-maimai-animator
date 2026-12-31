@@ -61,3 +61,35 @@ def test_index_keeps_failed_sources_and_sorts_the_completed_difficulties(tmp_pat
     ]
     check["save"](tmp_path, cases)
     assert json.loads((tmp_path / "index.json").read_text()) == list(reversed(cases))
+
+
+def test_playback_requires_success_and_the_same_song_motion_and_chart():
+    clip = {"sid": "chart-d5", "motion_sha256": "motion", "chart_sha256": "chart"}
+    report = {
+        "song": clip["sid"],
+        "motion_sha256": clip["motion_sha256"],
+        "chart_sha256": clip["chart_sha256"],
+        "passed": True,
+        "runtime_samples": 31_500,
+        "contacts": 413,
+        "group_credits": 3,
+        "misses": [],
+        "position_px": {"maximum": 22},
+        "control_px": {"maximum": 0.12},
+        "timing_ms": {"maximum": 15},
+        "over_8ms": 4,
+        "frame60_misses": [1, 2],
+        "follow_misses": [3],
+    }
+    metrics = check["playback"](report, clip)
+    assert metrics["samples"] == 31_500
+    assert metrics["contacts"] == 413 and metrics["group_credits"] == 3
+    assert metrics["position_px"] == 22 and metrics["control_px"] == 0.12
+    assert metrics["timing_ms"] == 15 and metrics["over_8ms"] == 4
+    assert metrics["misses"] == 0
+    assert metrics["frame60_misses"] == 2 and metrics["follow_misses"] == 1
+    for field in ("song", "motion_sha256", "chart_sha256"):
+        with pytest.raises(ValueError, match=field):
+            check["playback"]({**report, field: "stale"}, clip)
+    with pytest.raises(ValueError, match="playback failed"):
+        check["playback"]({**report, "passed": False}, clip)
