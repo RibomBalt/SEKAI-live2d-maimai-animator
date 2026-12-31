@@ -509,13 +509,30 @@ def paired(g, radius, *, meetings=(), hand_scale=1830):
         for q in (one, two)
     )
     low_clearance = 4
+    low_sag = 20
     high_inset = min(15, max(0, 0.15 * (1830 - hand_scale)))
-    if diameter_finish:
+    loss = max(0, round(120 * (1 - hand_scale / 1830)))
+    if (
+        joined
+        and not shared
+        and all(len(q.path) == 2 for q in (one, two))
+        and all(
+            q.path[-1][1].imag > 0.85
+            and q.path[0][1].imag < 0
+            and q.path[0][1].real * q.path[-1][1].real > 0
+            for q in (one, two)
+        )
+    ):
+        # Both straight strokes arrive from above on the same side.
+        # At the low button the fingertips point up and in. Move down
+        # the remaining pad depth and close the gap by one loss per hand.
+        low_clearance -= 2 * min(6, loss)
+        low_sag += 25 * min(1, loss / 6)
+    elif diameter_finish:
         # The outer finger pads lie about 120 px from the palm at the
         # reference scale. Share the loss of reach between the two
         # incoming hands. Keep at least the ordinary low-key clearance.
-        loss = round(120 * (1 - hand_scale / 1830))
-        low_clearance = max(4, 16 - max(0, loss))
+        low_clearance = max(4, 16 - loss)
     for p, q in zip(a.passes, b.passes):
         # Preserve corners and densely sample bends at the meeting.
         steps = ceil((p.end - p.start) * 240)
@@ -711,7 +728,7 @@ def paired(g, radius, *, meetings=(), hand_scale=1830):
                 if joined:
                     # Bring the finger pads over a common low endpoint.
                     inward = min(1, (t - p.start) / 0.06)
-                    sag += 20j / radius * cover * height * inward * (2 * share)
+                    sag += low_sag * 1j / radius * cover * height * inward * (2 * share)
                     if not shared:
                         # On a common diagonal to the upper side buttons,
                         # the inside glove approaches with its fingers

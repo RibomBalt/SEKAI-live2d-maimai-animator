@@ -529,3 +529,25 @@ def test_low_mirror_keeps_guide_height_through_projection(angle):
     [after] = mirrored(points, rails, [(angle, angle)], scale)
     assert max(abs(a - b) for a, b in zip(before, after)) < 1
     assert 32 < after[0].imag < 44
+
+
+@pytest.mark.parametrize("pair", ["7x-5[8:1]/8x-5[8:1]", "1x-4[8:1]/2x-4[8:1]"])
+def test_same_side_straights_reach_a_low_shared_end_with_both_pads(pair):
+    notes = parse(f"&first=1\n&inote_5=(190){{8}}{pair},E")[1]
+    source = [n.export() for n in notes]
+    cfg = {
+        **CFG,
+        "radius": 312.8,
+        "cabinet": {"palm_slides": True, "hand_scale": 1732.5},
+    }
+    a, b = designs(notes, cfg).values()
+    tips = []
+    for trace in (a, b):
+        [rail] = trace.passes
+        [guide] = trace.guides
+        assert guide.end == rail.end == trace.source.end
+        tip = (guide.at(guide.end) - rail.at(guide.end)) * cfg["radius"]
+        assert 40 < tip.imag < 50
+        tips.append(tip)
+    assert 268 < abs(tips[0] - tips[1]) < 276
+    assert [n.export() for n in notes] == source

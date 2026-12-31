@@ -67,6 +67,16 @@ async function inspect({ song, textures, pauses, glove, flow }) {
   };
   const [u, v] = marker(release),
     [x, y] = marker(resume);
+  // A curved slide may almost return to its starting point during a
+  // long break. Sum its path length, including both partial segments.
+  let travel = 0,
+    previous = [u, v];
+  for (const [t, a, b] of route.path) {
+    if (t <= release || t >= resume) continue;
+    travel += Math.hypot(a - previous[0], b - previous[1]);
+    previous = [a, b];
+  }
+  travel += Math.hypot(x - previous[0], y - previous[1]);
   const frozen = route.sweep.find(([time]) => Math.abs(time - release) < 1e-6);
   const restored = route.sweep.find(([time]) => Math.abs(time - resume) < 1e-6);
   stats.pause = {
@@ -77,7 +87,8 @@ async function inspect({ song, textures, pauses, glove, flow }) {
     off,
     gesture: glove.kind,
     resting_seconds: resume - release,
-    guide_travel_px: data.config.radius * Math.hypot(x - u, y - v),
+    guide_travel_px: data.config.radius * travel,
+    guide_displacement_px: data.config.radius * Math.hypot(x - u, y - v),
     restart_gap_px:
       data.config.radius *
       Math.hypot(frozen[1] - restored[1], frozen[2] - restored[2]),
