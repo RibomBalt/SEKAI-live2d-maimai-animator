@@ -245,6 +245,10 @@ def mirrored(points, targets, angles, scale):
         bottom = min(1, max(0, (z[0].imag / scale - 270) / 45))
         tight = min(1, max(0, (82 - distance / scale) / 52))
         load = bottom * tight
+        # The bend can change by 30 degrees when the elbow folds. Blend
+        # toward the pad's vertical reach at a neutral -36° approach,
+        # so the reconstructed guide stays stable after projection.
+        sag += (40 * scale - sag) * load * load * (3 - 2 * load)
         margin += max(0, 140 * scale + 4 - margin) * load
         growth = max(margin - edge, 0) - min(
             max(0, edge - margin), max(0, edge - distance - 72)

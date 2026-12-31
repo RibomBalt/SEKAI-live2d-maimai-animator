@@ -515,3 +515,17 @@ def test_low_mirror_separates_fingertips_while_the_elbow_folds():
     assert separating_axis(shapes, l - r)[1] < 0
     assert r == pytest.approx(-l.conjugate())
     assert 130 < l.real < 142
+
+
+@pytest.mark.parametrize("angle", [-48, -40, -25, -17])
+def test_low_mirror_keeps_guide_height_through_projection(angle):
+    # Both a 4<8 / 5>1 pair and a full 4<4 / 5>5 circle can meet
+    # here with the forearm almost perpendicular to the cabinet.
+    scale = 1732.5 / 1830
+    z = 312.3j
+    points = [(-145 + z, 145 + z)]
+    rails = [(z - 16, z + 16)]
+    [before] = mirrored(points, rails, [(-46, -46)], scale)
+    [after] = mirrored(points, rails, [(angle, angle)], scale)
+    assert max(abs(a - b) for a, b in zip(before, after)) < 1
+    assert 32 < after[0].imag < 44
