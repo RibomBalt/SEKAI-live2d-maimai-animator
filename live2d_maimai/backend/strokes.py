@@ -509,6 +509,7 @@ def paired(g, radius, *, meetings=(), hand_scale=1830):
         for q in (one, two)
     )
     low_clearance = 4
+    high_inset = min(15, max(0, 0.15 * (1830 - hand_scale)))
     if diameter_finish:
         # The outer finger pads lie about 120 px from the palm at the
         # reference scale. Share the loss of reach between the two
@@ -654,6 +655,10 @@ def paired(g, radius, *, meetings=(), hand_scale=1830):
                         / radius
                         * max(0, min(1, (middle.imag - 0.72) / 0.16))
                     )
+                    # At a high meeting the thumb sides come together. A
+                    # smaller glove has less reach across that final gap.
+                    high = min(1, max(0, (-middle.imag - 0.72) / 0.16))
+                    margin -= high_inset / radius * high
                     margin += 8 / radius * spread * spread * (3 - 2 * spread)
                 if shared and joined:
                     # At the low outside edge both forearms point across

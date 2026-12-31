@@ -239,6 +239,13 @@ def mirrored(points, targets, angles, scale):
             * clearance
             * (3 * upper + (10 - 3 * upper) * opening**2 * (3 - 2 * opening))
         )
+        # At the lowest crossing the projected forearm points almost
+        # through the glass. Its final bearing can be much shallower
+        # than the unconstrained one. Reserve the finger length there.
+        bottom = min(1, max(0, (z[0].imag / scale - 270) / 45))
+        tight = min(1, max(0, (82 - distance / scale) / 52))
+        load = bottom * tight
+        margin += max(0, 140 * scale + 4 - margin) * load
         growth = max(margin - edge, 0) - min(
             max(0, edge - margin), max(0, edge - distance - 72)
         )

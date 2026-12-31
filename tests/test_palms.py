@@ -483,3 +483,35 @@ def test_small_gloves_can_both_finish_a_low_diameter_after_delayed_launch(delay)
     assert (
         289 <= radius * abs(a.guides[-1].path[-1][1] - b.guides[-1].path[-1][1]) <= 291
     )
+
+
+@pytest.mark.parametrize("pair", ["4q8[8:1]/5<8[8:1]", "4-8[8:1]/5<8[8:1]"])
+def test_high_shared_ends_accept_the_thumb_of_a_smaller_glove(pair):
+    notes = parse(f"&first=1\n&inote_5=(132){{8}}{pair},E")[1]
+    cfg = {
+        **CFG,
+        "radius": 312.8,
+        "cabinet": {"palm_slides": True, "hand_scale": 1732.5},
+    }
+    a, b = designs(notes, cfg).values()
+    goal = a.passes[-1].path[-1][1]
+    assert goal == pytest.approx(b.passes[-1].path[-1][1])
+    offsets = [(q.guides[-1].path[-1][1] - goal) * cfg["radius"] for q in (a, b)]
+    assert offsets[0] == pytest.approx(-offsets[1])
+    assert 95 < abs(offsets[0]) < 100
+    for q in (a, b):
+        assert q.guides[0].path[0] == q.passes[0].path[0]
+
+
+def test_low_mirror_separates_fingertips_while_the_elbow_folds():
+    scale = 1732.5 / 1830
+    z = 312.3j
+    points = (-145 + z, 145 + z)
+    [d] = mirrored([points], [(z - 16, z + 16)], [(-39, -39)], scale)
+    r, l = [p + a for p, a in zip(points, d)]
+    # The forearm can point more directly through the glass after baking,
+    # changing the palm's bearing from -39 to about -25 degrees.
+    shapes = [outline(h, -25, scale)[0] for h in (0, 1)]
+    assert separating_axis(shapes, l - r)[1] < 0
+    assert r == pytest.approx(-l.conjugate())
+    assert 130 < l.real < 142
