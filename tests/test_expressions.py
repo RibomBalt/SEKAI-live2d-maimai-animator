@@ -1,3 +1,4 @@
+import itertools
 import json
 from pathlib import Path
 
@@ -78,7 +79,7 @@ def test_rhythm_counts_subdivision_changes_not_double_notes_or_stops():
     assert [t for t, _ in rhythm_changes(irregular)] == [0.3, 0.45]
     stage = [(i / 30, 0, 0, 0j, 0.5, 0) for i in range(61)]
     weights = FaceStyle(
-        weights=dict(density=0, rhythm=1, coordination=0, travel=0)
+        weights={"density": 0, "rhythm": 1, "coordination": 0, "travel": 0}
     ).weights
     assert max(workload(stage, regular, [], weights)) == 0
     assert max(workload(stage, irregular, [], weights)) > 0.6
@@ -99,7 +100,7 @@ def test_smile_gap_and_quiet_transition_do_not_affect_targeting():
     effort = list(smile_track(stage, style, (), ()))
     peaks = [i for i, (_, _, r) in enumerate(effort) if r == 1]
     assert len(peaks) == 3
-    assert all(b - a >= 240 for a, b in zip(peaks, peaks[1:]))
+    assert all(b - a >= 240 for a, b in itertools.pairwise(peaks))
     for i, (_, _, relief) in enumerate(effort):
         if relief >= 0.33:
             assert not any(f for _, f, _ in effort[i - 10 : i + 11])
@@ -118,9 +119,9 @@ def test_effort_weights_are_relative_and_can_be_shared_across_presets():
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError, match="must be positive"):
-        FaceStyle(weights=dict(density=0, rhythm=0, coordination=0, travel=0))
+        FaceStyle(weights={"density": 0, "rhythm": 0, "coordination": 0, "travel": 0})
     with pytest.raises(ValidationError):
-        FaceStyle(weights=dict(density=-1))
+        FaceStyle(weights={"density": -1})
     cfg = Config.read()
     cfg.face.smile_gap_s = 12
     cfg.face.weights.coordination = 0.5
