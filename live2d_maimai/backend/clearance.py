@@ -507,7 +507,7 @@ def pickup_phase(wheel, t):
     )
 
 
-def prepare_pickup(wheel, paths):
+def prepare_pickup(wheel, paths, middle=False):
     """Keep the free hand below the incoming arm, then roll it up the rim.
 
     The hand already at the low key lifts a little for the second strike.
@@ -521,7 +521,16 @@ def prepare_pickup(wheel, paths):
     for j in range(lo, hi):
         t, z = path[j]
         progress, approach = pickup_phase(wheel, t)
-        arc = (2.15 + 0.85 * progress) * (1 - approach) * side * pi / 4
+        if middle:
+            progress = ease((t - rail.start + 0.10) / 0.25)
+            approach = ease(1 + (t - wheel.start) / 0.20)
+        arc = (
+            (2.15 + (1.30 if middle else 0.85) * progress)
+            * (1 - approach)
+            * side
+            * pi
+            / 4
+        )
         position = wheel.origin * rect(1 + 0.067 * progress * (1 - approach), arc)
         path[j] = t, z + ease((t - rail.start + 0.12) / 0.20) * (position - z)
     path = paths[1 - wheel.hand]
@@ -532,15 +541,18 @@ def prepare_pickup(wheel, paths):
         offset = ease((t - rail.end) / 0.135) * ease(
             (wheel.start - 1 / 120 - t) / 0.076
         )
-        path[j] = t, rail.last + offset * complex(-0.30 * side, -0.16)
+        shift = (
+            complex(-0.17 * side, -0.325) if middle else complex(-0.30 * side, -0.16)
+        )
+        path[j] = t, rail.last + offset * shift
 
 
-def round_holds(wheels, paths):
+def round_holds(wheels, paths, middle=False):
     """Cut inside a held neighbour on free frames between rim contacts."""
     for wheel in wheels:
         path = paths[wheel.hand]
         if wheel.pickup:
-            prepare_pickup(wheel, paths)
+            prepare_pickup(wheel, paths, middle)
         elif wheel.windup:
             # Two opposing arcs replace the straight, colliding approach.
             # The first beat reverses this wind-up into the actual sweep.
@@ -569,8 +581,9 @@ def round_holds(wheels, paths):
                     path[k] = t, complex(min(p.real, cap), p.imag) * hold.first
 
 
-def guard_holds(wheels, bearings):
+def guard_holds(wheels, bearings, middle=False):
     """Leave the lane under a high HOLD clear for the opposite hand."""
+    depths = [{}, {}]
     for wheel in wheels:
         other = 1 - wheel.hand
         holds = {hold.start: hold for _, _, hold in wheel.bypasses}
@@ -579,7 +592,10 @@ def guard_holds(wheels, bearings):
             if held.imag >= -0.85 or (1 - 2 * wheel.hand) * held.real <= 0:
                 continue
             if wheel.windup and hold is wheel.bypasses[0][2]:
-                release_entry(wheel, hold, bearings)
+                if middle and wheel.pickup:
+                    roll_entry(wheel, hold, bearings, depths)
+                else:
+                    release_entry(wheel, hold, bearings)
                 continue
             axis = bearings[other][0][8]
             for j, (t, v) in enumerate(axis):
@@ -590,6 +606,53 @@ def guard_holds(wheels, bearings):
                         )
                     )
                     axis[j] = t, v + w * ((-40 + 45) / 2.5 - v)
+    return [Linear(sorted(q.items())) if q else None for q in depths]
+
+
+def roll_entry(wheel, hold, bearings, depths):
+    """Wind from the low rim into an opposing sweep and a high hold.
+
+    A diameter precedes the sweep. The incoming elbow leads while the
+    other hand lifts off the low key, re-strikes and rolls up to the HOLD.
+    The offsets approximate a shoulder turning forward and the opposite
+    one receding (about 7 and 5 cm). They affect only forearm projection.
+    Fade back to parallel shoulders as the arms open on the far side.
+    """
+    rail = wheel.pickup
+    period = wheel.period
+    for h, (axes, _) in enumerate(bearings):
+        curve = axes[8]
+        low = h == wheel.hand
+        start = rail.start - 0.095
+        lo = bisect_right(curve, start, key=lambda row: row[0])
+        hi = bisect_left(curve, hold.end + 0.11, key=lambda row: row[0])
+        for j in range(lo, hi):
+            t, v = curve[j]
+            d = t - wheel.start
+            u = d / period
+            mix = ease((t - start) / 0.12)
+            progress = ease((t - rail.start) / (rail.end - rail.start))
+            load = ease((d + 0.31) / 0.24) * ease((0.21 - d) / 0.115)
+            depths[h][t] = (0.17 if low else -0.245) * load
+            if low:
+                if d < 0:
+                    aim = -28 - 89 * ease(1 + d / 0.19)
+                else:
+                    aim = min(-39, -117 + min(1040, 29 / period) * d)
+                mix *= ease((5.5 - u) / 1.45)
+            else:
+                if d < 0:
+                    aim = (
+                        -69
+                        + 78 * progress
+                        - 75 * ease((t - rail.end + 0.025) / 0.19)
+                        + 66 * ease(1 + d / 0.17)
+                    )
+                else:
+                    aim = -min(88, min(1020, 29 / period) * d)
+                    aim += (-44 - aim) * ease((d - 3.5 * period) / 0.19)
+                mix *= ease((hold.end + 0.11 - t) / 0.16)
+            curve[j] = t, v + mix * ((aim + 45) / 2.5 - v)
 
 
 def release_entry(wheel, hold, bearings):

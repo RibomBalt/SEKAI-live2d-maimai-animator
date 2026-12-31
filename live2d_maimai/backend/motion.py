@@ -358,7 +358,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
         if native
         else []
     )
-    round_holds(wheels, paths)
+    round_holds(wheels, paths, config.button_contact == "middle")
     transfers = list(rim_transfers(arms, paths)) if native else []
     tracks = timeline(arms, duration, config.radius)
     gestures_enabled = bool(
@@ -383,7 +383,13 @@ def animate(notes, duration, rig, config, arms, performance=None):
     solver = UnitArm if native else Arm
     solvers = [solver(rig, h, config) for h in range(2)]
     grips = [
-        grip(tracks["RL"[h]], duration, drives[h] if drives else None, arms[h])
+        grip(
+            tracks["RL"[h]],
+            duration,
+            drives[h] if drives else None,
+            arms[h],
+            ((w.pickup.start, w.start) for w in wheels if w.hand == h and w.pickup),
+        )
         if native and config.button_contact == "middle"
         else None
         for h in range(2)
@@ -464,7 +470,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
             bearings.append((axes, body))
         if native:
             palms.steer(arms, paths, [a for a, _ in bearings], config, grips)
-            guard_holds(wheels, bearings)
+            twists = guard_holds(wheels, bearings, config.button_contact == "middle")
             stagger_elbows(turns, bearings, paths, config.button_contact == "middle")
             reach_over(transfers, bearings, notes, config)
     for h, (tasks, points) in enumerate(zip(arms, paths)):
@@ -475,7 +481,7 @@ def animate(notes, duration, rig, config, arms, performance=None):
             axes, body = bearings[h]
             if native:
                 axes[7], axes[8], controls = bake_projection(
-                    points, arm, config, body, axes, spread, tasks
+                    points, arm, config, body, axes, spread, tasks, twists[h]
                 )
             for axis, values in axes.items():
                 name = f"ParamArm{'RL'[h]}{axis}"

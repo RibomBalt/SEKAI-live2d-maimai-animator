@@ -612,9 +612,12 @@ class Projection(NamedTuple):
     bend: float  # relative wrist radians
     hand: complex  # wrist to contact in local model units
     weight: float
+    shoulder_shift: float = 0.0  # depth change in pixels during a crossed entry
 
 
-def bake_projection(points, arm, config, transform, channels, spread=None, tasks=()):
+def bake_projection(
+    points, arm, config, transform, channels, spread=None, tasks=(), twist=None
+):
     """Arm3 drives actual wrist flexion. Arm7/8 store a projected vector.
 
     Projection has no influence on the native IK or the contact point.
@@ -647,6 +650,7 @@ def bake_projection(points, arm, config, transform, channels, spread=None, tasks
             radians(curves[7](t)),
             vector,
             weight,
+            twist(t) * cam.forearm_length if twist else 0.0,
         )
 
     rows = [projection(t, z) for t, z in points]
@@ -661,11 +665,13 @@ def bake_projection(points, arm, config, transform, channels, spread=None, tasks
         joints = project(rows, cam, arm.side, fixed)
     else:
         joints = []
-        for t, delta, lift, angle, bend, hand, _ in rows:
+        for row in rows:
             try:
-                s, a = project_forearm(delta, lift, radians(angle), bend, hand, cam)
+                s, a = project_forearm(
+                    row.delta, row.lift, radians(row.bearing), row.bend, row.hand, cam
+                )
             except ValueError as error:
-                raise PoseError(arm.side, t, error) from error
+                raise PoseError(arm.side, row.time, error) from error
             joints.append((s, degrees(a)))
     for (t, z), (s, angle) in zip(points, joints):
         length.append((t, min(10, 10 * s / cam.forearm_length)))

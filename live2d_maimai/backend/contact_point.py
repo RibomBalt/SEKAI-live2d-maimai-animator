@@ -7,7 +7,7 @@ from .articulation import Linear, ease
 from .unit import sample
 
 
-def grip(track, duration, drive, tasks=()):
+def grip(track, duration, drive, tasks=(), ready=()):
     """Keep the middle finger planted on buttons. Open for broad contacts.
 
     The unit model exposes one continuous spread axis. Its lower interval
@@ -39,6 +39,8 @@ def grip(track, duration, drive, tasks=()):
             previous = buttons[i - 1][1]
             if a - previous < 0.64:
                 close(previous, a, 0.130, ease((0.64 - (a - previous)) / 0.30))
+    for a, b in ready:
+        close(a, b, 0.14)
     for a, b in touches:
         for i, w in envelope(a, b, 0.150):
             closed[i] *= 1 - w

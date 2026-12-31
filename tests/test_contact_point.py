@@ -162,3 +162,27 @@ def test_unreachable_button_reports_the_side_and_time():
     with pytest.raises(PoseError, match="1.125") as caught:
         project([row], cam, 1)
     assert caught.value.side == 1
+
+
+def test_free_hand_prepares_for_a_crossed_sweep_without_overriding_touch():
+    track = [(0.40, 0.62, "touch"), (1.4, 1.4, "tap")]
+    ready = grip(track, 2.0, None, ready=[(0.35, 1.4)])
+    assert finger_weight(ready(0.52)) == 0
+    assert finger_weight(ready(0.97)) == 1
+    assert finger_weight(ready(1.4)) == 1
+    assert finger_weight(ready(1.96)) == 0
+
+
+@pytest.mark.parametrize("shift", [-75, 60])
+def test_shoulder_depth_does_not_change_glove_geometry(shift):
+    cfg = Config.read()
+    cam = cfg.for_model(cfg.model).cabinet
+    row = Projection(1.0, 260 - 86j, 0.1, -82, -0.06, 0.080 + 0.007j, 1)
+    depth, vector = reach(row, cam)
+    turned = row._replace(shoulder_shift=shift)
+    assert reach(turned, cam) == pytest.approx((depth + shift, vector))
+    [(length, angle)] = project([turned], cam, 0)
+    assert angle == row.bearing
+    elbow = row.delta - (vector + length) * rect(1, radians(angle))
+    dz = depth + shift - sqrt(cam.forearm_length**2 - length**2)
+    assert abs(complex(abs(elbow), dz)) == pytest.approx(cam.upper_length, abs=0.02)

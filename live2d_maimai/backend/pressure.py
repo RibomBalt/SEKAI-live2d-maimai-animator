@@ -12,6 +12,7 @@ from .plan import PoseError
 # should remain even when the elbow points almost straight at the glass.
 MIN_ANGLE, MAX_ANGLE = -145.0, 55.0
 TURN_RATE = 14.5 * 60
+CROSSOVER_RATE = 17.4 * 60
 MIN_PROJECTION = 0.085
 
 
@@ -23,7 +24,12 @@ def reach(row: Projection, cam):
     changes its uniform scale, as in the cabinet camera.
     """
     retreat = 0.14 * cam.reach_depth * row.lift
-    depth = cam.reach_depth - retreat - 0.16 * cam.forearm_length * row.weight
+    depth = (
+        cam.reach_depth
+        + row.shoulder_shift
+        - retreat
+        - 0.16 * cam.forearm_length * row.weight
+    )
     scale = cam.hand_scale / (1 + retreat / 1150)
     return depth, row.hand * rect(scale, row.bend)
 
@@ -78,6 +84,10 @@ def nearest(sectors, angle):
 
 def aim(row, geometry, cam):
     """Relax the elbow under a low key. Keep existing open-palm grips."""
+    # A coupled wind-up already aims both elbows together. Independent
+    # low-key steering here would swing one through the other.
+    if row.shoulder_shift:
+        return row.bearing, 0.0, None
     if not row.weight:
         length, angle = project_forearm(
             row.delta,
@@ -142,7 +152,11 @@ def anticipate(rows, geometry, cam, angles):
     perspective allowance. The final solve still tries the exact length.
     """
     times = [row.time for row in rows]
-    step = [TURN_RATE * (b - a) for a, b in pairwise(times)]
+    step = [
+        (CROSSOVER_RATE if a.shoulder_shift or b.shoulder_shift else TURN_RATE)
+        * (b.time - a.time)
+        for a, b in pairwise(rows)
+    ]
     spans = [
         cone(row, g, cam) if row.weight else [(a, a)]
         for row, g, a in zip(rows, geometry, angles)

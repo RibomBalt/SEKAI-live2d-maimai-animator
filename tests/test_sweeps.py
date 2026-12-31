@@ -324,7 +324,8 @@ def test_crossed_wind_up_releases_into_a_lap_around_the_held_button(mirror):
 
 
 @pytest.mark.parametrize("mirror", [False, True])
-def test_trill_into_diameter_picks_up_the_last_tap_before_opposing_laps(mirror):
+@pytest.mark.parametrize("middle", [False, True])
+def test_trill_into_diameter_picks_up_the_last_tap_before_opposing_laps(mirror, middle):
     # One full beat of the star is left after the trill. The last tap
     # is on the rail origin and both ends are struck again together.
     body = (
@@ -345,21 +346,43 @@ def test_trill_into_diameter_picks_up_the_last_tap_before_opposing_laps(mirror):
     assert pickup.last == pytest.approx(-wheel.origin)
     paths, _ = coordinate(arms, 340, stabilize_elbows=True, wheels=[wheel])
     before = [dict(path) for path in paths]
-    round_holds([wheel], paths)
+    round_holds([wheel], paths, middle)
     for h, path in enumerate(paths):
         pinned = {q.start for q in arms[h]} | {q.end for q in arms[h]}
         for t, z in path:
             if t in pinned or (h != wheel.hand and t <= pickup.end):
                 assert z == before[h][t]
     # The planted hand can lift and re-strike without changing sides.
-    assert (
-        max(
-            abs(z - pickup.last)
-            for t, z in paths[1 - wheel.hand]
-            if pickup.end < t < wheel.start
+    withdrawn = [
+        z - pickup.last
+        for t, z in paths[1 - wheel.hand]
+        if pickup.end < t < wheel.start
+    ]
+    assert max(map(abs, withdrawn)) < (0.37 if middle else 0.36)
+    # Both contact modes have a separate way to make room for the elbow.
+    # The reach for a finger strike needs more upward lift, less side travel.
+    if middle:
+        assert min(z.imag for z in withdrawn) < -0.30
+        assert max(abs(z.real) for z in withdrawn) <= 0.17
+    else:
+        assert min(z.imag for z in withdrawn) == pytest.approx(-0.16)
+    bearings = [({8: [(t, 0) for t, _ in path]}, None) for path in paths]
+    shifts = guard_holds([wheel], bearings, middle)
+    if middle:
+        lead, trail = shifts[:: 1 - 2 * wheel.hand]
+        assert lead(wheel.start) > 0.15 and trail(wheel.start) < -0.2
+        assert all(f(pickup.start) == f(wheel.end) == 0 for f in shifts)
+        lower, upper = [dict(axes[8]) for axes, _ in bearings[:: 1 - 2 * wheel.hand]]
+        assert lower[wheel.start] < -25 and upper[wheel.start] > 15
+        # The high hand settles while the sweeping hand circles it.
+        hold = wheel.bypasses[0][2]
+        assert all(
+            -46 < value * 2.5 - 45 < -42
+            for t, value in upper.items()
+            if hold.start + 0.23 < t < hold.end - 0.10
         )
-        < 0.36
-    )
+    else:
+        assert shifts == [None, None]
     locked, _ = arrange(notes, 5, hands={3: wheel.hand})
     assert any(3 in q.events for q in locked[wheel.hand])
     assert not any(w.pickup for w in solo_wheels(locked))
