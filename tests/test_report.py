@@ -295,3 +295,38 @@ def test_report_separates_group_credits_and_early_releases(tmp_path):
     assert "25 px 表示超出" in output
     assert "84.00%" in output and "80.00 ms" in output
     assert "漏采 11 个接触" in output
+
+
+def test_button_report_distinguishes_mesh_registration_and_glove_length():
+    from live2d_maimai.backend.report import button_markers
+
+    hand = {
+        "vertex": 58,
+        "presses": 13,
+        "checked": 13,
+        "palm_to_finger": {
+            "neutral_px": 100,
+            "minimum_px": 99,
+            "maximum_px": 102,
+            "samples": 21,
+        },
+    }
+    checks = {
+        "mode": "middle",
+        "hidden": 0,
+        "maximum_px": 0.0003,
+        "hands": [hand, hand],
+    }
+    row = {"buttons": checks}
+    report = "\n".join(button_markers([row, row]))
+    assert "中指指腹" in report and "52 / 52" in report
+    assert "84 个单手采样" in report and "2.00%" in report
+    assert "0.0003 px" in report
+    palm = {
+        **checks,
+        "mode": "palm",
+        "hands": [{"vertex": 80, "presses": 1, "checked": 1}],
+    }
+    [line] = button_markers([{"buttons": palm}])
+    assert "掌心" in line and "80" in line
+    assert not list(button_markers([{}]))

@@ -120,7 +120,7 @@ def playback(rows, root):
         ),
         f"- **快速交互**　共识别 {trills} 个快速往返三连击，其中 {alternated} 个使用左右手交替。长交互中的三连击允许重叠。",
         f"- **星星错位**　{retimed} 条轨迹推迟起划，保留完整路径和终点时刻。若按原谱滑轨时钟逐时检查，{follow} 条轨迹超出 24 px。起划延迟单列，未并入击打时间误差。",
-        f"- **帧间扫键**　仅看 60 FPS 视频帧会漏采 {fixed} 个接触。单独按两处掌心、24 px 容差和单帧最多移动一个相邻键弦长估算，至少 {bound} 个接触无法在固定帧上同时满足条件。{fixed_note}",
+        f"- **帧间扫键**　仅看 60 FPS 视频帧会漏采 {fixed} 个接触。单独按两处手部触点、24 px 容差和单帧最多移动一个相邻键弦长估算，至少 {bound} 个接触无法在固定帧上同时满足条件。{fixed_note}",
         "",
         (
             "以上是本工具的判定结果。目标轨迹与时间窗取自谱面，实际手序和误差从磁盘动作回放测得。街机未参与计分。"
@@ -150,6 +150,37 @@ def playback(rows, root):
         yield from breakdown(rows)
 
 
+def button_markers(rows):
+    """Summarize the final mesh check, separately from the chart error."""
+    groups = defaultdict(list)
+    for row in rows:
+        if check := row.get("buttons"):
+            groups[check["mode"]].append(check)
+    for mode, checks in sorted(groups.items()):
+        hands = [h for check in checks for h in check["hands"]]
+        vertices = "、".join(map(str, sorted({h["vertex"] for h in hands})))
+        label = "中指指腹" if mode == "middle" else "掌心"
+        yield (
+            f"- {label}触键（顶点 {vertices}）共 {len(checks)} 份动作，"
+            f"复查 {sum(h['checked'] for h in hands):,} / {sum(h['presses'] for h in hands):,} 段按键。"
+            f"最终渲染顶点与控制点的最大差值为 {max(c['maximum_px'] for c in checks):.4f} px，"
+            f"隐藏采样 {sum(c['hidden'] for c in checks):,} 个。"
+        )
+        spans = [p for h in hands if (p := h.get("palm_to_finger")) and p["samples"]]
+        if spans:
+            change = max(
+                abs(p[key] / p["neutral_px"] - 1)
+                for p in spans
+                for key in ("minimum_px", "maximum_px")
+            )
+            yield (
+                f"- 按键及触屏期间共 {sum(p['samples'] for p in spans):,} 个单手采样，"
+                f"掌心至指腹间距 {min(p['minimum_px'] for p in spans):.2f}–"
+                f"{max(p['maximum_px'] for p in spans):.2f} px。"
+                f"相对各手放松时的最大变化为 {change:.2%}，验收上限为 4%。"
+            )
+
+
 def handplay(rows, root):
     """Explain physical contact and retain the centre-only diagnostics."""
     scores = [r for r in rows if "hand_states" in r]
@@ -173,14 +204,15 @@ def handplay(rows, root):
         ),
         "",
         (
-            "普通点按与保持按掌心计。宽 TOUCH 和分掌滑轨按每只手单独测量。"
+            "TAP、星头和 HOLD 按选定的指腹或掌心判定。宽 TOUCH 和分掌滑轨按每只手单独测量。"
             "在 1080p 画面取不透明度至少 50% 的手套像素，计算包住这些像素的凸包。"
             "同一只手的指缝计入掌面，内部记 0 px，外部量到边界。"
-            "两手同时触屏时按原始像素检查重叠。另用掌心复测规划轨迹。"
+            "两手同时触屏时按原始像素检查重叠。另用当前控制点复测规划轨迹。"
         ),
         "",
+        *button_markers(scores),
         (
-            f"- 掌心控制偏差最大为 {max(r['control_px']['maximum'] for r in scores):.3f} px。"
+            f"- 控制点偏差最大为 {max(r['control_px']['maximum'] for r in scores):.3f} px。"
             f"共检查 {len(hits)} 个宽 Touch 感应点，其中 {sum(h['center_px'] > 24 for h in hits)} 个距指定掌心超过 24 px。"
         ),
         *(
@@ -204,7 +236,7 @@ def handplay(rows, root):
             f"越界或整条提前清除的记录有 {sum(len(r['hand_states']['early_clears']) for r in scores)} 条。"
         ),
         "",
-        "| 动作 | 掌心控制最大偏差 (px) | 宽 Touch 数 | 分掌轨迹 | 留尾轨迹 | 提前消轨 | 双手状态 |",
+        "| 动作 | 控制点最大偏差 (px) | 宽 Touch 数 | 分掌轨迹 | 留尾轨迹 | 提前消轨 | 双手状态 |",
         "| --- | ---: | ---: | ---: | ---: | ---: | --- |",
     ]
     for r in scores:
@@ -369,7 +401,7 @@ def motion(rows):
         peak = max(v["maximum"] for v in lifts)
         yield ""
         yield (
-            f"按动作文件的离面曲线单独复核 {count:,} 个接触，掌心到机台平面的最大距离为 {peak:.6f} px。"
+            f"按动作文件的离面曲线单独复核 {count:,} 个接触，触点到机台平面的最大距离为 {peak:.6f} px。"
             "击打按实际命中时刻取值，保持和滑轨各段检查首尾及区间内所有离面关键点，长星中途允许抬手。"
         )
     yield from [
@@ -377,11 +409,11 @@ def motion(rows):
         "## 连续性与判定点稳定性",
         "",
         (
-            "每帧检查参数全幅变化与掌心位移。投影误差比较 Core 掌心顶点和送往 WebGL 的顶点。"
-            "附加动作影响取同一帧关闭表情和腕部姿态等通道后，掌心坐标变化的最大绝对值。腰部和下蹲保留配套的手臂补偿。"
+            "每帧检查参数全幅变化与控制点位移。投影误差比较 Core 控制点和送往 WebGL 的对应顶点。"
+            "附加动作影响取同一帧关闭表情和腕部姿态等通道后，控制点坐标变化的最大绝对值。腰部和下蹲保留配套的手臂补偿。"
         ),
         "",
-        "| 动作 | 时长 (s) | 采样时刻数 | 最大参数帧差 | 最大掌心帧差 (px) | 投影误差 (px) | 附加动作影响 (px) |",
+        "| 动作 | 时长 (s) | 采样时刻数 | 最大参数帧差 | 最大控制点帧差 (px) | 投影误差 (px) | 附加动作影响 (px) |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for r in rows:
@@ -433,7 +465,7 @@ def slide_study(root, hashes):
             f"[对照数据](evidence/{study.name})"
         ),
         "",
-        "| 动作 | 交替回击组数 | 固定帧漏采 | 最大掌心帧差 (px) | 回放验收 |",
+        "| 动作 | 交替回击组数 | 固定帧漏采 | 最大控制点帧差 (px) | 回放验收 |",
         "| --- | ---: | ---: | ---: | --- |",
     ]
     for song, versions in changed.items():
@@ -448,7 +480,7 @@ def slide_study(root, hashes):
     if study_case and study_case["step"] > study_case["step_limit_px"]:
         yield ""
         yield (
-            f"《7 Wonders》按原谱起划时，{study_case['stepTime']:.3f} 秒处掌心单帧位移"
+            f"《7 Wonders》按原谱起划时，{study_case['stepTime']:.3f} 秒处控制点单帧位移"
             f"超过 {study_case['step_limit_px']:.2f} px 上限，因此该对照动作未通过。"
         )
 
@@ -478,7 +510,7 @@ def launches(root, rows):
             "",
             (
                 f"同手击打星头后，空闲不超过 1.2 秒且无需再次拍键就可起划的情况共 {hover_count} 次。"
-                f"回放时按 60 Hz 取 {sum(q['hover_px']['count'] for q in info):,} 个掌心位置，"
+                f"回放时按 60 Hz 取 {sum(q['hover_px']['count'] for q in info):,} 个控制点位置，"
                 f"距原键中心最多 {max(q['hover_px']['maximum'] for q in info):.3f} px。"
                 "另有击打、另一条轨迹占手或换手时，允许手离开原键。"
             ),
@@ -488,7 +520,7 @@ def launches(root, rows):
         yield ""
         yield (
             f"另有 {len(restrikes)} 次同手拍划。星头和起划处的 TAP 分别验收，"
-            f"两次击打之间掌心离键最远 {max(v['maximum_px'] for v in restrikes):.1f} px。"
+            f"两次击打之间触点离键最远 {max(v['maximum_px'] for v in restrikes):.1f} px。"
         )
     renderer = digest(Path(__file__).resolve().parents[1] / "frontend/chart.js")
     draws = []
@@ -531,7 +563,7 @@ def launches(root, rows):
             f"等待中星星最大转角为 {max(q['maximum_wait_rotation_rad'] for q in draws):.6f} rad。"
             f"与独立插值相比，星星绘制中心最大偏差为 {max(q['maximum_star_error_px'] for q in draws):.6f} px，"
             f"剩余轨迹起点最大偏差为 {max(q['maximum_track_error_px'] for q in draws):.6f} px。"
-            "这里比较 Canvas 绘制坐标，掌心误差单独统计。"
+            "这里比较 Canvas 绘制坐标，手部误差单独统计。"
         ),
         "",
         "逐谱绘制记录　"
@@ -723,7 +755,7 @@ def technique(rows):
             depth = f"，离面至少 {min(lift):.1f} px" if lift else ""
             yield (
                 f"在 {song} 第 {hits[0]['nearest_frame']}–{hits[-1]['nearest_frame']} 帧（从 0 开始），"
-                f"{len(hits)} 击各自落在不同的最近显示帧。最大掌心误差 {max(h['nearest_px'] for h in hits):.2f} px。"
+                f"{len(hits)} 击各自落在不同的最近显示帧。最大触键误差 {max(h['nearest_px'] for h in hits):.2f} px。"
                 f"中间每拍，另一手相对上一次击打画面至少移开 {min(h['frame_release_px'] for h in hits[1:-1]):.1f} px{depth}。"
             )
     feeds = defaultdict(list)
@@ -857,7 +889,7 @@ def native_playback(root, rows):
             "机台模式另做尺寸投影。这里未运行第三方播放器。"
         ),
         "",
-        "| 动作 | 帧数 | 掌心采样时刻 | 掌心最大偏差 (px) | 顶点最大偏差 (px) | 原生对照 |",
+        "| 动作 | 帧数 | 触点采样时刻 | 触点最大偏差 (px) | 顶点最大偏差 (px) | 原生对照 |",
         "| --- | ---: | ---: | ---: | ---: | --- |",
     ]
     for d in verified:
@@ -1162,10 +1194,10 @@ def pictures(root, videos):
             (
                 "直接从 MP4 取出首尾、每个拼接点前后和快速动作的画面，与同一时刻重新绘制的 WebGL 画面对照。"
                 "下表给出各次抽查中最大的 RGB 平均绝对误差，按 0 至 255 计算。肘部左右分开测量，取较大值。"
-                "若相邻帧掌心移动至少 36 px，要求当前帧的手部误差低于相邻帧。"
+                "若相邻帧触点移动至少 36 px，要求当前帧的手部误差低于相邻帧。"
             ),
             "",
-            "| 动作 | 抽查帧数 | 快移相邻帧对照次数 | 前景误差 | 掌心周围误差 | 肘部周围误差 | 报告 |",
+            "| 动作 | 抽查帧数 | 快移相邻帧对照次数 | 前景误差 | 触点周围误差 | 肘部周围误差 | 报告 |",
             "| --- | ---: | ---: | ---: | ---: | ---: | --- |",
             *rows,
         ]

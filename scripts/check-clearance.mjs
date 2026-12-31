@@ -114,7 +114,24 @@ function replay({ song, lo, hi, hz }) {
         shoulders_y_px: (r[0][1] + l[0][1]) / 2,
       });
     }
+    // A single shoulder plane is a useful reference, but becomes
+    // inaccurate in a twist. Also infer depth from the projected upper
+    // arm length, choosing the shoulder behind the elbow. The forearm
+    // estimate needs neither shoulder assumption. Keep all three.
     minimum("estimated_3d", nearest(...bones), time);
+    minimum(
+      "forearms_3d",
+      gap(...bones[0].slice(1), ...bones[1].slice(1)),
+      time,
+    );
+    const upper = data.config.cabinet.upper_length;
+    const turned = bones.map(([[x, y], e, w]) => {
+      const dz = Math.sqrt(
+        Math.max(0, upper ** 2 - (x - e[0]) ** 2 - (y - e[1]) ** 2),
+      );
+      return [[x, y, e[2] + dz], e, w];
+    });
+    minimum("turned_3d", nearest(...turned), time);
     minimum("elbows_3d", Math.hypot(...sub(bones[0][1], bones[1][1])), time);
   }
   if (stance.length) {
