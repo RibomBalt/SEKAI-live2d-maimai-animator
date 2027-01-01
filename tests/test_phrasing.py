@@ -336,7 +336,7 @@ def test_side_reach_relaxes_the_waist_without_changing_contact():
 
 @pytest.mark.parametrize("side", [0, 1])
 def test_v2_elbow_anticipation_leaves_wrist_flexion_and_lift_intact(side):
-    cfg = Config.read()
+    cfg = Config.read().model_copy(update={"button_contact": "palm"})
     camera = cfg.for_model(cfg.model).cabinet
     quiet = cfg.model_copy(
         update={"cabinet": camera.model_copy(update={"stabilize_elbows": False})}
@@ -356,6 +356,17 @@ def test_v2_elbow_anticipation_leaves_wrist_flexion_and_lift_intact(side):
     headings = [v * 2.5 - 45 for t, v in b[8]]
     assert max(headings) - min(headings) > 45
     assert max(abs(y - x) for x, y in pairwise(headings)) < 18
+
+    # The finger pad extends past the palm. The elbow turns in before
+    # the low strike, reducing the absolute arc without flexing the wrist.
+    finger = live.model_copy(update={"button_contact": "middle"})
+    c = dict(gesture(tasks, points, side, 0.7, finger))
+    assert c[7] == b[7] and c[9] == b[9]
+    tucked = [v * 2.5 - 45 for t, v in c[8]]
+    inward = [p - q for p, q in zip(headings, tucked, strict=True)]
+    assert min(inward) >= -1e-6 and 8 < max(inward) <= 10.001
+    assert max(abs(y - x) for x, y in pairwise(tucked)) < 18
+    assert max(tucked) - min(tucked) > 35
 
 
 def test_v2_costume_damped_lag_only_adds_secondary_channels():

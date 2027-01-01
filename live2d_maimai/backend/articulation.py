@@ -420,6 +420,20 @@ def gesture(
     pairs = [q for q in tasks if q.pad and q.first.imag < -0.6]
     pair_times = [q.start for q in pairs]
     broad = [q for q in tasks if q.broad]
+    # On an inward V from the upper rim, the companion rail can already
+    # be far away when the palm lands. Release the paired horizontal
+    # grip, leaving room for the lower arm to turn into the cabinet.
+    tuck_ends = {
+        id(q)
+        for q in broad
+        if q.rail
+        and q.rail.path[0][1].imag < -0.8
+        and q.rail.path[-1][1].imag > 0.8
+        and len(q.rail.path) > 2
+        and abs(q.rail.path[-2][1]) < 0.08
+        and abs(q.last - q.rail.path[-1][1]) < 0.08
+        and sign * q.last.real < 0
+    }
     for t in clocks:
         i = bisect_right(times, t)
         if not i or i == len(times):
@@ -462,7 +476,9 @@ def gesture(
                     # both hands up. Aiming horizontally would put the
                     # fingertips together. Approach from above instead.
                     entry = ease((0.24 - abs(t - stroke.start)) / 0.16)
-                    towards += (-25 if cam.posture else 51) * entry
+                    towards += (-25 if cam.posture else 58) * entry
+                if id(stroke) in tuck_ends:
+                    towards -= 15 * ease((point.imag - 0.08) / 0.55)
                 aim += w * (towards - bend - aim)
             palm = origin + z * cfg.radius
             poses.append(

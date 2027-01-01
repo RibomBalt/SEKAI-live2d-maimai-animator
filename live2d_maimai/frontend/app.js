@@ -324,7 +324,7 @@ async function init() {
           hand +
           (pad.startsWith("A") ? " 内屏 " : " 外键 ") +
           pad,
-        "掌心误差 " +
+        "触点误差 " +
           px.toFixed(2) +
           " px" +
           (lift_px == null ? "" : "　另一手抬起 " + lift_px.toFixed(1) + " px"),

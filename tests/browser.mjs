@@ -645,7 +645,18 @@ try {
     );
     const [cx, cy] = demo.data.config.center;
     const r = demo.data.config.radius;
-    const samples = [n.head, (n.head + n.start) / 2, n.start, n.start + 0.15];
+    // The reference moves from the finger to the palm while airborne.
+    // Check every output frame of the hover and the interpolated midpoint.
+    const mid = (n.head + n.start) / 2;
+    const samples = [
+      n.head,
+      Math.round(mid * 60) / 60,
+      n.start,
+      n.start + 0.15,
+      mid,
+    ];
+    for (let frame = Math.ceil(n.head * 60); frame < n.start * 60; frame++)
+      samples.push(frame / 60);
     return samples.map((t) => {
       const [[x, y]] = demo.pose(t);
       const p = demo.rig.model.parameters;
@@ -658,6 +669,8 @@ try {
   for (let j = 0; j < 3; j++) assert.ok(activation[j][0] < 2);
   assert.ok(activation[0][1] < 0.001 && activation[2][1] < 0.001);
   assert.ok(activation[1][1] > 0.45);
+  assert.ok(activation[4][1] > 0.45 && activation[4][0] < 8);
+  assert.ok(activation.slice(5).every(([distance]) => distance < 2));
   assert.ok(activation[3][0] > 60);
   await page.selectOption("#inspect", { label: launches[1].label });
   assert.match(
@@ -789,8 +802,8 @@ try {
     const native = mode === "native";
     assert.deepEqual(view.modified, Array(3).fill(!native));
     assert.equal(await page.locator("#wrists").isHidden(), native);
-    assert.equal(view.radius, native ? 204 : 340);
-    assert.deepEqual(view.center, [960, native ? 702 : 598]);
+    assert.equal(view.radius, native ? 204 : 312.8);
+    assert.deepEqual(view.center, [960, native ? 831 : 598]);
     if (native) {
       assert.match(await page.textContent("#command"), / --native$/);
       for (const [i, p] of (await pose()).entries()) {
@@ -798,7 +811,7 @@ try {
           assert.ok(
             Math.abs(
               (p[j] - view.center[j]) / view.radius -
-                (before[i][j] - [960, 598][j]) / 340,
+                (before[i][j] - [960, 598][j]) / 312.8,
             ) < 1e-5,
           );
       }
@@ -868,8 +881,8 @@ try {
         assert.ok(current[h].every(Number.isFinite));
       }
       assert.deepEqual(parked, [
-        [602, 598],
-        [1318, 598],
+        [Math.round(960 - 312.8 - 18), 598],
+        [Math.round(960 + 312.8 + 18), 598],
       ]);
     }
   }
@@ -911,7 +924,7 @@ try {
     assert.ok(error < 1);
     if (i > 0 && i < 16) {
       assert.ok(otherLift > 0.8);
-      assert.match(await page.textContent("#metrics"), /掌心误差.*另一手抬起/);
+      assert.match(await page.textContent("#metrics"), /触点误差.*另一手抬起/);
     }
   }
   const feeds = await inspections("触摸接滑轨");
@@ -920,10 +933,9 @@ try {
   await page.selectOption("#inspect", { label: exchange.label });
   // The trajectories meet, but the two rendered palms stay apart.
   const spacing = await distance();
-  // V2 thumb-side clearance at the upper rim includes 3 px on
-  // each hand beyond the original 93.465 px envelope. The WebGL rail
-  // check also tests the two alpha masks at every sample.
-  const halfSpan = 93.465 + 3;
+  // Scale the glove envelope and keep the 4 px screen-space clearance
+  // on each side. The rail check also tests both rendered alpha masks.
+  const halfSpan = (93.465 - 4 + 3) * (1732.5 / 1830) + 4;
   assert.ok(Math.abs(spacing - 2 * halfSpan) < 1, String(spacing));
   assert.match(await page.textContent("#metrics"), /沿原侧返回/);
   const short = feeds.filter(
@@ -939,7 +951,7 @@ try {
   assert.match(await page.textContent("#metrics"), /划动.*平均速度为谱面/);
   const avoid = await inspections("抬手避让");
   assert.equal(avoid.length, 3);
-  assert.match(avoid[1].label, /L 2–3.*掌距 13[0-9] px/);
+  assert.match(avoid[1].label, /L 2–3.*掌距 124 px/);
   await page.selectOption("#inspect", { label: avoid[0].label });
   for (let j = 0; j < avoid.length; j++) {
     if (j) await page.keyboard.press("BracketRight");
@@ -953,10 +965,10 @@ try {
     assert.ok(Math.abs((await currentTime()) - Number(avoid[j].time)) < 2e-6);
     assert.ok(Math.abs(y - 598) < 1);
     if (j === 1) {
-      assert.ok(x > 1420 && z > 0.98);
-      assert.ok((await distance()) > 130);
+      assert.ok(x > 960 + 312.8 + 110 && z > 0.98);
+      assert.ok(Math.abs((await distance()) - 124.44) < 1);
     } else {
-      assert.ok(Math.abs(x - 1318) < 1 && z < 0.001);
+      assert.ok(Math.abs(x - (960 + 312.8 + 18)) < 1 && z < 0.001);
     }
   }
   const slides = await inspections("错位起划");
