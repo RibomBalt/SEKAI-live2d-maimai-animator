@@ -2,12 +2,12 @@
 
 切换模型　[v2_15nene_unit](RESULTS.md)
 
-Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认检查。计入帧间扫键、掌面覆盖、内外键纵连、WiFi 双手展开、错位、留尾和交汇处换手后，**8,623 / 8,623 个接触命中**。全部直接测量，最大位置误差 **13.093 px**。最大时间偏差 **16.567 ms**，其中 28 个接触超过 8 ms 的目标。
+Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认检查。计入帧间扫键、掌面覆盖、内外键纵连、WiFi 双手展开、错位、留尾和交汇处换手后，**8,623 / 8,623 个接触命中**。全部直接测量，最大位置误差 **18.130 px**。最大时间偏差 **16.567 ms**，其中 25 个接触超过 8 ms 的目标。
 
 - **内外键纵连**　同号内屏 A 区和外键均可计分。若固定要求外键中心，21 次内屏击打超出 24 px。
 - **快速交互**　共识别 363 个快速往返三连击，其中 363 个使用左右手交替。长交互中的三连击允许重叠。
 - **星星错位**　55 条轨迹推迟起划，保留完整路径和终点时刻。若按原谱滑轨时钟逐时检查，100 条轨迹超出 24 px。起划延迟单列，未并入击打时间误差。
-- **帧间扫键**　仅看 60 FPS 视频帧会漏采 19 个接触。单独按两处掌心、24 px 容差和单帧最多移动一个相邻键弦长估算，至少 14 个接触无法在固定帧上同时满足条件。若要求远离触摸组的实体按键也都在固定帧上命中，漏采下限为 18 个。
+- **帧间扫键**　仅看 60 FPS 视频帧会漏采 18 个接触。单独按两处手部触点、24 px 容差和单帧最多移动一个相邻键弦长估算，至少 14 个接触无法在固定帧上同时满足条件。若要求远离触摸组的实体按键也都在固定帧上命中，漏采下限为 18 个。
 
 以上是本工具的判定结果。目标轨迹与时间窗取自谱面，实际手序和误差从磁盘动作回放测得。街机未参与计分。详见[方法与复现命令](../README.md)。
 
@@ -17,59 +17,61 @@ Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认�
 
 | 动作 | 接触 | 命中率 | 位置 P95 / 最大 (px) | 最大时间偏差 (ms) | 超过 8 ms | 固定帧漏采 | 报告 | 截图 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| [7-wonders-d2](7-wonders-d2.motion3.json) | 262 | 100.00% | 0.042 / 0.059 | 7.900 | 0 | 0 | [通过](evidence/7-wonders-d2/report.json) | [叠加](evidence/7-wonders-d2/slide.jpg) · [谱面](evidence/7-wonders-d2/chart.jpg) |
-| [7-wonders-d3](7-wonders-d3.motion3.json) | 356 | 100.00% | 0.042 / 0.060 | 0.000 | 0 | 0 | [通过](evidence/7-wonders-d3/report.json) | [叠加](evidence/7-wonders-d3/slide.jpg) · [谱面](evidence/7-wonders-d3/chart.jpg) |
-| [7-wonders-d4](7-wonders-d4.motion3.json) | 704 | 100.00% | 0.046 / 8.032 | 7.900 | 0 | 0 | [通过](evidence/7-wonders-d4/report.json) | [叠加](evidence/7-wonders-d4/wifi.jpg) · [谱面](evidence/7-wonders-d4/chart.jpg) |
-| [7-wonders-d5](7-wonders-d5.motion3.json) | 1,286 | 100.00% | 0.045 / 9.302 | 16.567 | 6 | 3 | [通过](evidence/7-wonders-d5/report.json) | [叠加](evidence/7-wonders-d5/wifi.jpg) · [谱面](evidence/7-wonders-d5/chart.jpg) |
-| [tsunagite-d2](tsunagite-d2.motion3.json) | 344 | 100.00% | 0.035 / 0.058 | 0.000 | 0 | 0 | [通过](evidence/tsunagite-d2/report.json) | [叠加](evidence/tsunagite-d2/slide.jpg) · [谱面](evidence/tsunagite-d2/chart.jpg) |
-| [tsunagite-d3](tsunagite-d3.motion3.json) | 539 | 100.00% | 0.048 / 0.061 | 0.000 | 0 | 0 | [通过](evidence/tsunagite-d3/report.json) | [叠加](evidence/tsunagite-d3/slide.jpg) · [谱面](evidence/tsunagite-d3/chart.jpg) |
-| [tsunagite-d4](tsunagite-d4.motion3.json) | 747 | 100.00% | 0.044 / 13.000 | 16.567 | 3 | 2 | [通过](evidence/tsunagite-d4/report.json) | [叠加](evidence/tsunagite-d4/wifi.jpg) · [谱面](evidence/tsunagite-d4/chart.jpg) |
-| [tsunagite-d5](tsunagite-d5.motion3.json) | 1,201 | 100.00% | 0.040 / 7.000 | 16.567 | 8 | 4 | [通过](evidence/tsunagite-d5/report.json) | [叠加](evidence/tsunagite-d5/wifi.jpg) · [谱面](evidence/tsunagite-d5/chart.jpg) |
-| [tsunagite-d6](tsunagite-d6.motion3.json) | 1,402 | 100.00% | 0.043 / 13.093 | 16.567 | 11 | 10 | [通过](evidence/tsunagite-d6/report.json) | [叠加](evidence/tsunagite-d6/wifi.jpg) · [谱面](evidence/tsunagite-d6/chart.jpg) |
-| [umiyuri-d2](umiyuri-d2.motion3.json) | 180 | 100.00% | 0.040 / 0.060 | 0.000 | 0 | 0 | [通过](evidence/umiyuri-d2/report.json) | [叠加](evidence/umiyuri-d2/slide.jpg) · [谱面](evidence/umiyuri-d2/chart.jpg) |
-| [umiyuri-d3](umiyuri-d3.motion3.json) | 380 | 100.00% | 0.043 / 0.062 | 0.000 | 0 | 0 | [通过](evidence/umiyuri-d3/report.json) | [叠加](evidence/umiyuri-d3/slide.jpg) · [谱面](evidence/umiyuri-d3/chart.jpg) |
-| [umiyuri-d4](umiyuri-d4.motion3.json) | 463 | 100.00% | 0.050 / 0.060 | 0.000 | 0 | 0 | [通过](evidence/umiyuri-d4/report.json) | [叠加](evidence/umiyuri-d4/slide.jpg) · [谱面](evidence/umiyuri-d4/chart.jpg) |
-| [umiyuri-d5](umiyuri-d5.motion3.json) | 759 | 100.00% | 0.044 / 0.064 | 0.000 | 0 | 0 | [通过](evidence/umiyuri-d5/report.json) | [叠加](evidence/umiyuri-d5/slide.jpg) · [谱面](evidence/umiyuri-d5/chart.jpg) |
+| [7-wonders-d2](7-wonders-d2.motion3.json) | 262 | 100.00% | 0.052 / 0.074 | 7.900 | 0 | 0 | [通过](evidence/7-wonders-d2/report.json) | [叠加](evidence/7-wonders-d2/slide.jpg) · [谱面](evidence/7-wonders-d2/chart.jpg) |
+| [7-wonders-d3](7-wonders-d3.motion3.json) | 356 | 100.00% | 0.053 / 0.076 | 0.000 | 0 | 0 | [通过](evidence/7-wonders-d3/report.json) | [叠加](evidence/7-wonders-d3/slide.jpg) · [谱面](evidence/7-wonders-d3/chart.jpg) |
+| [7-wonders-d4](7-wonders-d4.motion3.json) | 704 | 100.00% | 0.058 / 18.130 | 7.900 | 0 | 0 | [通过](evidence/7-wonders-d4/report.json) | [叠加](evidence/7-wonders-d4/wifi.jpg) · [谱面](evidence/7-wonders-d4/chart.jpg) |
+| [7-wonders-d5](7-wonders-d5.motion3.json) | 1,286 | 100.00% | 0.053 / 17.434 | 16.567 | 6 | 3 | [通过](evidence/7-wonders-d5/report.json) | [叠加](evidence/7-wonders-d5/wifi.jpg) · [谱面](evidence/7-wonders-d5/chart.jpg) |
+| [tsunagite-d2](tsunagite-d2.motion3.json) | 344 | 100.00% | 0.046 / 0.071 | 0.000 | 0 | 0 | [通过](evidence/tsunagite-d2/report.json) | [叠加](evidence/tsunagite-d2/slide.jpg) · [谱面](evidence/tsunagite-d2/chart.jpg) |
+| [tsunagite-d3](tsunagite-d3.motion3.json) | 539 | 100.00% | 0.056 / 0.068 | 0.000 | 0 | 0 | [通过](evidence/tsunagite-d3/report.json) | [叠加](evidence/tsunagite-d3/slide.jpg) · [谱面](evidence/tsunagite-d3/chart.jpg) |
+| [tsunagite-d4](tsunagite-d4.motion3.json) | 747 | 100.00% | 0.052 / 17.426 | 16.567 | 3 | 2 | [通过](evidence/tsunagite-d4/report.json) | [叠加](evidence/tsunagite-d4/wifi.jpg) · [谱面](evidence/tsunagite-d4/chart.jpg) |
+| [tsunagite-d5](tsunagite-d5.motion3.json) | 1,201 | 100.00% | 0.047 / 15.355 | 16.567 | 8 | 4 | [通过](evidence/tsunagite-d5/report.json) | [叠加](evidence/tsunagite-d5/wifi.jpg) · [谱面](evidence/tsunagite-d5/chart.jpg) |
+| [tsunagite-d6](tsunagite-d6.motion3.json) | 1,402 | 100.00% | 0.047 / 14.596 | 16.567 | 8 | 9 | [通过](evidence/tsunagite-d6/report.json) | [叠加](evidence/tsunagite-d6/wifi.jpg) · [谱面](evidence/tsunagite-d6/chart.jpg) |
+| [umiyuri-d2](umiyuri-d2.motion3.json) | 180 | 100.00% | 0.049 / 0.069 | 0.000 | 0 | 0 | [通过](evidence/umiyuri-d2/report.json) | [叠加](evidence/umiyuri-d2/slide.jpg) · [谱面](evidence/umiyuri-d2/chart.jpg) |
+| [umiyuri-d3](umiyuri-d3.motion3.json) | 380 | 100.00% | 0.054 / 0.069 | 0.000 | 0 | 0 | [通过](evidence/umiyuri-d3/report.json) | [叠加](evidence/umiyuri-d3/slide.jpg) · [谱面](evidence/umiyuri-d3/chart.jpg) |
+| [umiyuri-d4](umiyuri-d4.motion3.json) | 463 | 100.00% | 0.058 / 0.068 | 0.000 | 0 | 0 | [通过](evidence/umiyuri-d4/report.json) | [叠加](evidence/umiyuri-d4/slide.jpg) · [谱面](evidence/umiyuri-d4/chart.jpg) |
+| [umiyuri-d5](umiyuri-d5.motion3.json) | 759 | 100.00% | 0.051 / 0.073 | 0.000 | 0 | 0 | [通过](evidence/umiyuri-d5/report.json) | [叠加](evidence/umiyuri-d5/slide.jpg) · [谱面](evidence/umiyuri-d5/chart.jpg) |
 
 ## 各类音符的实测误差
 
 | 判定类型 | 接触数 | 漏判 | 位置最大 (px) | 时间最大 (ms) | 超过 8 ms | 固定帧漏采 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Tap | 6,658 | 0 | 0.057 | 16.567 | 1 | 0 |
-| Hold | 505 | 0 | 0.064 | 0.000 | 0 | 0 |
-| 星头 | 496 | 0 | 0.053 | 0.000 | 0 | 0 |
-| 滑轨 | 501 | 0 | 13.093 | 0.000 | 0 | 0 |
-| WiFi 两侧 | 20 | 0 | 0.056 | 0.000 | 0 | 0 |
-| Touch | 426 | 0 | 12.255 | 16.567 | 26 | 19 |
-| Touch Hold | 17 | 0 | 13.000 | 14.286 | 1 | 0 |
+| Tap | 6,658 | 0 | 0.071 | 16.567 | 1 | 0 |
+| Hold | 505 | 0 | 0.076 | 0.000 | 0 | 0 |
+| 星头 | 496 | 0 | 0.060 | 0.000 | 0 | 0 |
+| 滑轨 | 501 | 0 | 18.130 | 0.000 | 0 | 0 |
+| WiFi 两侧 | 20 | 0 | 0.060 | 0.000 | 0 | 0 |
+| Touch | 426 | 0 | 10.870 | 16.567 | 23 | 18 |
+| Touch Hold | 17 | 0 | 10.000 | 14.286 | 1 | 0 |
 
-超过 8 ms 的 28 个接触都来自同时要求三个或更多点的 12 组扫键。每组的用手、谱面时刻、命中时刻和固定帧误差见对应报告的 `outside_target`。
+超过 8 ms 的 25 个接触都来自同时要求三个或更多点的 11 组扫键。每组的用手、谱面时刻、命中时刻和固定帧误差见对应报告的 `outside_target`。
 
 ## 掌面覆盖与离屏动作
 
 每只手在音频时间轴上单独记录离屏、触屏与敲击。用回放识别的触点反查手的状态，再检查休息手势的抬手深度、手型混合和恢复。星头和滑轨可由不同的手完成。
 
-普通点按与保持按掌心计。宽 TOUCH 和分掌滑轨按每只手单独测量。在 1080p 画面取不透明度至少 50% 的手套像素，计算包住这些像素的凸包。同一只手的指缝计入掌面，内部记 0 px，外部量到边界。两手同时触屏时按原始像素检查重叠。另用掌心复测规划轨迹。
+TAP、星头和 HOLD 按选定的指腹或掌心判定。宽 TOUCH 和分掌滑轨按每只手单独测量。在 1080p 画面取不透明度至少 50% 的手套像素，计算包住这些像素的凸包。同一只手的指缝计入掌面，内部记 0 px，外部量到边界。两手同时触屏时按原始像素检查重叠。另用当前控制点复测规划轨迹。
 
-- 掌心控制偏差最大为 0.067 px。共检查 61 个宽 Touch 感应点，其中 61 个距指定掌心超过 24 px。
+- 中指指腹触键（顶点 58）共 13 份动作，复查 7,659 / 7,659 段按键。最终渲染顶点与控制点的最大差值为 0.0000 px，隐藏采样 0 个。
+- 按键及触屏期间共 354,221 个单手采样，掌心至指腹间距 94.04–94.29 px。相对各手放松时的最大变化为 0.26%，验收上限为 4%。
+- 控制点偏差最大为 0.076 px。共检查 61 个宽 Touch 感应点，其中 61 个距指定掌心超过 24 px。
 - 分掌滑轨共检查 8,609 个时刻，其中 0 个时刻两掌纹理重叠。此项限于分掌轨迹的实际划动区间。
 - 14 条长轨分为前划和补尾，双手空闲时插入 6 次整理手套或擦汗动作。40 条已启动轨道被其他触屏动作提前划去一段。越界或整条提前清除的记录有 0 条。
 
-| 动作 | 掌心控制最大偏差 (px) | 宽 Touch 数 | 分掌轨迹 | 留尾轨迹 | 提前消轨 | 双手状态 |
+| 动作 | 控制点最大偏差 (px) | 宽 Touch 数 | 分掌轨迹 | 留尾轨迹 | 提前消轨 | 双手状态 |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| 7-wonders-d2 | 0.059 | 0 | 0 | 0 | 0 | [通过](evidence/7-wonders-d2/report.json) |
-| 7-wonders-d3 | 0.060 | 0 | 0 | 0 | 0 | [通过](evidence/7-wonders-d3/report.json) |
-| 7-wonders-d4 | 0.064 | 4 | 6 | 2 | 0 | [通过](evidence/7-wonders-d4/report.json) |
-| 7-wonders-d5 | 0.066 | 39 | 4 | 2 | 2 | [通过](evidence/7-wonders-d5/report.json) |
-| tsunagite-d2 | 0.058 | 2 | 0 | 0 | 0 | [通过](evidence/tsunagite-d2/report.json) |
-| tsunagite-d3 | 0.061 | 0 | 0 | 0 | 0 | [通过](evidence/tsunagite-d3/report.json) |
-| tsunagite-d4 | 0.067 | 4 | 20 | 3 | 2 | [通过](evidence/tsunagite-d4/report.json) |
-| tsunagite-d5 | 0.059 | 0 | 6 | 3 | 18 | [通过](evidence/tsunagite-d5/report.json) |
-| tsunagite-d6 | 0.066 | 12 | 8 | 4 | 18 | [通过](evidence/tsunagite-d6/report.json) |
-| umiyuri-d2 | 0.060 | 0 | 0 | 0 | 0 | [通过](evidence/umiyuri-d2/report.json) |
-| umiyuri-d3 | 0.062 | 0 | 0 | 0 | 0 | [通过](evidence/umiyuri-d3/report.json) |
-| umiyuri-d4 | 0.060 | 0 | 0 | 0 | 0 | [通过](evidence/umiyuri-d4/report.json) |
-| umiyuri-d5 | 0.064 | 0 | 0 | 0 | 0 | [通过](evidence/umiyuri-d5/report.json) |
+| 7-wonders-d2 | 0.074 | 0 | 0 | 0 | 0 | [通过](evidence/7-wonders-d2/report.json) |
+| 7-wonders-d3 | 0.076 | 0 | 0 | 0 | 0 | [通过](evidence/7-wonders-d3/report.json) |
+| 7-wonders-d4 | 0.075 | 4 | 6 | 2 | 0 | [通过](evidence/7-wonders-d4/report.json) |
+| 7-wonders-d5 | 0.071 | 39 | 4 | 2 | 2 | [通过](evidence/7-wonders-d5/report.json) |
+| tsunagite-d2 | 0.071 | 2 | 0 | 0 | 0 | [通过](evidence/tsunagite-d2/report.json) |
+| tsunagite-d3 | 0.068 | 0 | 0 | 0 | 0 | [通过](evidence/tsunagite-d3/report.json) |
+| tsunagite-d4 | 0.071 | 4 | 20 | 3 | 2 | [通过](evidence/tsunagite-d4/report.json) |
+| tsunagite-d5 | 0.074 | 0 | 6 | 3 | 18 | [通过](evidence/tsunagite-d5/report.json) |
+| tsunagite-d6 | 0.070 | 12 | 8 | 4 | 18 | [通过](evidence/tsunagite-d6/report.json) |
+| umiyuri-d2 | 0.069 | 0 | 0 | 0 | 0 | [通过](evidence/umiyuri-d2/report.json) |
+| umiyuri-d3 | 0.069 | 0 | 0 | 0 | 0 | [通过](evidence/umiyuri-d3/report.json) |
+| umiyuri-d4 | 0.068 | 0 | 0 | 0 | 0 | [通过](evidence/umiyuri-d4/report.json) |
+| umiyuri-d5 | 0.073 | 0 | 0 | 0 | 0 | [通过](evidence/umiyuri-d5/report.json) |
 
 ### 7-wonders-d5 的长星
 
@@ -77,9 +79,9 @@ Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认�
 
 [双 V 换手与 Touch 分工](evidence/7-wonders-d5/roles.jpg)　对离屏换位和接轨另取 172 个样本，掌面重叠 0 次。
 
-- 86.25 秒双 V 的 21 个触屏画面中，掌心横坐标反序 5 帧。随后 L 接 Touch，星星起划附近单帧最大位移 62.22 px。
+- 86.25 秒双 V 的 21 个触屏画面中，掌心横坐标反序 5 帧。随后 L 接 Touch，星星起划附近单帧最大位移 57.24 px。
 
-- 91.25 秒双 V 的 21 个触屏画面中，掌心横坐标反序 5 帧。随后 R 接 Touch，星星起划附近单帧最大位移 62.22 px。
+- 91.25 秒双 V 的 21 个触屏画面中，掌心横坐标反序 5 帧。随后 R 接 Touch，星星起划附近单帧最大位移 57.24 px。
 
 [宽 Touch](evidence/7-wonders-d5/wide-touch.jpg) · [双扫与腰部动作](evidence/7-wonders-d5/wheel.jpg) · [机台投影记录](evidence/7-wonders-d5/wonders.json)
 
@@ -93,15 +95,15 @@ Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认�
 
 | 动作 | 起点 → 终点 (s) | 手序 | 落点 | 最大误差 (px) | 最近显示帧最大误差 (px) | 最小回弹 平面 / 深度 (px) | 最小掌距 (px) | 60 FPS 可辨 |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
-| tsunagite-d6 | [36.2645](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=36.26446509075488&rate=0.25) → 36.4334 | `RLRL` | 8 / A8 | 0.02 | 9.69 | 67.4 / 54.0 | 85.4 | 是 |
-| tsunagite-d6 | [37.2780](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=37.27797860426844&rate=0.25) → 37.4469 | `LRLR` | 1 / A1 | 0.02 | 7.27 | 67.4 / 54.0 | 87.5 | 是 |
-| tsunagite-d6 | [38.9672](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=38.967167793457676&rate=0.25) → 39.1361 | `LRLR` | 1 / A1 | 0.03 | 13.06 | 67.4 / 54.0 | 87.5 | 是 |
-| tsunagite-d6 | [39.9807](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=39.980681306971235&rate=0.25) → 40.1496 | `RLRL` | 8 / A8 | 0.02 | 8.22 | 67.4 / 54.0 | 87.5 | 是 |
-| tsunagite-d6 | [112.2715](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=112.27145033995019&rate=0.25) → 112.5248 | `LRLR` | 3 / A3 | 0.04 | 9.59 | 66.6 / 54.0 | 115.2 | 是 |
-| tsunagite-d6 | [124.0958](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=124.09577466427446&rate=0.25) → 124.7715 | `RLRLRLRLRLRLRLRLR` | A1 / 1 | 0.02 | 10.50 | 67.4 / 54.0 | 87.5 | 是 |
-| tsunagite-d6 | [149.4336](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=149.4336125021121&rate=0.25) → 149.6870 | `RLRL` | 8 / A8 | 0.02 | 6.30 | 67.4 / 54.0 | 87.5 | 是 |
+| tsunagite-d6 | [36.2645](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=36.26446509075488&rate=0.25) → 36.4334 | `RLRL` | 8 / A8 | 0.03 | 8.92 | 62.2 / 54.0 | 78.6 | 是 |
+| tsunagite-d6 | [37.2780](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=37.27797860426844&rate=0.25) → 37.4469 | `LRLR` | 1 / A1 | 0.03 | 6.70 | 62.2 / 54.0 | 80.7 | 是 |
+| tsunagite-d6 | [38.9672](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=38.967167793457676&rate=0.25) → 39.1361 | `LRLR` | 1 / A1 | 0.03 | 12.01 | 62.2 / 54.0 | 80.7 | 是 |
+| tsunagite-d6 | [39.9807](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=39.980681306971235&rate=0.25) → 40.1496 | `RLRL` | 8 / A8 | 0.02 | 7.59 | 62.2 / 54.0 | 80.7 | 是 |
+| tsunagite-d6 | [112.2715](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=112.27145033995019&rate=0.25) → 112.5248 | `LRLR` | 3 / A3 | 0.04 | 8.84 | 61.5 / 54.0 | 106.2 | 是 |
+| tsunagite-d6 | [124.0958](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=124.09577466427446&rate=0.25) → 124.7715 | `RLRLRLRLRLRLRLRLR` | A1 / 1 | 0.03 | 9.62 | 62.2 / 54.0 | 80.7 | 是 |
+| tsunagite-d6 | [149.4336](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=jack&t=149.4336125021121&rate=0.25) → 149.6870 | `RLRL` | 8 / A8 | 0.03 | 5.81 | 62.2 / 54.0 | 80.7 | 是 |
 
-在 tsunagite-d6 第 7446–7486 帧（从 0 开始），17 击各自落在不同的最近显示帧。最大掌心误差 10.50 px。中间每拍，另一手相对上一次击打画面至少移开 61.5 px，离面至少 49.3 px。
+在 tsunagite-d6 第 7446–7486 帧（从 0 开始），17 击各自落在不同的最近显示帧。最大触键误差 9.62 px。中间每拍，另一手相对上一次击打画面至少移开 56.7 px，离面至少 49.3 px。
 
 ## 触摸接滑轨
 
@@ -109,36 +111,36 @@ Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认�
 
 | 动作 | 星星启动 (s) | 轨迹 | 谱面时长 (ms) | 最短实划 (ms) | 最高倍速 | 掌心位移 / 变化 (px) | 掌心 / 肘部加速度 (px/帧²) |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 7-wonders-d5 | [58.7500](http://127.0.0.1:4173/?song=7-wonders-d5&inspect=feed&t=58.75000000000027&rate=0.25) | `1-4[8:1]` / `5-8[8:1]` | 178.57 | 138.57 | 1.29× | 171.1 / 151.3 | 151.7 / 57.6 |
-| 7-wonders-d5 | [88.9286](http://127.0.0.1:4173/?song=7-wonders-d5&inspect=feed&t=88.92857142857062&rate=0.25) | `6<3[4:1]` | 357.14 | 357.14 | 1.00× | 62.2 / 44.4 | 44.6 / 17.5 |
-| 7-wonders-d5 | [93.9286](http://127.0.0.1:4173/?song=7-wonders-d5&inspect=feed&t=93.92857142857045&rate=0.25) | `3>6[4:1]` | 357.14 | 357.14 | 1.00× | 62.2 / 44.4 | 44.6 / 17.6 |
-| tsunagite-d4 | [49.7715](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=49.77145033994888&rate=0.25) | `4>5[2:1]` | 1351.35 | 1351.35 | 1.00× | 23.1 / 13.1 | 13.1 / 9.3 |
-| tsunagite-d4 | [136.5958](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=136.59577466427223&rate=0.25) | `5b<8[8:1]` | 168.92 | 129.94 | 1.30× | 135.7 / 81.8 | 95.7 / 64.1 |
-| tsunagite-d4 | [137.2715](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=137.2714503399479&rate=0.25) | `1b>4[8:1]` | 168.92 | 129.94 | 1.30× | 128.7 / 67.4 | 89.5 / 57.9 |
-| tsunagite-d4 | [137.9471](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=137.94712601562358&rate=0.25) | `5b<8[8:1]b` | 168.92 | 129.94 | 1.30× | 106.4 / 58.6 | 58.9 / 36.2 |
-| tsunagite-d4 | [138.6228](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=138.62280169129926&rate=0.25) | `1b>4[8:1]b` | 168.92 | 168.92 | 1.00× | 78.9 / 49.9 | 49.9 / 33.3 |
-| tsunagite-d4 | [139.2985](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=139.29847736697494&rate=0.25) | `3bv1[8:1]` | 168.92 | 128.92 | 1.31× | 117.8 / 75.6 | 101.9 / 39.9 |
-| tsunagite-d4 | [139.9742](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=139.9741530426506&rate=0.25) | `7bv5[8:1]` | 168.92 | 168.92 | 1.00× | 67.1 / 37.0 | 49.0 / 18.9 |
-| tsunagite-d5 | [49.7715](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=49.77145033994884&rate=0.25) | `4>5[2:1]` / `5<4[2:1]` | 1351.35 | 1334.00 | 1.01× | 87.6 / 60.4 | 61.1 / 42.9 |
-| tsunagite-d5 | [120.7174](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=120.71739628589579&rate=0.25) | `1>4[8:1]` / `8<5[8:1]` | 168.92 | 148.16 | 1.14× | 90.1 / 60.0 | 63.5 / 56.4 |
-| tsunagite-d5 | [121.3931](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=121.39307196157147&rate=0.25) | `7<4[8:1]` / `8>3[8:1]` | 168.92 | 156.42 | 1.08× | 108.3 / 84.0 | 89.7 / 61.8 |
-| tsunagite-d5 | [122.0687](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=122.06874763724714&rate=0.25) | `1<6[8:1]` / `2>5[8:1]` | 168.92 | 149.51 | 1.13× | 89.5 / 59.9 | 63.7 / 41.3 |
-| tsunagite-d5 | [122.7444](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=122.74442331292282&rate=0.25) | `7<4[8:1]` / `8>3[8:1]` | 168.92 | 156.42 | 1.08× | 92.2 / 68.8 | 73.2 / 49.8 |
-| tsunagite-d5 | [123.4201](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=123.4200989885985&rate=0.25) | `1>4[8:1]` / `8<5[8:1]` | 168.92 | 150.86 | 1.12× | 89.0 / 59.8 | 64.0 / 53.0 |
-| tsunagite-d5 | [147.0687](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=147.0687476372474&rate=0.25) | `4>6[2:3]` | 2027.03 | 2027.03 | 1.00× | 25.3 / 12.9 | 13.6 / 9.3 |
-| tsunagite-d6 | [49.7715](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=49.771450339949105&rate=0.25) | `4>5[2:1]` / `5<4[2:1]` | 1351.35 | 1334.00 | 1.01× | 87.6 / 60.4 | 61.1 / 43.0 |
-| tsunagite-d6 | [104.1633](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=104.1633422318421&rate=0.25) | `1b-4[8:1]` | 168.92 | 168.92 | 1.00× | 62.0 / 47.9 | 52.0 / 44.8 |
-| tsunagite-d6 | [104.6701](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=104.67009898859885&rate=0.25) | `7b-2[8:1]` | 168.92 | 168.92 | 1.00× | 62.0 / 43.4 | 47.3 / 40.5 |
-| tsunagite-d6 | [105.1769](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=105.17685574535561&rate=0.25) | `4b-1[8:1]` | 168.92 | 168.92 | 1.00× | 62.0 / 37.9 | 37.9 / 21.1 |
-| tsunagite-d6 | [105.6836](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=105.68361250211237&rate=0.25) | `6b-4-7-3[8:3]` | 506.76 | 506.76 | 1.00× | 58.9 / 50.0 | 99.9 / 73.4 |
-| tsunagite-d6 | [106.8660](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=106.8660449345448&rate=0.25) | `1b-6[8:1]` | 168.92 | 168.92 | 1.00× | 62.0 / 47.7 | 50.5 / 34.7 |
-| tsunagite-d6 | [107.3728](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=107.37280169130156&rate=0.25) | `4b-1[8:1]` | 168.92 | 168.92 | 1.00× | 62.0 / 33.1 | 33.1 / 23.2 |
-| tsunagite-d6 | [107.8796](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=107.87955844805832&rate=0.25) | `6b-1[8:1]` | 168.92 | 168.92 | 1.00× | 62.0 / 38.7 | 42.3 / 35.2 |
-| tsunagite-d6 | [120.7174](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=120.71739628589607&rate=0.25) | `1>4[16:1]` / `8<5[16:1]` | 84.46 | 65.70 | 1.29× | 205.2 / 103.8 | 136.2 / 117.9 |
-| tsunagite-d6 | [121.3931](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=121.39307196157175&rate=0.25) | `7<4[16:1]` / `8>3[16:1]` | 84.46 | 71.96 | 1.17× | 187.8 / 98.8 | 142.1 / 143.9 |
-| tsunagite-d6 | [122.0687](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=122.06874763724743&rate=0.25) | `1<6[16:1]` / `2>5[16:1]` | 84.46 | 67.05 | 1.26× | 201.2 / 93.3 | 132.4 / 99.1 |
-| tsunagite-d6 | [122.7444](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=122.7444233129231&rate=0.25) | `1>4[16:1]` / `8<5[16:1]` | 84.46 | 71.96 | 1.17× | 187.8 / 105.9 | 145.2 / 92.2 |
-| tsunagite-d6 | [123.4201](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=123.42009898859878&rate=0.25) | `4>1[16:1]` / `5<8[16:1]` | 84.46 | 68.40 | 1.23× | 197.3 / 85.4 | 129.0 / 99.7 |
+| 7-wonders-d5 | [58.7500](http://127.0.0.1:4173/?song=7-wonders-d5&inspect=feed&t=58.75000000000027&rate=0.25) | `1-4[8:1]` / `5-8[8:1]` | 178.57 | 138.57 | 1.29× | 157.4 / 139.2 | 139.5 / 65.4 |
+| 7-wonders-d5 | [88.9286](http://127.0.0.1:4173/?song=7-wonders-d5&inspect=feed&t=88.92857142857062&rate=0.25) | `6<3[4:1]` | 357.14 | 357.14 | 1.00× | 57.2 / 40.9 | 41.0 / 17.1 |
+| 7-wonders-d5 | [93.9286](http://127.0.0.1:4173/?song=7-wonders-d5&inspect=feed&t=93.92857142857045&rate=0.25) | `3>6[4:1]` | 357.14 | 357.14 | 1.00× | 57.2 / 40.9 | 41.0 / 17.4 |
+| tsunagite-d4 | [49.7715](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=49.77145033994888&rate=0.25) | `4>5[2:1]` | 1351.35 | 1351.35 | 1.00× | 21.2 / 12.1 | 12.1 / 7.3 |
+| tsunagite-d4 | [136.5958](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=136.59577466427223&rate=0.25) | `5b<8[8:1]` | 168.92 | 129.94 | 1.30× | 124.8 / 75.2 | 88.1 / 37.0 |
+| tsunagite-d4 | [137.2715](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=137.2714503399479&rate=0.25) | `1b>4[8:1]` | 168.92 | 129.94 | 1.30× | 117.8 / 60.5 | 82.1 / 54.6 |
+| tsunagite-d4 | [137.9471](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=137.94712601562358&rate=0.25) | `5b<8[8:1]b` | 168.92 | 129.94 | 1.30× | 97.9 / 53.9 | 54.1 / 33.2 |
+| tsunagite-d4 | [138.6228](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=138.62280169129926&rate=0.25) | `1b>4[8:1]b` | 168.92 | 168.92 | 1.00× | 72.6 / 45.9 | 45.9 / 30.5 |
+| tsunagite-d4 | [139.2985](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=139.29847736697494&rate=0.25) | `3bv1[8:1]` | 168.92 | 128.92 | 1.31× | 107.8 / 69.3 | 93.8 / 35.2 |
+| tsunagite-d4 | [139.9742](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=139.9741530426506&rate=0.25) | `7bv5[8:1]` | 168.92 | 168.92 | 1.00× | 61.7 / 34.0 | 45.1 / 18.0 |
+| tsunagite-d5 | [49.7715](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=49.77145033994884&rate=0.25) | `4>5[2:1]` / `5<4[2:1]` | 1351.35 | 1334.00 | 1.01× | 79.8 / 53.9 | 54.5 / 22.6 |
+| tsunagite-d5 | [120.7174](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=120.71739628589579&rate=0.25) | `1>4[8:1]` / `8<5[8:1]` | 168.92 | 148.16 | 1.14× | 82.9 / 52.6 | 55.7 / 49.3 |
+| tsunagite-d5 | [121.3931](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=121.39307196157147&rate=0.25) | `7<4[8:1]` / `8>3[8:1]` | 168.92 | 156.42 | 1.08× | 99.6 / 77.3 | 82.5 / 59.1 |
+| tsunagite-d5 | [122.0687](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=122.06874763724714&rate=0.25) | `1<6[8:1]` / `2>5[8:1]` | 168.92 | 149.51 | 1.13× | 82.4 / 52.5 | 55.9 / 37.6 |
+| tsunagite-d5 | [122.7444](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=122.74442331292282&rate=0.25) | `7<4[8:1]` / `8>3[8:1]` | 168.92 | 156.42 | 1.08× | 84.9 / 63.3 | 67.4 / 47.7 |
+| tsunagite-d5 | [123.4201](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=123.4200989885985&rate=0.25) | `1>4[8:1]` / `8<5[8:1]` | 168.92 | 150.86 | 1.12× | 81.9 / 52.3 | 56.0 / 43.0 |
+| tsunagite-d5 | [147.0687](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=147.0687476372474&rate=0.25) | `4>6[2:3]` | 2027.03 | 2027.03 | 1.00× | 23.2 / 11.8 | 12.5 / 7.8 |
+| tsunagite-d6 | [49.7715](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=49.771450339949105&rate=0.25) | `4>5[2:1]` / `5<4[2:1]` | 1351.35 | 1334.00 | 1.01× | 79.8 / 53.9 | 54.5 / 22.7 |
+| tsunagite-d6 | [104.1633](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=104.1633422318421&rate=0.25) | `1b-4[8:1]` | 168.92 | 168.92 | 1.00× | 57.0 / 44.1 | 47.8 / 42.0 |
+| tsunagite-d6 | [104.6701](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=104.67009898859885&rate=0.25) | `7b-2[8:1]` | 168.92 | 168.92 | 1.00× | 57.0 / 39.9 | 43.5 / 36.1 |
+| tsunagite-d6 | [105.1769](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=105.17685574535561&rate=0.25) | `4b-1[8:1]` | 168.92 | 168.92 | 1.00× | 57.0 / 34.9 | 34.9 / 18.4 |
+| tsunagite-d6 | [105.6836](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=105.68361250211237&rate=0.25) | `6b-4-7-3[8:3]` | 506.76 | 506.76 | 1.00× | 54.1 / 46.0 | 91.9 / 54.3 |
+| tsunagite-d6 | [106.8660](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=106.8660449345448&rate=0.25) | `1b-6[8:1]` | 168.92 | 168.92 | 1.00× | 57.0 / 43.9 | 46.5 / 32.7 |
+| tsunagite-d6 | [107.3728](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=107.37280169130156&rate=0.25) | `4b-1[8:1]` | 168.92 | 168.92 | 1.00× | 57.0 / 30.5 | 30.5 / 21.9 |
+| tsunagite-d6 | [107.8796](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=107.87955844805832&rate=0.25) | `6b-1[8:1]` | 168.92 | 168.92 | 1.00× | 57.0 / 35.6 | 38.9 / 32.3 |
+| tsunagite-d6 | [120.7174](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=120.71739628589607&rate=0.25) | `1>4[16:1]` / `8<5[16:1]` | 84.46 | 65.70 | 1.29× | 188.8 / 95.5 | 123.7 / 95.1 |
+| tsunagite-d6 | [121.3931](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=121.39307196157175&rate=0.25) | `7<4[16:1]` / `8>3[16:1]` | 84.46 | 71.96 | 1.17× | 172.8 / 90.9 | 130.7 / 109.7 |
+| tsunagite-d6 | [122.0687](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=122.06874763724743&rate=0.25) | `1<6[16:1]` / `2>5[16:1]` | 84.46 | 67.05 | 1.26× | 185.1 / 85.8 | 120.2 / 93.8 |
+| tsunagite-d6 | [122.7444](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=122.7444233129231&rate=0.25) | `1>4[16:1]` / `8<5[16:1]` | 84.46 | 71.96 | 1.17× | 172.8 / 97.5 | 133.6 / 80.9 |
+| tsunagite-d6 | [123.4201](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=feed&t=123.42009898859878&rate=0.25) | `4>1[16:1]` / `5<8[16:1]` | 84.46 | 68.40 | 1.23× | 181.5 / 78.6 | 117.1 / 84.3 |
 
 - [tsunagite-d4 · 3.9444 s](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=feed&t=3.9444410138563257&rate=0.25)　镜像双弧同时经过一个公共折点，双手在此交换后半段。起划 3.4022 s，收尾 10.3924 s。
 - [tsunagite-d5 · 50.4589 s](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=feed&t=50.45893983460493&rate=0.25)　镜像双弧同时经过一个公共折点，双手在此交换后半段。起划 49.7888 s，收尾 51.1228 s。
@@ -150,23 +152,23 @@ Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认�
 
 | 动作 | 同侧 4 键 次数 / 角度 / 小臂 | 同侧 5 键 次数 / 角度 / 小臂 | 跨身 次数 / 角度 / 小臂 |
 | --- | ---: | ---: | ---: |
-| [7-wonders-d2](http://127.0.0.1:4173/?song=7-wonders-d2&inspect=low&t=18.928571428571434&wrists=1&rate=0.25) | 11 / 10.8° / 101.9 px | 13 / 11.0° / 107.1 px | 33 / 10.3° / 231.7 px |
-| [7-wonders-d3](http://127.0.0.1:4173/?song=7-wonders-d3&inspect=low&t=8.928571428571429&wrists=1&rate=0.25) | 11 / 11.2° / 93.2 px | 10 / 11.0° / 85.9 px | 60 / 10.1° / 223.7 px |
-| [7-wonders-d4](http://127.0.0.1:4173/?song=7-wonders-d4&inspect=low&t=7.142857142857143&wrists=1&rate=0.25) | 39 / 12.5° / 77.2 px | 36 / 12.0° / 75.8 px | 92 / 9.5° / 226.2 px |
-| [7-wonders-d5](http://127.0.0.1:4173/?song=7-wonders-d5&inspect=low&t=3.7053571428571432&wrists=1&rate=0.25) | 94 / 12.2° / 79.3 px | 104 / 12.7° / 79.4 px | 141 / 7.9° / 229.8 px |
-| [tsunagite-d2](http://127.0.0.1:4173/?song=tsunagite-d2&inspect=low&t=18.02122184751155&wrists=1&rate=0.25) | 32 / 10.9° / 101.6 px | 23 / 11.0° / 98.4 px | 20 / 10.5° / 230.6 px |
-| [tsunagite-d3](http://127.0.0.1:4173/?song=tsunagite-d3&inspect=low&t=2.7027027027027026&wrists=1&rate=0.25) | 29 / 11.0° / 106.0 px | 30 / 11.3° / 104.4 px | 53 / 10.0° / 223.2 px |
-| [tsunagite-d4](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=low&t=2.7027027027027026&wrists=1&rate=0.25) | 76 / 11.9° / 96.1 px | 76 / 12.1° / 81.2 px | 56 / 9.0° / 241.1 px |
-| [tsunagite-d5](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=low&t=2.7238175675675675&wrists=1&rate=0.25) | 97 / 11.8° / 73.9 px | 103 / 12.2° / 75.6 px | 95 / 7.7° / 226.7 px |
-| [tsunagite-d6](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=low&t=9.630950747702016&wrists=1&rate=0.25) | 142 / 13.0° / 71.6 px | 135 / 12.8° / 72.9 px | 126 / 6.8° / 235.8 px |
-| [umiyuri-d2](http://127.0.0.1:4173/?song=umiyuri-d2&inspect=low&t=14.0&wrists=1&rate=0.25) | 18 / 10.7° / 102.1 px | 21 / 10.8° / 102.4 px | 12 / 10.7° / 228.7 px |
-| [umiyuri-d3](http://127.0.0.1:4173/?song=umiyuri-d3&inspect=low&t=4.0&wrists=1&rate=0.25) | 40 / 11.0° / 92.5 px | 36 / 11.0° / 91.3 px | 38 / 10.2° / 230.3 px |
-| [umiyuri-d4](http://127.0.0.1:4173/?song=umiyuri-d4&inspect=low&t=3.0&wrists=1&rate=0.25) | 50 / 11.7° / 81.6 px | 50 / 11.7° / 85.8 px | 35 / 10.3° / 230.9 px |
-| [umiyuri-d5](http://127.0.0.1:4173/?song=umiyuri-d5&inspect=low&t=2.0&wrists=1&rate=0.25) | 81 / 11.8° / 89.3 px | 82 / 11.9° / 84.1 px | 76 / 8.7° / 246.5 px |
+| [7-wonders-d2](http://127.0.0.1:4173/?song=7-wonders-d2&inspect=low&t=18.928571428571434&wrists=1&rate=0.25) | 11 / 11.1° / 83.8 px | 13 / 11.3° / 88.6 px | 33 / 17.8° / 211.2 px |
+| [7-wonders-d3](http://127.0.0.1:4173/?song=7-wonders-d3&inspect=low&t=8.928571428571429&wrists=1&rate=0.25) | 11 / 11.3° / 85.6 px | 10 / 10.0° / 78.1 px | 60 / 17.9° / 209.6 px |
+| [7-wonders-d4](http://127.0.0.1:4173/?song=7-wonders-d4&inspect=low&t=7.142857142857143&wrists=1&rate=0.25) | 39 / 12.2° / 77.3 px | 36 / 10.9° / 70.2 px | 92 / 17.9° / 220.1 px |
+| [7-wonders-d5](http://127.0.0.1:4173/?song=7-wonders-d5&inspect=low&t=3.7053571428571432&wrists=1&rate=0.25) | 94 / 13.3° / 69.0 px | 104 / 12.5° / 70.2 px | 141 / 17.8° / 231.1 px |
+| [tsunagite-d2](http://127.0.0.1:4173/?song=tsunagite-d2&inspect=low&t=18.02122184751155&wrists=1&rate=0.25) | 32 / 11.3° / 87.3 px | 23 / 11.2° / 79.9 px | 20 / 18.7° / 218.6 px |
+| [tsunagite-d3](http://127.0.0.1:4173/?song=tsunagite-d3&inspect=low&t=2.7027027027027026&wrists=1&rate=0.25) | 29 / 11.3° / 87.6 px | 30 / 11.0° / 86.5 px | 53 / 18.1° / 213.7 px |
+| [tsunagite-d4](http://127.0.0.1:4173/?song=tsunagite-d4&inspect=low&t=2.7027027027027026&wrists=1&rate=0.25) | 76 / 11.5° / 84.3 px | 76 / 12.4° / 76.1 px | 56 / 18.3° / 242.4 px |
+| [tsunagite-d5](http://127.0.0.1:4173/?song=tsunagite-d5&inspect=low&t=2.7238175675675675&wrists=1&rate=0.25) | 97 / 11.7° / 63.6 px | 103 / 12.0° / 65.1 px | 95 / 17.3° / 235.7 px |
+| [tsunagite-d6](http://127.0.0.1:4173/?song=tsunagite-d6&inspect=low&t=9.630950747702016&wrists=1&rate=0.25) | 142 / 13.7° / 64.1 px | 135 / 13.2° / 65.4 px | 126 / 18.1° / 239.8 px |
+| [umiyuri-d2](http://127.0.0.1:4173/?song=umiyuri-d2&inspect=low&t=14.0&wrists=1&rate=0.25) | 18 / 9.2° / 84.5 px | 21 / 9.4° / 86.5 px | 12 / 19.1° / 214.1 px |
+| [umiyuri-d3](http://127.0.0.1:4173/?song=umiyuri-d3&inspect=low&t=4.0&wrists=1&rate=0.25) | 40 / 9.1° / 72.6 px | 36 / 9.3° / 73.0 px | 38 / 18.4° / 222.6 px |
+| [umiyuri-d4](http://127.0.0.1:4173/?song=umiyuri-d4&inspect=low&t=3.0&wrists=1&rate=0.25) | 50 / 11.1° / 71.0 px | 50 / 10.9° / 74.5 px | 35 / 18.8° / 226.6 px |
+| [umiyuri-d5](http://127.0.0.1:4173/?song=umiyuri-d5&inspect=low&t=2.0&wrists=1&rate=0.25) | 81 / 11.3° / 73.7 px | 82 / 11.0° / 72.6 px | 76 / 16.3° / 260.4 px |
 
-- 同侧 4 键共 720 次，大臂偏角中位数 11.7°，P95 为 16.3°，最大 26.7°。
-- 同侧 5 键共 719 次，大臂偏角中位数 11.9°，P95 为 16.6°，最大 29.5°。
-- 跨身 4、5 键共 837 次，大臂偏角中位数 9.0°，P95 为 12.5°，最大 34.1°。
+- 同侧 4 键共 720 次，大臂偏角中位数 11.8°，P95 为 20.1°，最大 29.1°。
+- 同侧 5 键共 719 次，大臂偏角中位数 11.7°，P95 为 19.8°，最大 28.6°。
+- 跨身 4、5 键共 837 次，大臂偏角中位数 17.9°，P95 为 24.2°，最大 33.5°。
 
 ## 手序与手腕
 
@@ -174,19 +176,19 @@ Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认�
 
 | 动作 | 交替 / 三连击 | 错位轨迹 | 错位尾点最大误差 (px) | 腕角 P95 / 最大 | 快移腕角帧差 P95 | 最大腕角帧差 | 最大掌向转动 / 帧 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 7-wonders-d2 | 0 / 0 | 0 | — | 5.76 / 6.85 | 0.054 | 0.460 | 8.14 |
-| 7-wonders-d3 | 0 / 0 | 0 | — | 5.68 / 6.80 | 0.302 | 0.460 | 8.19 |
-| 7-wonders-d4 | 82 / 82 | 0 | — | 5.97 / 6.85 | 0.460 | 0.460 | 16.48 |
-| 7-wonders-d5 | 115 / 115 | 9 | 0.040 | 6.04 / 6.85 | 0.460 | 0.460 | 16.63 |
-| tsunagite-d2 | 0 / 0 | 0 | — | 5.86 / 6.85 | 0.460 | 0.460 | 8.08 |
-| tsunagite-d3 | 0 / 0 | 0 | — | 5.77 / 6.85 | 0.460 | 0.460 | 8.23 |
-| tsunagite-d4 | 27 / 27 | 5 | 0.033 | 5.96 / 6.85 | 0.460 | 0.460 | 17.23 |
-| tsunagite-d5 | 63 / 63 | 15 | 0.057 | 5.99 / 6.85 | 0.460 | 0.460 | 16.95 |
-| tsunagite-d6 | 72 / 72 | 26 | 0.047 | 5.99 / 6.85 | 0.460 | 0.460 | 17.96 |
-| umiyuri-d2 | 0 / 0 | 0 | — | 5.75 / 6.85 | 0.270 | 0.460 | 8.42 |
-| umiyuri-d3 | 0 / 0 | 0 | — | 5.99 / 6.85 | 0.287 | 0.460 | 7.83 |
-| umiyuri-d4 | 0 / 0 | 0 | — | 6.10 / 6.85 | 0.460 | 0.460 | 16.37 |
-| umiyuri-d5 | 4 / 4 | 0 | — | 6.34 / 6.85 | 0.460 | 0.460 | 15.41 |
+| 7-wonders-d2 | 0 / 0 | 0 | — | 5.73 / 6.85 | 0.067 | 0.460 | 7.66 |
+| 7-wonders-d3 | 0 / 0 | 0 | — | 5.64 / 6.75 | 0.117 | 0.460 | 7.66 |
+| 7-wonders-d4 | 82 / 82 | 0 | — | 5.99 / 6.85 | 0.460 | 0.460 | 14.62 |
+| 7-wonders-d5 | 115 / 115 | 9 | 0.053 | 6.09 / 6.85 | 0.460 | 0.460 | 16.31 |
+| tsunagite-d2 | 0 / 0 | 0 | — | 5.80 / 6.85 | 0.460 | 0.460 | 7.98 |
+| tsunagite-d3 | 0 / 0 | 0 | — | 5.78 / 6.85 | 0.460 | 0.460 | 9.71 |
+| tsunagite-d4 | 27 / 27 | 5 | 0.041 | 5.95 / 6.85 | 0.455 | 0.460 | 16.05 |
+| tsunagite-d5 | 63 / 63 | 15 | 0.060 | 6.02 / 6.85 | 0.460 | 0.460 | 15.04 |
+| tsunagite-d6 | 72 / 72 | 26 | 0.056 | 6.02 / 6.85 | 0.460 | 0.460 | 17.38 |
+| umiyuri-d2 | 0 / 0 | 0 | — | 5.76 / 6.85 | — | 0.460 | 8.04 |
+| umiyuri-d3 | 0 / 0 | 0 | — | 5.94 / 6.85 | 0.180 | 0.460 | 14.50 |
+| umiyuri-d4 | 0 / 0 | 0 | — | 6.06 / 6.85 | 0.460 | 0.460 | 13.08 |
+| umiyuri-d5 | 4 / 4 | 0 | — | 6.32 / 6.85 | 0.460 | 0.460 | 10.98 |
 
 将快速折返的检查扩大到不同起止按键，含上表的 A–B–A 回击，共 680 组三连。其中 605 组连续换手两次，75 组换手一次，0 组全程同一只手。
 
@@ -196,41 +198,41 @@ Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认�
 
 | 动作 | 快速转臂次数 | 转臂时腕角帧差 P95 (°) | 肘部帧差 P95 (px) | 最短小臂投影 (px) | 最小离屏深度 (px) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 7-wonders-d2 | 0 | — | 13.2 | 45.5 | 62.4 |
-| 7-wonders-d3 | 1 | 0.146 | 14.2 | 45.6 | 60.2 |
-| 7-wonders-d4 | 124 | 0.460 | 26.9 | 45.4 | 53.6 |
-| 7-wonders-d5 | 470 | 0.460 | 41.1 | 44.7 | 52.1 |
-| tsunagite-d2 | 0 | — | 15.0 | 45.4 | 61.2 |
-| tsunagite-d3 | 2 | 0.147 | 18.8 | 45.6 | 59.4 |
-| tsunagite-d4 | 180 | 0.460 | 29.6 | 30.7 | 53.3 |
-| tsunagite-d5 | 411 | 0.460 | 40.1 | 37.1 | 52.1 |
-| tsunagite-d6 | 645 | 0.460 | 45.9 | 38.0 | 50.5 |
-| umiyuri-d2 | 2 | 0.154 | 12.1 | 45.6 | 62.1 |
-| umiyuri-d3 | 0 | — | 19.6 | 45.6 | 59.5 |
-| umiyuri-d4 | 27 | 0.450 | 22.0 | 44.6 | 53.9 |
-| umiyuri-d5 | 124 | 0.460 | 31.1 | 45.6 | 53.5 |
+| 7-wonders-d2 | 0 | — | 13.3 | 46.9 | 74.2 |
+| 7-wonders-d3 | 0 | — | 13.9 | 46.9 | 58.9 |
+| 7-wonders-d4 | 101 | 0.460 | 25.8 | 46.9 | 45.5 |
+| 7-wonders-d5 | 301 | 0.460 | 37.9 | 34.5 | 41.9 |
+| tsunagite-d2 | 0 | — | 15.2 | 51.4 | 68.8 |
+| tsunagite-d3 | 4 | 0.342 | 17.1 | 46.9 | 67.1 |
+| tsunagite-d4 | 83 | 0.460 | 29.2 | 43.3 | 40.9 |
+| tsunagite-d5 | 235 | 0.460 | 35.9 | 34.5 | 40.7 |
+| tsunagite-d6 | 464 | 0.460 | 41.2 | 31.9 | 40.3 |
+| umiyuri-d2 | 0 | — | 13.6 | 46.9 | 72.5 |
+| umiyuri-d3 | 4 | 0.005 | 19.6 | 34.5 | 76.8 |
+| umiyuri-d4 | 42 | 0.460 | 22.6 | 38.0 | 44.1 |
+| umiyuri-d5 | 55 | 0.460 | 30.4 | 45.2 | 41.5 |
 
-按动作文件的离面曲线单独复核 8,623 个接触，掌心到机台平面的最大距离为 0.000051 px。击打按实际命中时刻取值，保持和滑轨各段检查首尾及区间内所有离面关键点，长星中途允许抬手。
+按动作文件的离面曲线单独复核 8,623 个接触，触点到机台平面的最大距离为 0.000051 px。击打按实际命中时刻取值，保持和滑轨各段检查首尾及区间内所有离面关键点，长星中途允许抬手。
 
 ## 连续性与判定点稳定性
 
-每帧检查参数全幅变化与掌心位移。投影误差比较 Core 掌心顶点和送往 WebGL 的顶点。附加动作影响取同一帧关闭表情和腕部姿态等通道后，掌心坐标变化的最大绝对值。腰部和下蹲保留配套的手臂补偿。
+每帧检查参数全幅变化与控制点位移。投影误差比较 Core 控制点和送往 WebGL 的对应顶点。附加动作影响取同一帧关闭表情和腕部姿态等通道后，控制点坐标变化的最大绝对值。腰部和下蹲保留配套的手臂补偿。
 
-| 动作 | 时长 (s) | 采样时刻数 | 最大参数帧差 | 最大掌心帧差 (px) | 投影误差 (px) | 附加动作影响 (px) |
+| 动作 | 时长 (s) | 采样时刻数 | 最大参数帧差 | 最大控制点帧差 (px) | 投影误差 (px) | 附加动作影响 (px) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 7-wonders-d2 | 153.214375 | 21,973 | 24.80% | 57.56 | 0.000026 | 0.0000 |
-| 7-wonders-d3 | 153.214375 | 25,989 | 24.81% | 48.43 | 0.000026 | 0.0000 |
-| 7-wonders-d4 | 153.214375 | 39,580 | 32.19% | 163.29 | 0.000026 | 0.0000 |
-| 7-wonders-d5 | 153.214375 | 48,420 | 36.32% | 240.57 | 0.000026 | 0.0000 |
-| tsunagite-d2 | 171.463208 | 24,868 | 24.72% | 51.95 | 0.000026 | 0.0000 |
-| tsunagite-d3 | 171.463208 | 25,535 | 24.73% | 52.02 | 0.000026 | 0.0000 |
-| tsunagite-d4 | 171.463208 | 55,293 | 32.03% | 135.68 | 0.000026 | 0.0000 |
-| tsunagite-d5 | 171.463208 | 52,864 | 32.09% | 189.13 | 0.000026 | 0.0000 |
-| tsunagite-d6 | 171.463208 | 60,770 | 36.39% | 241.44 | 0.000026 | 0.0000 |
-| umiyuri-d2 | 137.321125 | 16,222 | 24.56% | 41.10 | 0.000026 | 0.0000 |
-| umiyuri-d3 | 137.321125 | 18,394 | 24.65% | 43.64 | 0.000026 | 0.0000 |
-| umiyuri-d4 | 137.321125 | 22,691 | 25.24% | 75.86 | 0.000026 | 0.0000 |
-| umiyuri-d5 | 137.321125 | 44,542 | 24.85% | 123.45 | 0.000026 | 0.0000 |
+| 7-wonders-d2 | 153.214375 | 21,893 | 24.58% | 51.34 | 0.000025 | 0.0000 |
+| 7-wonders-d3 | 153.214375 | 26,063 | 24.84% | 44.55 | 0.000026 | 0.0000 |
+| 7-wonders-d4 | 153.214375 | 39,467 | 24.57% | 150.22 | 0.000027 | 0.0000 |
+| 7-wonders-d5 | 153.214375 | 48,622 | 32.45% | 219.75 | 0.000027 | 0.0000 |
+| tsunagite-d2 | 171.463208 | 24,778 | 24.56% | 47.79 | 0.000026 | 0.0000 |
+| tsunagite-d3 | 171.463208 | 25,427 | 24.61% | 47.86 | 0.000027 | 0.0000 |
+| tsunagite-d4 | 171.463208 | 54,812 | 31.62% | 124.82 | 0.000027 | 0.0000 |
+| tsunagite-d5 | 171.463208 | 52,725 | 32.02% | 172.37 | 0.000027 | 0.0000 |
+| tsunagite-d6 | 171.463208 | 60,657 | 36.24% | 220.62 | 0.000027 | 0.0000 |
+| umiyuri-d2 | 137.321125 | 16,173 | 24.55% | 37.89 | 0.000026 | 0.0000 |
+| umiyuri-d3 | 137.321125 | 18,286 | 24.53% | 40.15 | 0.000025 | 0.0000 |
+| umiyuri-d4 | 137.321125 | 22,445 | 24.52% | 69.79 | 0.000026 | 0.0000 |
+| umiyuri-d5 | 137.321125 | 44,459 | 24.45% | 113.58 | 0.000027 | 0.0000 |
 
 ## 原生模型回放对照
 
@@ -238,33 +240,33 @@ Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认�
 
 对照的是原生模式，关闭物理、自动眨眼及其他叠加动作。机台模式另做尺寸投影。这里未运行第三方播放器。
 
-| 动作 | 帧数 | 掌心采样时刻 | 掌心最大偏差 (px) | 顶点最大偏差 (px) | 原生对照 |
+| 动作 | 帧数 | 触点采样时刻 | 触点最大偏差 (px) | 顶点最大偏差 (px) | 原生对照 |
 | --- | ---: | ---: | ---: | ---: | --- |
-| 7-wonders-d2 | 9,193 | 16,137 | 0.00000 | 0.00000 | [通过](evidence/7-wonders-d2/native.json) |
-| 7-wonders-d3 | 9,193 | 17,410 | 0.00000 | 0.00000 | [通过](evidence/7-wonders-d3/native.json) |
-| 7-wonders-d4 | 9,193 | 23,387 | 0.00000 | 0.00000 | [通过](evidence/7-wonders-d4/native.json) |
-| 7-wonders-d5 | 9,193 | 28,876 | 0.00000 | 0.00000 | [通过](evidence/7-wonders-d5/native.json) |
-| tsunagite-d2 | 10,288 | 18,384 | 0.00000 | 0.00000 | [通过](evidence/tsunagite-d2/native.json) |
-| tsunagite-d3 | 10,288 | 18,628 | 0.00000 | 0.00000 | [通过](evidence/tsunagite-d3/native.json) |
-| tsunagite-d4 | 10,288 | 30,571 | 0.00000 | 0.00000 | [通过](evidence/tsunagite-d4/native.json) |
-| tsunagite-d5 | 10,288 | 29,630 | 0.00000 | 0.00000 | [通过](evidence/tsunagite-d5/native.json) |
-| tsunagite-d6 | 10,288 | 31,490 | 0.00000 | 0.00000 | [通过](evidence/tsunagite-d6/native.json) |
-| umiyuri-d2 | 8,240 | 13,969 | 0.00000 | 0.00000 | [通过](evidence/umiyuri-d2/native.json) |
-| umiyuri-d3 | 8,240 | 14,479 | 0.00000 | 0.00000 | [通过](evidence/umiyuri-d3/native.json) |
-| umiyuri-d4 | 8,240 | 16,681 | 0.00000 | 0.00000 | [通过](evidence/umiyuri-d4/native.json) |
-| umiyuri-d5 | 8,240 | 24,192 | 0.00000 | 0.00000 | [通过](evidence/umiyuri-d5/native.json) |
+| 7-wonders-d2 | 9,193 | 16,041 | 0.00000 | 0.00000 | [通过](evidence/7-wonders-d2/native.json) |
+| 7-wonders-d3 | 9,193 | 17,533 | 0.00000 | 0.00000 | [通过](evidence/7-wonders-d3/native.json) |
+| 7-wonders-d4 | 9,193 | 23,272 | 0.00000 | 0.00000 | [通过](evidence/7-wonders-d4/native.json) |
+| 7-wonders-d5 | 9,193 | 29,211 | 0.00000 | 0.00000 | [通过](evidence/7-wonders-d5/native.json) |
+| tsunagite-d2 | 10,288 | 18,274 | 0.00000 | 0.00000 | [通过](evidence/tsunagite-d2/native.json) |
+| tsunagite-d3 | 10,288 | 18,475 | 0.00000 | 0.00000 | [通过](evidence/tsunagite-d3/native.json) |
+| tsunagite-d4 | 10,288 | 30,141 | 0.00000 | 0.00000 | [通过](evidence/tsunagite-d4/native.json) |
+| tsunagite-d5 | 10,288 | 29,619 | 0.00000 | 0.00000 | [通过](evidence/tsunagite-d5/native.json) |
+| tsunagite-d6 | 10,288 | 31,377 | 0.00000 | 0.00000 | [通过](evidence/tsunagite-d6/native.json) |
+| umiyuri-d2 | 8,240 | 13,884 | 0.00000 | 0.00000 | [通过](evidence/umiyuri-d2/native.json) |
+| umiyuri-d3 | 8,240 | 14,322 | 0.00000 | 0.00000 | [通过](evidence/umiyuri-d3/native.json) |
+| umiyuri-d4 | 8,240 | 16,428 | 0.00000 | 0.00000 | [通过](evidence/umiyuri-d4/native.json) |
+| umiyuri-d5 | 8,240 | 24,151 | 0.00000 | 0.00000 | [通过](evidence/umiyuri-d5/native.json) |
 
 ## 星星启动
 
 共 511 组滑轨，其中 13 组用 `##` 指明等待秒数。WiFi 的三条线共用一个启动时刻，双掌各负责一侧。按实际用手检查 521 条轨迹，提前起划 0 条。错位延迟从谱面启动时刻算起。
 
-同手击打星头后，空闲不超过 1.2 秒且无需再次拍键就可起划的情况共 196 次。回放时按 60 Hz 取 5,027 个掌心位置，距原键中心最多 0.059 px。另有击打、另一条轨迹占手或换手时，允许手离开原键。
+同手击打星头后，空闲不超过 1.2 秒且无需再次拍键就可起划的情况共 196 次。回放时按 60 Hz 取 5,027 个控制点位置，距原键中心最多 0.069 px。另有击打、另一条轨迹占手或换手时，允许手离开原键。
 
-另有 22 次同手拍划。星头和起划处的 TAP 分别验收，两次击打之间掌心离键最远 55.0 px。
+另有 22 次同手拍划。星头和起划处的 TAP 分别验收，两次击打之间触点离键最远 50.6 px。
 
 星头、轨道和移动星标逐条核对。普通蓝色 267 条、双押金色 193 条、绝赞橙红色 71 条，含 WiFi 各分轨。轨道被提前擦过的时段另查 136 次绘制，移动星标始终使用谱面时钟。
 
-浏览器分别绘制独立谱面和叠加画面，逐条检查 531 条可见轨迹（含 WiFi 中线）。共抽查 7,902 次，其中 3,186 次在启动前。另有 1,062 次回退到星头前 1 ms，检查击打图标与沿轨星星的切换。等待中星星最大转角为 0.000000 rad。与独立插值相比，星星绘制中心最大偏差为 0.000028 px，剩余轨迹起点最大偏差为 0.000008 px。这里比较 Canvas 绘制坐标，掌心误差单独统计。
+浏览器分别绘制独立谱面和叠加画面，逐条检查 531 条可见轨迹（含 WiFi 中线）。共抽查 7,902 次，其中 3,186 次在启动前。另有 1,062 次回退到星头前 1 ms，检查击打图标与沿轨星星的切换。等待中星星最大转角为 0.000000 rad。与独立插值相比，星星绘制中心最大偏差为 0.000038 px，剩余轨迹起点最大偏差为 0.000019 px。这里比较 Canvas 绘制坐标，手部误差单独统计。
 
 逐谱绘制记录　[7-wonders-d2](evidence/7-wonders-d2/launches.json) · [7-wonders-d3](evidence/7-wonders-d3/launches.json) · [7-wonders-d4](evidence/7-wonders-d4/launches.json) · [7-wonders-d5](evidence/7-wonders-d5/launches.json) · [tsunagite-d2](evidence/tsunagite-d2/launches.json) · [tsunagite-d3](evidence/tsunagite-d3/launches.json) · [tsunagite-d4](evidence/tsunagite-d4/launches.json) · [tsunagite-d5](evidence/tsunagite-d5/launches.json) · [tsunagite-d6](evidence/tsunagite-d6/launches.json) · [umiyuri-d2](evidence/umiyuri-d2/launches.json) · [umiyuri-d3](evidence/umiyuri-d3/launches.json) · [umiyuri-d4](evidence/umiyuri-d4/launches.json) · [umiyuri-d5](evidence/umiyuri-d5/launches.json)
 
@@ -294,7 +296,7 @@ Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认�
 
 按单手统计，超过 1.2 秒的空档共 444 段。其中 439 段停在 6–7 或 2–3 键之间，5 段选用相邻的框中点。从实测击打和滑轨时钟恢复空档，去掉回框、出手各 0.48 秒的行程后按 60 Hz 取样。
 
-落掌 46,902 帧，偏离停靠点最多 0.084 px。另有 1,577 帧抬手，包括避让和休息手势。计入抬手帧，待机掌心到最近按键或触摸中心的最小距离为 46.29 px，两掌最小间距为 131.94 px。
+落掌 46,902 帧，偏离停靠点最多 0.075 px。另有 1,577 帧抬手，包括避让和休息手势。计入抬手帧，待机掌心到最近按键或触摸中心的最小距离为 44.03 px，两掌最小间距为 121.91 px。
 
 ## 肩袖连接
 
@@ -302,22 +304,22 @@ Chrome 运行 Cubism Core 并用 WebGL 2 回放。13 / 13 份动作通过默认�
 
 | 动作 | 帧数 | 分离帧数 左 / 右 | 最少重叠像素 左 / 右 | 报告 |
 | --- | ---: | ---: | ---: | --- |
-| 7-wonders-d2 | 9,193 | 0 / 0 | 164 / 177 | [通过](evidence/7-wonders-d2/shoulders.json) |
-| 7-wonders-d3 | 9,193 | 0 / 0 | 175 / 174 | [通过](evidence/7-wonders-d3/shoulders.json) |
-| 7-wonders-d4 | 9,193 | 0 / 0 | 146 / 142 | [通过](evidence/7-wonders-d4/shoulders.json) |
-| 7-wonders-d5 | 9,193 | 0 / 0 | 118 / 119 | [通过](evidence/7-wonders-d5/shoulders.json) |
-| tsunagite-d2 | 10,288 | 0 / 0 | 164 / 171 | [通过](evidence/tsunagite-d2/shoulders.json) |
-| tsunagite-d3 | 10,288 | 0 / 0 | 167 / 163 | [通过](evidence/tsunagite-d3/shoulders.json) |
-| tsunagite-d4 | 10,288 | 0 / 0 | 140 / 126 | [通过](evidence/tsunagite-d4/shoulders.json) |
-| tsunagite-d5 | 10,288 | 0 / 0 | 119 / 125 | [通过](evidence/tsunagite-d5/shoulders.json) |
-| tsunagite-d6 | 10,288 | 0 / 0 | 123 / 106 | [通过](evidence/tsunagite-d6/shoulders.json) |
-| umiyuri-d2 | 8,240 | 0 / 0 | 166 / 165 | [通过](evidence/umiyuri-d2/shoulders.json) |
-| umiyuri-d3 | 8,240 | 0 / 0 | 162 / 170 | [通过](evidence/umiyuri-d3/shoulders.json) |
-| umiyuri-d4 | 8,240 | 0 / 0 | 174 / 134 | [通过](evidence/umiyuri-d4/shoulders.json) |
-| umiyuri-d5 | 8,240 | 0 / 0 | 121 / 141 | [通过](evidence/umiyuri-d5/shoulders.json) |
+| 7-wonders-d2 | 9,193 | 0 / 0 | 282 / 262 | [通过](evidence/7-wonders-d2/shoulders.json) |
+| 7-wonders-d3 | 9,193 | 0 / 0 | 201 / 229 | [通过](evidence/7-wonders-d3/shoulders.json) |
+| 7-wonders-d4 | 9,193 | 0 / 0 | 144 / 186 | [通过](evidence/7-wonders-d4/shoulders.json) |
+| 7-wonders-d5 | 9,193 | 0 / 0 | 97 / 134 | [通过](evidence/7-wonders-d5/shoulders.json) |
+| tsunagite-d2 | 10,288 | 0 / 0 | 251 / 258 | [通过](evidence/tsunagite-d2/shoulders.json) |
+| tsunagite-d3 | 10,288 | 0 / 0 | 252 / 241 | [通过](evidence/tsunagite-d3/shoulders.json) |
+| tsunagite-d4 | 10,288 | 0 / 0 | 115 / 73 | [通过](evidence/tsunagite-d4/shoulders.json) |
+| tsunagite-d5 | 10,288 | 0 / 0 | 78 / 78 | [通过](evidence/tsunagite-d5/shoulders.json) |
+| tsunagite-d6 | 10,288 | 0 / 0 | 78 / 127 | [通过](evidence/tsunagite-d6/shoulders.json) |
+| umiyuri-d2 | 8,240 | 0 / 0 | 280 / 295 | [通过](evidence/umiyuri-d2/shoulders.json) |
+| umiyuri-d3 | 8,240 | 0 / 0 | 280 / 288 | [通过](evidence/umiyuri-d3/shoulders.json) |
+| umiyuri-d4 | 8,240 | 0 / 0 | 188 / 107 | [通过](evidence/umiyuri-d4/shoulders.json) |
+| umiyuri-d5 | 8,240 | 0 / 0 | 115 / 92 | [通过](evidence/umiyuri-d5/shoulders.json) |
 
 ## 画面抽查
 
 [17 连内外键](evidence/tsunagite-d6/jacks.jpg) · [触摸接双星](evidence/tsunagite-d6/touch-feed.jpg) · [7 键到 4 键连续六帧](evidence/tsunagite-d6/crossing.jpg) · [双弧交点](evidence/tsunagite-d6/handoff.jpg) · [4、5 键肩肘姿势](evidence/umiyuri-d5/low-keys.jpg) · [一拍启动](evidence/7-wonders-d5/launch.jpg) · [WiFi 错位标时](evidence/7-wonders-d5/launch-guide.jpg) · [显式等待](evidence/tsunagite-d6/launch.jpg) · [独立谱面等待](evidence/tsunagite-d6/launch-guide.jpg) · [肘、腕与掌心](evidence/tsunagite-d6/wrist.jpg) · [重心与掌心](evidence/tsunagite-d6/posture.jpg) · [回框与避让](evidence/tsunagite-d6/rest.jpg) · [快速交互](evidence/7-wonders-d5/trill.jpg) · [WiFi 双手展开](evidence/7-wonders-d5/fan.jpg) · [星星错位](evidence/tsunagite-d6/late-slide.jpg) · [七点扫键](evidence/7-wonders-d5/contacts.jpg) · [五点扫键](evidence/tsunagite-d6/contacts.jpg)
 
-关闭身体动作和表情后独立重算，3,447 个接触的手序及时间一致，击打和持续段首尾的掌心位置最大差值为 0.038 px。计入所有实际保持与滑动采样，最大差值为 52.480 px。[身体联动对照](evidence/posture-comparison.json)
+关闭身体动作和表情后独立重算，3,447 个接触的手序及时间一致，击打和持续段首尾的掌心位置最大差值为 0.051 px。计入所有实际保持与滑动采样，最大差值为 23.376 px。[身体联动对照](evidence/posture-comparison.json)

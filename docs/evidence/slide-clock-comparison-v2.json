@@ -1,27 +1,27 @@
 {
   "method": "All V2 motions regenerated with slide_mode=follow and star_clock=chart. Compare the full motion bytes against the default adaptive version. Re-evaluate changed motions in Cubism using the same limits, reporting any failed criteria. Identical motions reuse the default playback measurements. A triple is a sequence of three solo hits with direction reversal, including overlapping triples. Trills are the A-B-A subset.",
   "identical": {
-    "7-wonders-d2-v2": "9119e0609bc86127f0c9cea57f687c8c4b43169699e378748990fd6172c47ccc",
-    "7-wonders-d3-v2": "63cf2f0a44331cc85f16073e9c4b4e470a3ad66e155629e1085102c71344e198",
-    "tsunagite-d2-v2": "c28aad02b3b818e07e1a99811e5198da468818e7744cc9538cab51ebb185535c",
-    "tsunagite-d3-v2": "d68c0b244f5c4a9de63ee5b5a41053c66198b3847f115bc978d9be953da49732",
-    "umiyuri-d2-v2": "a6baf1fcaf6f4e3845e6b3cbef874346cfe82a97a9c31ed8e7221f1b862c5e73",
-    "umiyuri-d3-v2": "ff68759389c8a23f6e28fe7d0d6dec49f710b26b03ecb33bfb1a736d574a37a8",
-    "umiyuri-d4-v2": "f334fd72e9839f6aa13c62891cec894d21131ce471c21118bf27489716221517",
-    "umiyuri-d5-v2": "848911033206f030c2b9ca81ed6f607cfd27ea3829fd54e27337c3ed1fda266e"
+    "7-wonders-d2-v2": "87770fbc044c6e2733427d625c267fe6df55b26a070a6aed5481966b2bdc97cc",
+    "7-wonders-d3-v2": "8d80e811ba7659edd1e2a59af2c53902211483546d4e81497d966f30d64ee04b",
+    "tsunagite-d2-v2": "b28f703f219512efc48d9b228302afbab7790ceb7010205078f9f999622bb928",
+    "tsunagite-d3-v2": "29d51eabea034cc6a21312b1fedac5b0614d5d6b32e86b6dcfd3c54561e890e8",
+    "umiyuri-d2-v2": "5286986000f3112881ec480a57baa70345cab048a5b3fe28686c38ad540ef939",
+    "umiyuri-d3-v2": "668cfed28e73bb69975f32688ad282786f14572fc55e91fb02fd75d5cf2924c2",
+    "umiyuri-d4-v2": "3b5966256eb04766200189b0c19147b40af59df75e6ff2557f6cb570e6daf880",
+    "umiyuri-d5-v2": "aeee239c0aef98216cf732795ab4021857c4ec3da3211b589e6c4b2cb51c0958"
   },
   "changed": {
     "7-wonders-d4-v2": {
       "adaptive": {
-        "motion_sha256": "4b72dee2b9a7a6e66c88803f60aa18a16f67ddb34bfd26855687ecc945dc93b3",
-        "chart_sha256": "b4bf38063c7ee4c35c3ae8ebdc1963439673a07bcc257d2647a08f605a8afb51",
+        "motion_sha256": "da71f49344b30aae9597a786cef543a5388bd9ec15be720643735d9dfadb0711",
+        "chart_sha256": "9092f1dd1a35caf9ead769b60dd24b456df89d5f01c8117fd1fa624faaeb3302",
         "passed": true,
         "contacts": 704,
         "position_px": {
           "count": 23536,
-          "mean": 0.05436973718643746,
-          "p95": 0.047363646991040224,
-          "maximum": 8.021407085234404
+          "mean": 0.15668632842478372,
+          "p95": 0.05811061161795926,
+          "maximum": 18.612987596629544
         },
         "timing_ms": {
           "count": 704,
@@ -29,9 +29,9 @@
           "p95": 0.0,
           "maximum": 7.900042857119871
         },
-        "step": 163.28597451331976,
+        "step": 150.22480183965058,
         "stepTime": 113.43333333333334,
-        "step_limit_px": 260.22473400826107,
+        "step_limit_px": 239.40675528760016,
         "alternated": 82,
         "direction_changes": {
           "total": 89,
@@ -41,9 +41,9 @@
         },
         "acceleration_px_per_frame2": {
           "count": 18382,
-          "mean": 3.698520194149872,
-          "p95": 11.882693322970278,
-          "maximum": 135.00825630163945
+          "mean": 3.4067270849648703,
+          "p95": 10.946191883053782,
+          "maximum": 124.19723283823096
         },
         "misses": 0,
         "follow_misses": 6,
@@ -52,15 +52,15 @@
         "trills": 82
       },
       "follow": {
-        "motion_sha256": "64863970484b116e13525d99801f54b1ba6b56fab5650996429a0d8fa545ff33",
-        "chart_sha256": "60854635936e5ac87501f9d4db9ee9d16662089a894acb62b6195602260edceb",
+        "motion_sha256": "fb8262b9cebf2aadcb126ade43584fb2bf7dd5f7ee1d0a78dbcd534aed509d66",
+        "chart_sha256": "7202394da6607468daf4274a527e4c3a715398e3fa121e49cc29f4939e8b35fa",
         "passed": false,
         "contacts": 704,
         "position_px": {
           "count": 26534,
-          "mean": 0.0216861684738446,
-          "p95": 0.044236325287676244,
-          "maximum": 3.685578589945368
+          "mean": 0.028863793453412966,
+          "p95": 0.055839026608737456,
+          "maximum": 4.4359931506344035
         },
         "timing_ms": {
           "count": 704,
@@ -68,9 +68,9 @@
           "p95": 0.0,
           "maximum": 7.900042857119871
         },
-        "step": 163.28597451331976,
+        "step": 150.22480183965058,
         "stepTime": 113.43333333333334,
-        "step_limit_px": 260.22473400826107,
+        "step_limit_px": 239.40675528760016,
         "alternated": 82,
         "direction_changes": {
           "total": 89,
@@ -80,9 +80,9 @@
         },
         "acceleration_px_per_frame2": {
           "count": 18382,
-          "mean": 3.6360733824466815,
-          "p95": 11.823906750827016,
-          "maximum": 135.00825630163945
+          "mean": 3.345714566846802,
+          "p95": 10.877601808939763,
+          "maximum": 124.19723283823096
         },
         "misses": 0,
         "follow_misses": 0,
@@ -93,15 +93,15 @@
     },
     "7-wonders-d5-v2": {
       "adaptive": {
-        "motion_sha256": "a3fd139034c1f0c61ea002ce0db9c425d1fd9f95c057da152afd0b936f7a7ce5",
-        "chart_sha256": "a7f407cf9dfae940547b0395fe6f0b20c80db2ca3627e42b3da318b077d6159e",
+        "motion_sha256": "1c3673ec6b3867d11256271189790bbcf9ac1ea1908ea6d4ee8384fe2b715dc2",
+        "chart_sha256": "1eb1751ce7abc80119a172567c31298aee3027e24781cc4e68054378eefa43c0",
         "passed": true,
         "contacts": 1286,
         "position_px": {
           "count": 23240,
-          "mean": 0.02678617694191742,
-          "p95": 0.04530857335409966,
-          "maximum": 9.365116478109416
+          "mean": 0.047262859123881916,
+          "p95": 0.05259901403980621,
+          "maximum": 17.398543738961234
         },
         "timing_ms": {
           "count": 1286,
@@ -109,9 +109,9 @@
           "p95": 0.0,
           "maximum": 16.566700000275603
         },
-        "step": 240.56808997636696,
+        "step": 219.75374696011522,
         "stepTime": 147.51666666666668,
-        "step_limit_px": 260.22473400826107,
+        "step_limit_px": 239.40675528760016,
         "alternated": 115,
         "direction_changes": {
           "total": 218,
@@ -121,9 +121,9 @@
         },
         "acceleration_px_per_frame2": {
           "count": 18382,
-          "mean": 7.424335029174711,
-          "p95": 28.08105084113701,
-          "maximum": 178.58022724642524
+          "mean": 6.825750102648542,
+          "p95": 25.98262114061929,
+          "maximum": 162.75807849412607
         },
         "misses": 0,
         "follow_misses": 13,
@@ -132,15 +132,15 @@
         "trills": 115
       },
       "follow": {
-        "motion_sha256": "1d665209238215386413b4f39c8d3b1efd3b862ff56660babe00e019e1c70350",
-        "chart_sha256": "dedc00accc19986903179f4258dfc4e1af68c1c4dcfb49fac126b334e320f5a3",
+        "motion_sha256": "c1e149b5dfc0c171d89cb679e4e51508d2d8a0ce6391d72ddb579f112cbbd6ae",
+        "chart_sha256": "06b92d62de2fe96e34d23299cd9fe97e2c81a8b46774e2fff312d43473c5a4df",
         "passed": false,
         "contacts": 1286,
         "position_px": {
           "count": 26981,
-          "mean": 0.02119736445286431,
-          "p95": 0.044192167752387726,
-          "maximum": 0.3854038631384717
+          "mean": 0.027602338092225287,
+          "p95": 0.052890828179847936,
+          "maximum": 0.07184079240803232
         },
         "timing_ms": {
           "count": 1286,
@@ -148,9 +148,9 @@
           "p95": 0.0,
           "maximum": 16.566700000275603
         },
-        "step": 339.5437495425773,
+        "step": 312.3827307824846,
         "stepTime": 58.75,
-        "step_limit_px": 260.22473400826107,
+        "step_limit_px": 239.40675528760016,
         "alternated": 115,
         "direction_changes": {
           "total": 218,
@@ -160,9 +160,9 @@
         },
         "acceleration_px_per_frame2": {
           "count": 18382,
-          "mean": 7.369609434662393,
-          "p95": 27.645415588823248,
-          "maximum": 394.35893532136816
+          "mean": 6.772382537341775,
+          "p95": 25.326913483324535,
+          "maximum": 362.81218978608445
         },
         "misses": 0,
         "follow_misses": 0,
@@ -173,15 +173,15 @@
     },
     "tsunagite-d4-v2": {
       "adaptive": {
-        "motion_sha256": "58204fff0e9fc6bfbd271d98ee10ed200bd7660a8df678095e0a02566ace3e57",
-        "chart_sha256": "ba9c7b608a30cfa49f2afc92c0d627b16986394647083c45f8badace4ee8e332",
+        "motion_sha256": "9e2deaf112acfd713e16aa0a781c55e3d887d798dfe96a441fcec6e0c15cd978",
+        "chart_sha256": "7618a83b3a8261206c762e16eb7508732568890ebf17b25ac93fde6fe081788b",
         "passed": true,
         "contacts": 747,
         "position_px": {
           "count": 27462,
-          "mean": 0.048217086273696814,
-          "p95": 0.04459221444756629,
-          "maximum": 13.038404810405298
+          "mean": 0.08518219287107708,
+          "p95": 0.052094519063964395,
+          "maximum": 17.804159831049706
         },
         "timing_ms": {
           "count": 747,
@@ -189,9 +189,9 @@
           "p95": 0.0,
           "maximum": 16.566742650610422
         },
-        "step": 135.67628615350927,
+        "step": 124.81907878491711,
         "stepTime": 136.63333333333333,
-        "step_limit_px": 260.22473400826107,
+        "step_limit_px": 239.40675528760016,
         "alternated": 27,
         "direction_changes": {
           "total": 29,
@@ -201,9 +201,9 @@
         },
         "acceleration_px_per_frame2": {
           "count": 20572,
-          "mean": 3.8213725203256326,
-          "p95": 15.310724903668753,
-          "maximum": 137.7212445168704
+          "mean": 3.525639466567638,
+          "p95": 14.21520765343232,
+          "maximum": 149.25247944379265
         },
         "misses": 0,
         "follow_misses": 26,
@@ -212,15 +212,15 @@
         "trills": 27
       },
       "follow": {
-        "motion_sha256": "5675bd8eb2c620aef6a7f5136300f022f794ed716b1aaea6504860bdcbfb2fcc",
-        "chart_sha256": "dcd9f6dec0c7b47cbce37280a9aee59a64955b2cc25c4d5586c3965a04ec517d",
+        "motion_sha256": "39b402621bdbb27ebbca20e18ee3504684ee4bd91678ccd75d46ac7501acc703",
+        "chart_sha256": "d351cdab7b2415931ee3eeb9f778c8830ee5fca29068f4ca549058102de9fe03",
         "passed": true,
         "contacts": 747,
         "position_px": {
           "count": 33764,
-          "mean": 0.022346915224542477,
-          "p95": 0.043972444999115165,
-          "maximum": 13
+          "mean": 0.02509563188679329,
+          "p95": 0.04899935090280742,
+          "maximum": 11.130813860965992
         },
         "timing_ms": {
           "count": 747,
@@ -228,9 +228,9 @@
           "p95": 0.0,
           "maximum": 16.566742650610422
         },
-        "step": 194.35874220921656,
+        "step": 178.55379900480946,
         "stepTime": 156.51666666666668,
-        "step_limit_px": 260.22473400826107,
+        "step_limit_px": 239.40675528760016,
         "alternated": 27,
         "direction_changes": {
           "total": 29,
@@ -240,9 +240,9 @@
         },
         "acceleration_px_per_frame2": {
           "count": 20572,
-          "mean": 3.6923841101290162,
-          "p95": 15.194105644023255,
-          "maximum": 238.19433642508068
+          "mean": 3.396373006297833,
+          "p95": 13.982201605363434,
+          "maximum": 219.13713288927076
         },
         "misses": 0,
         "follow_misses": 0,
@@ -253,15 +253,15 @@
     },
     "tsunagite-d5-v2": {
       "adaptive": {
-        "motion_sha256": "6c41bb750f6e6f0a3240a07a280f8d39857589812b81e10a3d688967940bd98d",
-        "chart_sha256": "c31d3bd77d6e4c7314d40ee881a4ef93fad13594769680694d6c98c249a95893",
+        "motion_sha256": "ac5f04a66990fe85a25e48c3519bf2e2bcd0e000dedd77f3fadacf842618258d",
+        "chart_sha256": "72c7861047c6f9d155a0f58b5f2b1f2ad795b001f19dc63f148e6da4da25ed39",
         "passed": true,
         "contacts": 1201,
         "position_px": {
           "count": 24432,
-          "mean": 0.02649097902196033,
-          "p95": 0.04099740832432621,
-          "maximum": 7.0710678118654755
+          "mean": 0.0471892724399526,
+          "p95": 0.04695664333046267,
+          "maximum": 15.408696424970756
         },
         "timing_ms": {
           "count": 1201,
@@ -269,9 +269,9 @@
           "p95": 0.0,
           "maximum": 16.566739949880116
         },
-        "step": 189.1271390501277,
+        "step": 172.36555372102546,
         "stepTime": 142.75,
-        "step_limit_px": 260.22473400826107,
+        "step_limit_px": 239.40675528760016,
         "alternated": 63,
         "direction_changes": {
           "total": 157,
@@ -281,9 +281,9 @@
         },
         "acceleration_px_per_frame2": {
           "count": 20572,
-          "mean": 5.898328571185715,
-          "p95": 23.204995455554023,
-          "maximum": 211.86544244217077
+          "mean": 5.421459265854149,
+          "p95": 21.304426200792324,
+          "maximum": 194.91534633295552
         },
         "misses": 0,
         "follow_misses": 21,
@@ -292,15 +292,15 @@
         "trills": 63
       },
       "follow": {
-        "motion_sha256": "c1ee400b0a088572bd5efa5626fb781701ad821e3cb099c754045b0c3933ad6d",
-        "chart_sha256": "f261730e4fbd5838d9a8b13e9d0d2f472eff97ed49672a7a1ee2a65267057c00",
+        "motion_sha256": "e80b21a3dd20ddccc4aa7bd218bffad79eef295e33abc10c047aa28a7ae66b95",
+        "chart_sha256": "067ce1c3b572c45b5dc0486bbf1015ca0555c95540c657a42f57d632aaf67ed3",
         "passed": false,
         "contacts": 1201,
         "position_px": {
           "count": 27018,
-          "mean": 0.019337240800371226,
-          "p95": 0.04046101301358586,
-          "maximum": 0.06283260717756518
+          "mean": 0.02260129438646322,
+          "p95": 0.046367819561075024,
+          "maximum": 0.07536299411457778
         },
         "timing_ms": {
           "count": 1201,
@@ -308,9 +308,9 @@
           "p95": 0.0,
           "maximum": 16.566739949880116
         },
-        "step": 210.4029172286256,
+        "step": 193.56595896340772,
         "stepTime": 122.06666666666666,
-        "step_limit_px": 260.22473400826107,
+        "step_limit_px": 239.40675528760016,
         "alternated": 63,
         "direction_changes": {
           "total": 157,
@@ -320,9 +320,9 @@
         },
         "acceleration_px_per_frame2": {
           "count": 20572,
-          "mean": 5.850227355000443,
-          "p95": 22.957487882452988,
-          "maximum": 211.86544244217077
+          "mean": 5.374793320631842,
+          "p95": 21.036050677206585,
+          "maximum": 194.91534633295552
         },
         "misses": 0,
         "follow_misses": 0,
@@ -333,25 +333,25 @@
     },
     "tsunagite-d6-v2": {
       "adaptive": {
-        "motion_sha256": "e82d5b5607a7062968b81e3378025ef7e07ba5536859cb45584b05bd21df6744",
-        "chart_sha256": "fbb429b4f69625c8c2bacdc084dae6a9d7b79fd024ba00e4d3fddc92baf5206b",
+        "motion_sha256": "eee852de22369d0b61459e70a4752741f93075eab13fe9bb59f3674a67da1740",
+        "chart_sha256": "3115b0ffcf3669aaad2cd2c870dea105f201ceed6aa49d3a0726e8fc3594029f",
         "passed": true,
         "contacts": 1402,
         "position_px": {
           "count": 23518,
-          "mean": 0.02752578508894476,
-          "p95": 0.0433824286463266,
-          "maximum": 13.49889977222208
+          "mean": 0.03321115776699881,
+          "p95": 0.04741318636986828,
+          "maximum": 14.747010473702503
         },
         "timing_ms": {
           "count": 1402,
-          "mean": 0.2276120077529378,
+          "mean": 0.21580887705881488,
           "p95": 0.0,
           "maximum": 16.566739950164333
         },
-        "step": 241.44499996333488,
+        "step": 220.62411232841453,
         "stepTime": 142.2,
-        "step_limit_px": 260.22473400826107,
+        "step_limit_px": 239.40675528760016,
         "alternated": 72,
         "direction_changes": {
           "total": 159,
@@ -361,36 +361,36 @@
         },
         "acceleration_px_per_frame2": {
           "count": 20572,
-          "mean": 7.609927052234507,
-          "p95": 30.776304870672217,
-          "maximum": 252.49604594560645
+          "mean": 6.980078264897848,
+          "p95": 28.292007568835945,
+          "maximum": 230.27396830996327
         },
         "misses": 0,
         "follow_misses": 34,
         "retimed": 26,
-        "frame60_misses": 10,
+        "frame60_misses": 9,
         "trills": 72
       },
       "follow": {
-        "motion_sha256": "61ca66acf76a7c8a01391f19cc41c163a68ebd9ad8945d1a0fc1805b3f119269",
-        "chart_sha256": "acd2cf5c46f2ec28932735b49f24b82e7dd69c8a4be7c4ed9c6488a82db4ffed",
+        "motion_sha256": "b93bf8cfd29688ac2b0f665ded6486a042362a70001a9ed3d52f9d7970653435",
+        "chart_sha256": "2e68844c35bead44d5bd8e78510325fc5c1a53835f13fa81b9b198f03cc9319d",
         "passed": false,
         "contacts": 1402,
         "position_px": {
           "count": 30011,
-          "mean": 0.021765597096267488,
-          "p95": 0.04051683262782683,
-          "maximum": 9
+          "mean": 0.025978359480930205,
+          "p95": 0.047397274522797996,
+          "maximum": 10.278474235796297
         },
         "timing_ms": {
           "count": 1402,
-          "mean": 0.3013949216084127,
+          "mean": 0.2895917909142897,
           "p95": 0.0,
           "maximum": 16.566739950164333
         },
-        "step": 241.44492911324446,
+        "step": 220.62524168098696,
         "stepTime": 142.2,
-        "step_limit_px": 260.22473400826107,
+        "step_limit_px": 239.40675528760016,
         "alternated": 53,
         "direction_changes": {
           "total": 159,
@@ -400,14 +400,14 @@
         },
         "acceleration_px_per_frame2": {
           "count": 20572,
-          "mean": 7.5052768306005575,
-          "p95": 31.438314683304654,
-          "maximum": 252.49596775105334
+          "mean": 6.895532414289053,
+          "p95": 29.029393240675258,
+          "maximum": 230.2771876643657
         },
         "misses": 0,
         "follow_misses": 0,
         "retimed": 0,
-        "frame60_misses": 17,
+        "frame60_misses": 16,
         "trills": 72
       }
     }

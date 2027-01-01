@@ -1,11 +1,11 @@
 {
   "song": "7-wonders-d5-v2",
   "method": "60 Hz Cubism replay. Count overlapping ArtMesh alpha samples (both >=128/255) in a 120x120 tile covering 240x240 screen pixels at each shoulder. R is screen left, L screen right.",
-  "motion_sha256": "a3fd139034c1f0c61ea002ce0db9c425d1fd9f95c057da152afd0b936f7a7ce5",
-  "chart_sha256": "a7f407cf9dfae940547b0395fe6f0b20c80db2ca3627e42b3da318b077d6159e",
+  "motion_sha256": "1c3673ec6b3867d11256271189790bbcf9ac1ea1908ea6d4ee8384fe2b715dc2",
+  "chart_sha256": "1eb1751ce7abc80119a172567c31298aee3027e24781cc4e68054378eefa43c0",
   "moc_sha256": "f69f6a1dae3d34ee6acc5dd89a8231216d6d32892575894b7522a22fb0abb677",
   "atlas_sha256": "d52b314382570f8fc0ab40123f3c33263bf39e76ae7bbcb4d3f6353af38c281b",
-  "camera_sha256": "5370c813ad922bbb19017eb2cf542392348830e91d633503b7527a66980b99ec",
+  "camera_sha256": "a686842ba28ff4866024500d4141d6dde9ec7675e280d616665fde24298d207b",
   "frames": 9193,
   "R": {
     "cap": [
@@ -17,9 +17,9 @@
       369,
       371
     ],
-    "minimum_shared_pixels": 99,
-    "first_minimum_frame": 8314,
-    "p05_shared_pixels": 139,
+    "minimum_shared_pixels": 100,
+    "first_minimum_frame": 3099,
+    "p05_shared_pixels": 171,
     "disconnected_frames": 0,
     "first_disconnected_frame": null
   },
@@ -33,9 +33,9 @@
       340,
       346
     ],
-    "minimum_shared_pixels": 75,
-    "first_minimum_frame": 6836,
-    "p05_shared_pixels": 127,
+    "minimum_shared_pixels": 105,
+    "first_minimum_frame": 6916,
+    "p05_shared_pixels": 175,
     "disconnected_frames": 0,
     "first_disconnected_frame": null
   },
