@@ -502,6 +502,10 @@ def generate_command(task: Task, ctx: Context, total: int) -> list[str]:
     if ctx.args.note_size is not None:
         cmd.extend(["--note-size", str(ctx.args.note_size)])
     if ctx.mode == "full":
+        if ctx.args.prefer_paging is not None:
+            cmd.append(
+                "--prefer-paging" if ctx.args.prefer_paging else "--no-prefer-paging"
+            )
         plan_in = plan_input_file(task, ctx, total)
         plan_out = plan_output_file(task, ctx, total)
         if plan_in is not None:
@@ -676,6 +680,8 @@ def validate_options(args: argparse.Namespace) -> tuple[str, str | None]:
         if args.format == "video"
         else (args.layer or ("chart" if mode == "chart" else "model"))
     )
+    if mode == "chart" and args.prefer_paging is not None:
+        raise ScriptError("--mode chart 不生成手序，不能指定分页偏好")
     if mode == "chart" and (args.plan_in is not None or args.plan_out is not None):
         raise ScriptError("--mode chart 不支持 --plan-in/--plan-out")
     return mode, layer
@@ -891,6 +897,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["auto", "plain", "off"],
         default="plain",
         help="透传 video/alpha 的进度输出，默认 plain",
+    )
+    parser.add_argument(
+        "--prefer-paging",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="透传扫键分页偏好，--no-prefer-paging 倾向整组扫完后再换手",
     )
     parser.add_argument("--plan-in", type=Path, help="导入手序文件或目录")
     parser.add_argument(

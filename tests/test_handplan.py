@@ -517,3 +517,59 @@ def test_concurrent_long_rails_are_not_a_chain(config):
     for first, second in zip(a["info"]["passes"], b["info"]["passes"], strict=True):
         assert first[:2] == second[:2]
         assert first[2] != second[2]
+
+
+def roles(chart, config, locks=None):
+    return "".join(row["hand"] for row in arrange(chart, config, locks)["notes"])
+
+
+def test_single_hand_sweep_preference_and_manual_overrides(config):
+    circle = score("1,2,3,4,5,6,7,8", grid=32)
+    assert config.movement.prefer_paging is False
+    assert roles(circle, config) == "L" * 8
+    forced = handplan.Locks(hands={0: 1, 4: 0})
+    assert roles(circle, config, forced) == "LLLLRRRR"
+    config.movement.prefer_paging = True
+    assert roles(circle, config) == "LLLLRRRR"
+    assert (
+        roles(circle, config, handplan.Locks(hands=dict.fromkeys(range(8), 0)))
+        == "R" * 8
+    )
+
+
+def test_same_direction_repeats_change_hands_between_arcs_only(config):
+    assert roles(score("1,2,3,4,1,2,3,4,1,2,3,4", grid=32), config) == "LLLLRRRRLLLL"
+    assert roles(score("8,7,6,5,8,7,6,5,8,7,6,5", grid=32), config) == "RRRRLLLLRRRR"
+    # A coupled sweep has two independent lanes. A run of slow taps
+    # remains free to switch at the centre of the screen.
+    assert roles(score("1/5,2/6,3/7,4/8,5/1", grid=32), config) == "LR" * 5
+    assert roles(score("1,2,3,4,5,6,7,8", grid=16), config) == "LLLLRRRR"
+
+
+@pytest.mark.parametrize(
+    ("begin", "key", "home", "far"), [("8", "7", "R", "L"), ("1", "2", "L", "R")]
+)
+def test_opening_hold_sees_only_incoming_heads_and_respects_locks(
+    config, begin, key, home, far
+):
+    # Our Wrenally: repeated taps only become visible after the long
+    # opening hold has started. Reading ahead an entire measure would
+    # send the opposite arm across the chest for the first strike.
+    body = begin + "h[1:2]" + "," * 16 + ",,".join([key] * 6)
+    chart = score(body, grid=32)
+    assert roles(chart, config) == home + far * 6
+    assert (
+        roles(chart, config, handplan.Locks(hands={0: "RL".index(far)}))
+        == far + home * 6
+    )
+    config.preview.note_speed = 0.5
+    assert roles(chart, config) == far + home * 6
+
+
+def test_visible_opening_accounts_for_three_frames_after_the_hit(config):
+    # At speed 2.4 the lead is 533 ms. The first 7 arrives 562.5 ms
+    # after the 8 HOLD, and is visible within the reading allowance.
+    chart = score("8h[1:2]" + "," * 9 + "7,,7,,7", grid=32)
+    assert roles(chart, config) == "LRRR"
+    config.preview.note_speed = 3.0
+    assert roles(chart, config) == "RLLL"

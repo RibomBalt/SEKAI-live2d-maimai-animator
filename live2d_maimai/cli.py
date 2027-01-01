@@ -278,15 +278,23 @@ def main():
         cmd = sub.add_parser(
             name, parents=[] if name == "chart" else [costume], help=help_text
         )
-        if name in ("generate", "batch", "chart"):
+        if name in ("plan", "generate", "batch", "chart"):
             cmd.add_argument(
                 "--note-speed", type=float, help="音符流速，每秒经过的判定环半径数"
             )
+        if name in ("generate", "batch", "chart"):
             cmd.add_argument("--note-size", type=float, help="音符大小倍率")
         if name != "chart":
             models = cmd.add_mutually_exclusive_group() if name == "probe" else cmd
             models.add_argument(
                 "--model", type=Path, help="预设名、模型目录或 model3.json"
+            )
+        if name in ("plan", "generate", "batch"):
+            cmd.add_argument(
+                "--prefer-paging",
+                action=argparse.BooleanOptionalAction,
+                default=None,
+                help="倾向按左右区域拆分大圈。--no-prefer-paging 倾向单手扫完整段，连续同向扫在段间换手",
             )
         if name in ("generate", "batch", "probe"):
             cmd.add_argument(
@@ -472,6 +480,8 @@ def run(ap, args):
         return
     custom = getattr(args, "model_config", None)
     config = Config.read(args.config, custom)
+    if getattr(args, "prefer_paging", None) is not None:
+        config.movement.prefer_paging = args.prefer_paging
     if contact := getattr(args, "button_contact", None):
         config.button_contact = contact
     if (
@@ -483,14 +493,11 @@ def run(ap, args):
     if args.action == "presets":
         list_presets(config)
         return
-    if args.action == "plan":
-        plan_only(args, config)
-        return
-    if args.action in ("generate", "batch", "chart"):
+    if args.action in ("plan", "generate", "batch", "chart"):
         overrides = {
             name: getattr(args, name)
             for name in ("note_speed", "note_size")
-            if getattr(args, name) is not None
+            if getattr(args, name, None) is not None
         }
         try:
             config.preview = Preview.model_validate(
@@ -498,6 +505,9 @@ def run(ap, args):
             )
         except ValidationError as exc:
             ap.error(str(exc))
+    if args.action == "plan":
+        plan_only(args, config)
+        return
     if args.action == "chart":
         build(args.source, config, None, None, args.difficulty, args.output)
         return

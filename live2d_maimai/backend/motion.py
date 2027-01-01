@@ -219,24 +219,57 @@ def schedule_score(notes, duration, config, locks=None, *, beam=12):
         or max(n.end for n in notes) > round(duration, 7) + 1e-7
     ):
         raise ValueError("Chart exceeds decoded audio interval")
-    return arrange(
-        notes,
-        round(duration, 7),
-        config.slide_mode,
-        movement=config.movement,
-        traces=designs(notes, config.model_dump()),
-        radius=config.radius,
-        touch_offset_px=config.cabinet.touch_offset_px if config.cabinet else (0, 0),
-        touch_sweep_offset_px=config.cabinet.touch_sweep_offset_px
-        if config.cabinet
-        else None,
-        hand_scale=config.cabinet.hand_scale
-        if config.cabinet and config.cabinet.palm_slides
-        else None,
-        hands=locks.hands if locks else None,
-        starts=locks.starts if locks else None,
-        beam=beam,
-    )
+
+    def solve(score, hands, opening=None):
+        return arrange(
+            score,
+            round(duration, 7),
+            config.slide_mode,
+            movement=config.movement,
+            traces=designs(score, config.model_dump()),
+            radius=config.radius,
+            touch_offset_px=config.cabinet.touch_offset_px
+            if config.cabinet
+            else (0, 0),
+            touch_sweep_offset_px=config.cabinet.touch_sweep_offset_px
+            if config.cabinet
+            else None,
+            hand_scale=config.cabinet.hand_scale
+            if config.cabinet and config.cabinet.palm_slides
+            else None,
+            hands=hands,
+            starts=locks.starts if locks else None,
+            opening=opening,
+            beam=beam,
+        )
+
+    # Match chart.js: a head first appears 1.28 radii before its hit.
+    # Give the player three frames to read the incoming pattern. A long
+    # HOLD and a visible star reveal their entire tails at that point.
+    first = min(n.start for n in notes)
+    until = first + 1.28 / config.preview.note_speed + 3 / 60
+    visible = [i for i, n in enumerate(notes) if n.head <= until + 1e-7]
+    hands = locks.hands if locks else {}
+    opening = {}
+    if len(visible) < len(notes) and any(
+        notes[i].start <= first + 1e-7 and i not in hands for i in visible
+    ):
+        local = {j: hands[i] for j, i in enumerate(visible) if i in hands}
+        try:
+            arms, _ = solve([notes[i] for i in visible], local)
+        except ScheduleError:
+            # An isolated prefix can lack a shared contact or a relay.
+            # Report errors only from the complete chart.
+            pass
+        else:
+            opening = {
+                visible[j]: h
+                for h, tasks in enumerate(arms)
+                for task in tasks
+                for j in task.events
+                if notes[visible[j]].start <= first + 1e-7
+            }
+    return solve(notes, hands, opening)
 
 
 def alternatives(arms, failure):

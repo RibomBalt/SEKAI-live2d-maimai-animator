@@ -209,6 +209,7 @@ class Movement(Strict):
     """Timing of rim strokes and strength of the two sides of an attack."""
 
     sweep_interval_ms: float = Field(default=DEFAULT_SWEEP_MS, ge=24, le=250)
+    prefer_paging: bool = False
     jack_interval_ms: float = Field(default=DEFAULT_JACK_MS, ge=24, le=125)
     alternation_interval_ms: float = Field(
         default=DEFAULT_ALTERNATION_MS, ge=24, le=250

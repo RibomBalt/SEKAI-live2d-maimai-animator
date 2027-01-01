@@ -16,6 +16,8 @@ button_contact: middle
 # steps progressively settle at each key. Gains apply around the contact.
 movement:
   sweep_interval_ms: 80
+  # False favours one hand per complete solo arc. Manual roles still win.
+  prefer_paging: false
   # Repeated solo taps alternate A and rim through a 160 BPM sixteenth.
   jack_interval_ms: 93.8
   # Prefer alternating hands on quick reversals, including a final HOLD.

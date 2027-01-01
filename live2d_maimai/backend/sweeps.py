@@ -365,6 +365,45 @@ def wheel_runs(groups, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     return sorted(runs, key=lambda a: a.start)
 
 
+def solo_preferences(notes, interval):
+    """Prices for keeping an arc together and changing hands between repeats.
+
+    A long adjacent run may contain a sparse counter-beat. Leave parallel
+    sweeps and busy paired passages to the existing two-lane rules.
+    """
+    rows = list(ring_groups(notes))
+    index = {t: i for i, (t, _) in enumerate(rows)}
+    candidates = []
+    for run in wheel_runs(rows, interval):
+        if len(run.keys) < 4:
+            continue
+        i, j = index[run.start], index[run.end]
+        span = rows[i : j + 1]
+        if sum(len(keys) > 1 for _, keys in span) * 4 > len(span):
+            continue
+        candidates.append((i, j, run))
+    repeats = {}
+    repeated = set()
+    for (_, j, a), (k, _, b) in pairwise(candidates):
+        if (
+            k == j + 1
+            and a.direction == b.direction
+            and b.start - a.end <= 0.40
+            and len(rows[j][1]) == len(rows[k][1]) == 1
+        ):
+            repeats[b.start] = (a.end, 42)
+            repeated.update((a.start, b.start))
+    keep = defaultdict(dict)
+    for i, j, run in candidates:
+        if len(run.keys) < 5 and run.start not in repeated:
+            continue
+        for (ta, a), (tb, b) in pairwise(
+            zip((t for t, _ in rows[i : j + 1]), run.keys)
+        ):
+            keep[tb][key(b)] = (ta, key(a))
+    return keep, repeats
+
+
 def accented_runs(notes, sweep_interval=DEFAULT_SWEEP_MS / 1000):
     """Separate sparse counter-rhythms from a steady, one-hand wheel.
 

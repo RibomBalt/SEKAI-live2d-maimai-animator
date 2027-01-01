@@ -28,6 +28,7 @@ from .sweeps import (
     paired_launches,
     rim_links,
     rim_runs,
+    solo_preferences,
 )
 from .touch import palm_offset, touch_jobs
 
@@ -292,6 +293,8 @@ def routes(
     wheel=None,
     *,
     sweep_offsets=None,
+    keep_arc=None,
+    opening=None,
     hands=None,
     beam=12,
     chains=None,
@@ -440,6 +443,14 @@ def routes(
                 time, location = wheel[job.first]
                 if abs(prior.end - time) > 1e-6 or abs(prior.last - location) > 1e-6:
                     score += 165
+            elif (
+                keep_arc
+                and job.first in keep_arc
+                and (job.stamp is not None or job.note and job.note.kind == "hold")
+            ):
+                time, location = keep_arc[job.first]
+                if abs(prior.end - time) > 1e-6 or abs(prior.last - location) > 1e-6:
+                    score += 46
             # If this palm just pressed a split head, prefer the branch
             # that actually starts there. The free palm can open up.
             if (
@@ -452,6 +463,10 @@ def routes(
                 and abs(prior.last - job.first) > 0.20
             ):
                 score += 45
+            # Charge once for changing the opening gesture. Keep the
+            # other route available for later occupancy or manual locks.
+            if opening and any(i in opening and opening[i] != hand for i in job.events):
+                score += 240
             score += travel(prior, job, hand)
             prior = job
         return score, tuple(result)
@@ -638,6 +653,7 @@ def arrange(
     touch_sweep_offset_px=None,
     hand_scale=None,
     traces=None,
+    opening=None,
     hands=None,
     starts=None,
     movement=None,
@@ -682,6 +698,11 @@ def arrange(
     )
     runs = list(accented_runs(jobs, movement.sweep_interval))
     wheels = rim_links(jobs, runs, movement.sweep_interval)
+    keep = {}
+    if not movement.prefer_paging:
+        keep, repeats = solo_preferences(jobs, movement.sweep_interval)
+        for t, edge in repeats.items():
+            links.setdefault(t, edge)
     bridges = {}
     for group in trills:
         for (ta, a), (tb, b) in pairwise(group):
@@ -850,6 +871,8 @@ def arrange(
                     time in turns or time in wheels,
                     wheels.get(time),
                     sweep_offsets=sweep_shifts,
+                    keep_arc=keep.get(time),
+                    opening=opening if not i else None,
                     hands=hands,
                     beam=beam,
                     chains=chains,

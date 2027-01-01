@@ -313,3 +313,12 @@ def test_parallel_stages_publish_before_launch_and_isolate_failure(
         assert summary == {"cancelled": 2, "failed": 1} and done == {5}
     else:
         assert summary == {"success": 2, "failed": 1} and rendered == {3, 4}
+
+
+@pytest.mark.parametrize("switch", ["--prefer-paging", "--no-prefer-paging"])
+def test_paging_is_forwarded_only_when_generating_motion(tmp_path, capsys, switch):
+    source = make_zip(tmp_path / "s.adx", "&inote_5=1,E")
+    args = ["--dry-run", str(source), switch]
+    assert render["main"](args) == 0
+    assert switch in capsys.readouterr().out
+    assert render["main"]([*args, "--mode", "chart"]) == 2
