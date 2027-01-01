@@ -397,6 +397,7 @@ def slide_timing(notes, config, samples, records):
             )
 
     waits, hovers, restrikes, errors, strokes = [], [], [], [], []
+    transfers = []
     early = explicit = 0
     for note, hit in pairs:
         hand = hit["hand"]
@@ -464,6 +465,17 @@ def slide_timing(notes, config, samples, records):
         # and stroke tests. The open interval is an intentional release.
         if (hand, beat(start), note.token[0]) in presses:
             restrikes.append(interval)
+        elif "guide_offset_px" in hit:
+            # A split launch can deliberately start away from the
+            # tapped head. The transfer is free flight. Still check the
+            # measured landing, the entire guide and all scored sensors.
+            transfers.append(
+                {
+                    **interval,
+                    "guide_offset_px": hit["guide_offset_px"],
+                    "launch_error_px": hit["launch_error_px"],
+                }
+            )
         else:
             errors.extend(deviations)
             hovers.append(interval)
@@ -476,6 +488,7 @@ def slide_timing(notes, config, samples, records):
         "hover_px": summarize(errors),
         "hovers": hovers,
         "restrikes": restrikes,
+        "transfers": transfers,
     }
 
 
@@ -1024,6 +1037,12 @@ def assess(
                 end_px=distance(end, n.at(end), stroke_side(hand, end, swap)),
             )
             if id(n) in styled:
+                if trace.paired and n.kind == "wifi":
+                    origin = trace.guides[0].path[0][1]
+                    gap = abs(origin - n.path[0][1])
+                    if gap > 1e-6:
+                        record["guide_offset_px"] = gap * radius
+                        record["launch_error_px"] = distance(path.start, origin, hand)
                 record["passes"] = op["passes"]
                 record["handoffs"] = op["handoffs"]
                 record["end_hand"] = "RL"[hand ^ (len(trace.folds) % 2)]
@@ -1455,6 +1474,7 @@ def _measure(sid, entry, cache):
         and result["star_clock"] == "chart"
         and not launches["early_strokes"]
         and launches["hover_px"]["maximum"] <= 24
+        and all(q["launch_error_px"] <= 24 for q in launches["transfers"])
         and (not lift or lift["maximum"] <= 0.1)
         and (
             not wrist

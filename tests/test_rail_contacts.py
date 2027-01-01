@@ -8,7 +8,12 @@ from live2d_maimai.backend.chart import parse
 from live2d_maimai.backend.hands import timeline
 from live2d_maimai.backend.plan import arrange, schedule, wait_for_slide
 from live2d_maimai.backend.strokes import designs, scheduled_paths
-from live2d_maimai.backend.verify import measure_touch, surface_requests
+from live2d_maimai.backend.verify import (
+    measure_touch,
+    slide_timing,
+    surface_requests,
+    ticks,
+)
 
 CFG = {
     "radius": 340,
@@ -450,3 +455,37 @@ def test_early_center_on_solo_diameter_with_opposite_key():
         == owners[notes.index(rail)]
         != owners[notes.index(key)]
     )
+
+
+def test_wifi_free_transfer_is_separate_from_a_hover_and_keeps_landing_error():
+    notes = chart("1xw5[8:1],,,,,,,,1b,B1,C1f,B5")
+    traces = designs(notes, CFG)
+    rail = next(
+        q for q in traces.values() if q.guides[0].path[0][1] != q.source.path[0][1]
+    )
+    star = next(n for n in notes if n.kind == "star")
+    start, goal = rail.guides[0].path[0]
+    origin = star.path[0][1]
+    offset = abs(goal - origin) * CFG["radius"]
+    assert offset > 100
+    samples = {}
+    for t in ticks(star.start, start, 60):
+        z = origin + (goal - origin) * (t - star.start) / (start - star.start)
+        samples[t] = (complex(*CFG["center"]) + z * CFG["radius"], 0j)
+    records = [
+        {
+            "kind": n.kind,
+            "hand": "R",
+            "token": n.token,
+            "start": n.start,
+            "end": n.end,
+            "at": n.start,
+            "stroke_start": n.start,
+        }
+        for n in [star, rail.source]
+    ]
+    records[1].update(guide_offset_px=offset, launch_error_px=26)
+    timing = slide_timing([star, rail.source], CFG, samples, records)
+    assert not timing["hovers"]
+    [flight] = timing["transfers"]
+    assert flight["launch_error_px"] == 26 and flight["maximum_px"] > 100
