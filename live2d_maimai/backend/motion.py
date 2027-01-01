@@ -415,13 +415,23 @@ def animate(notes, duration, rig, config, arms, performance=None):
     )
     solver = UnitArm if native else Arm
     solvers = [solver(rig, h, config) for h in range(2)]
+    # Keep the finger as the grip reference through the free return
+    # across the top of the rim. Blending straight to a palm target
+    # would raise the whole hand by a finger length in mid-flight.
+    ready = [[], []]
+    for wheel in wheels:
+        if wheel.pickup:
+            ready[wheel.hand].append((wheel.pickup.start, wheel.start))
+        if wheel.return_at:
+            end = wheel.overhead.end
+            ready[1 - wheel.hand].append((end, min(end + 0.16, wheel.return_at)))
     grips = [
         grip(
             tracks["RL"[h]],
             duration,
             drives[h] if drives else None,
             arms[h],
-            ((w.pickup.start, w.start) for w in wheels if w.hand == h and w.pickup),
+            ready[h],
         )
         if native and config.button_contact == "middle"
         else None

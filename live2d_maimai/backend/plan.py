@@ -25,6 +25,7 @@ from .sweeps import (
     accented_runs,
     continuity,
     full_turns,
+    lap_entries,
     paired_launches,
     rim_links,
     rim_runs,
@@ -294,6 +295,7 @@ def routes(
     *,
     sweep_offsets=None,
     keep_arc=None,
+    laps=None,
     opening=None,
     hands=None,
     beam=12,
@@ -467,6 +469,8 @@ def routes(
             # other route available for later occupancy or manual locks.
             if opening and any(i in opening and opening[i] != hand for i in job.events):
                 score += 240
+            if laps and any(i in laps and laps[i] != hand for i in job.events):
+                score += 95
             score += travel(prior, job, hand)
             prior = job
         return score, tuple(result)
@@ -698,6 +702,7 @@ def arrange(
     )
     runs = list(accented_runs(jobs, movement.sweep_interval))
     wheels = rim_links(jobs, runs, movement.sweep_interval)
+    laps = lap_entries(notes, movement.sweep_interval)
     keep = {}
     if not movement.prefer_paging:
         keep, repeats = solo_preferences(jobs, movement.sweep_interval)
@@ -872,6 +877,7 @@ def arrange(
                     wheels.get(time),
                     sweep_offsets=sweep_shifts,
                     keep_arc=keep.get(time),
+                    laps=laps,
                     opening=opening if not i else None,
                     hands=hands,
                     beam=beam,

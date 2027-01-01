@@ -21,6 +21,7 @@ from live2d_maimai.backend.sweeps import (
     accents,
     counterbalance,
     full_turns,
+    lap_entries,
     opposing,
     ring_groups,
     solo_wheels,
@@ -323,9 +324,7 @@ def test_crossed_wind_up_releases_into_a_lap_around_the_held_button(mirror):
     assert stage[0][1:] == stage[-1][1:]
 
 
-@pytest.mark.parametrize("mirror", [False, True])
-@pytest.mark.parametrize("middle", [False, True])
-def test_trill_into_diameter_picks_up_the_last_tap_before_opposing_laps(mirror, middle):
+def diameter_laps(mirror, tail=""):
     # One full beat of the star is left after the trill. The last tap
     # is on the rail origin and both ends are struck again together.
     body = (
@@ -334,8 +333,63 @@ def test_trill_into_diameter_picks_up_the_last_tap_before_opposing_laps(mirror, 
     )
     if mirror:
         body = re.sub(r"(^|[-/,}])([1-8])", lambda m: m[1] + str(9 - int(m[2])), body)
-    notes = parse(f"&first=0.1\n&inote_5=(177.6){{12}}{body},E")[1]
+    return parse(f"&first=0.1\n&inote_5=(177.6){{12}}{body}{tail},E")[1]
+
+
+@pytest.mark.parametrize("mirror", [False, True])
+def test_open_entry_keeps_the_diameter_hand_low_then_braces_above_three_laps(mirror):
+    # The final missed button coincides exactly with the HOLD release.
+    tail = ",,2,3,4,5,6,7,8,1,2,3,4,D8"
+    if mirror:
+        tail = re.sub(r"([1-8])", lambda m: str(9 - int(m[1])), tail)
+    notes = diameter_laps(mirror, tail)
     arms, _ = arrange(notes, 5)
+    [wheel] = solo_wheels(arms)
+    h = 1 - int(mirror)
+    assert wheel.hand == h and not wheel.windup
+    assert any(q.events == (3, 13) for q in arms[1 - h])
+    assert len(wheel.bypasses) == 3
+    hold = wheel.overhead
+    assert hold is not None and hold in arms[1 - h]
+    assert notes[-1].start - wheel.period < wheel.return_at <= notes[-1].start
+    assert len(lap_entries(notes, 0.08)) == 34
+    assert not lap_entries(notes, 0.025)
+    paths, _ = coordinate(arms, 340, stabilize_elbows=True, wheels=[wheel])
+    before = [dict(path) for path in paths]
+    round_holds([wheel], paths, True)
+    for hand, path in enumerate(paths):
+        pinned = {q.start for q in arms[hand]} | {q.end for q in arms[hand]}
+        for t, z in path:
+            if t in pinned or hand != h and not hold.end < t < wheel.return_at:
+                assert z == before[hand][t]
+    flight = [z for t, z in paths[1 - h] if hold.end < t < wheel.return_at]
+    assert -1.16 < min(z.imag for z in flight) < -1.04
+    assert max(abs(z) for z in flight) < 1.16
+    bearings = [({8: [(t, 0) for t, _ in path]}, None) for path in paths]
+    shifts = guard_holds([wheel], bearings, True)
+    assert shifts[h](hold.start + 0.25) > 0 > shifts[1 - h](hold.start + 0.25)
+    assert all(f(wheel.start - 0.05) == f(wheel.return_at + 0.02) == 0 for f in shifts)
+    assert all(
+        -22 < v * 2.5 - 45 < -16
+        for t, v in bearings[1 - h][0][8]
+        if hold.start + 0.05 < t < hold.end
+    )
+
+
+def test_release_path_does_not_override_an_occupied_arm():
+    notes = diameter_laps(False, ",,2,3/8,4,5,6,7,8,1,2,3,4")
+    arms, _ = arrange(notes, 5)
+    assert all(not wheel.return_at for wheel in solo_wheels(arms))
+
+
+@pytest.mark.parametrize("mirror", [False, True])
+@pytest.mark.parametrize("middle", [False, True])
+def test_locked_crossed_entry_keeps_the_original_diameter_pickup(mirror, middle):
+    notes = diameter_laps(mirror)
+    # Keep support for old hand plans that explicitly ask for a crossed start.
+    roles = {i: 1 - h for i, h in lap_entries(notes, 0.08).items()}
+    roles[3] = 1 - int(mirror)
+    arms, _ = arrange(notes, 5, hands=roles)
     [wheel] = solo_wheels(arms)
     assert wheel.hand == int(mirror)
     pickup = wheel.pickup

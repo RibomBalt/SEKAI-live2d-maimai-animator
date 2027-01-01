@@ -120,10 +120,73 @@ class SoloWheel:
     bypasses: tuple[tuple[float, float, Task], ...] = ()
     windup: float = 0
     pickup: Task | None = None
+    overhead: Task | None = None
+    return_at: float = 0
 
     @property
     def period(self):
         return STEP / abs(self.rate)
+
+
+def lap_entries(notes, interval):
+    """Prefer an open stance for a double sweep splitting into HOLD + laps.
+
+    One lane runs from the high key down the near side, the other comes
+    up from the low key to hold the high key. Check the missing beat and
+    the continuation beyond it to distinguish this from a double turn.
+    """
+    groups = list(ring_groups(notes))
+    roles = {}
+    for hold in notes:
+        if hold.kind != "hold" or hold.token[0] not in "18":
+            continue
+        high = int(hold.token[0])
+        direction = 1 if high == 1 else -1
+        start = bisect_left(groups, (beat(hold.start),)) - 4
+        if start < 0 or start + 10 > len(groups):
+            continue
+        t = groups[start][0]
+        dt = (hold.start - t) / 4
+        if not 0.024 - 1e-7 <= dt <= interval + 1e-7 or hold.end < t + 8 * dt - 1e-6:
+            continue
+        lane = int(direction > 0)
+        run = []
+        step = 0
+        for time, keys in groups[start:]:
+            k = (high - 1 + direction * step) % 8 + 1
+            opposite = (k + 3) % 8 + 1
+            expected = (k, opposite) if step <= 4 else (k,)
+            if abs(time - t - step * dt) > 1e-6 or sorted(keys) != sorted(expected):
+                break
+            run.append((time, k))
+            step += 1
+            if step % 8 == 0 and t + step * dt <= hold.end + 1e-6:
+                step += 1
+        if len(run) < 10:
+            continue
+        roles.update(dict.fromkeys(run, lane))
+        if start:
+            hit, keys = groups[start - 1]
+            # If the last strike picks up a diameter rail, leave its
+            # palm over the low key. The other hand can wait up high.
+            if keys == (high,) and any(
+                n.kind == "slide"
+                and n.start <= hit + 1e-6 < n.end
+                and 0 <= t - n.end <= 0.42
+                and abs(n.path[0][1] - key(high)) < 1e-6
+                and abs(n.path[-1][1] + key(high)) < 1e-6
+                and all(abs((z / key(high)).imag) < 1e-5 for _, z in n.path)
+                for n in notes
+            ):
+                roles[hit, high] = 1 - lane
+    if not roles:
+        return {}
+    return {
+        i: roles[beat(n.start), int(n.token[0])]
+        for i, n in enumerate(notes)
+        if n.kind in ("tap", "star", "hold")
+        and (beat(n.start), int(n.token[0])) in roles
+    }
 
 
 def paired_entry(arms, h, start, origin, rate, hold):
@@ -223,7 +286,8 @@ def held_gap(arm, holds, first, second):
     for hold in holds:
         if (
             hold.start <= end
-            and after.start <= hold.end
+            # The last missing beat can be the HOLD release itself.
+            and end + step <= hold.end + 1e-6
             and abs(hold.first - before.last * turn) < 1e-6
         ):
             return end, after.start, hold
@@ -263,8 +327,38 @@ def solo_wheels(arms, interval=DEFAULT_SWEEP_MS / 1000):
             )
             last = bisect_left(arms[h], end, key=lambda q: q.start)
             destination = arms[h][last].first
+            overhead = None
+            return_at = 0
+            if bypasses:
+                hold = bypasses[0][2]
+                step = STEP / abs(rate)
+                side = 1 - 2 * h
+                if (
+                    origin.imag < -0.85
+                    and origin.real * side < 0
+                    and rate * side < 0
+                    and abs(hold.first - origin) < 1e-6
+                    and abs(hold.start - start - 4 * step) < 1e-6
+                ):
+                    overhead = hold
+                    # Do not carry a raised elbow through the next
+                    # strike, rest, or a hand-off to a different arm.
+                    j = bisect_right(other, hold.start, key=lambda q: q.start)
+                    free = other[j].start - hold.end if j < len(other) else 12 * step
+                    if free >= 10 * step and end >= hold.end + 8 * step - 1e-6:
+                        return_at = hold.end + min(11.7 * step, free)
             yield SoloWheel(
-                h, start, end, origin, destination, rate, tuple(bypasses), lead, pickup
+                h,
+                start,
+                end,
+                origin,
+                destination,
+                rate,
+                tuple(bypasses),
+                lead,
+                pickup,
+                overhead,
+                return_at,
             )
 
 
@@ -307,6 +401,11 @@ def counterbalance(stage, wheels, movement):
             yaw += mix * (max(-9.4, min(9.4, 6.35 * weight)) - yaw)
             x += mix * (-(0.50 if wheel.windup else 0.69) * lean - x)
             height = (-2 if wheel.bypasses else -1.35) - 1.4 * pre - 1.85 * load
+            if wheel.overhead:
+                # Transfer weight toward the braced arm. Its sleeve stays
+                # behind the moving wrist as the latter passes 7 or 2.
+                x += 4 * hand * wave(t, min(b - 0.05, max(a + 0.15, t)), 0.32, 0.34)
+                height += 2 * wave(t, min(b - 0.17, max(a + 0.14, t)), 0.28, 0.3)
             if wheel.windup:
                 # Lead with the sweeping shoulder and let the opposite
                 # shoulder rise into the HOLD. Keep the feet planted

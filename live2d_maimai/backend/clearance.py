@@ -545,6 +545,42 @@ def prepare_pickup(wheel, paths, middle=False):
         path[j] = t, rail.last + offset * shift
 
 
+def clear_top(wheel, path):
+    """Lift above the rim until the next pass below the released key."""
+    hold = wheel.overhead
+    leave = bisect_right(path, hold.end, key=lambda row: row[0])
+    arrive = bisect_left(path, wheel.return_at, key=lambda row: row[0])
+    for j in range(leave, arrive):
+        t, z = path[j]
+        u = (t - hold.end) / wheel.period
+        angle = (1 - 2 * wheel.hand) * 1.18 * ease(u / 6.75)
+        outer = hold.first * rect(1 + 0.145 * ease(u / 3.4), angle)
+        mix = ease(u / 1.6) * ease((wheel.return_at - t) / (3.8 * wheel.period))
+        path[j] = t, z + mix * (outer - z)
+
+
+def brace_top(wheel, bearings, depths):
+    """Brace on a diagonal, with the elbow close to shoulder height.
+
+    Let the forearm rise as the free hand passes below. Turn the hand
+    back toward the near side on release, then relax before the next hit.
+    """
+    hold = wheel.overhead
+    tail = wheel.return_at - hold.end if wheel.return_at else 0.14
+    for h, (axes, _) in enumerate(bearings):
+        axis = axes[8]
+        lo = bisect_left(axis, wheel.start - 0.015, key=lambda row: row[0])
+        hi = bisect_right(axis, hold.end + tail, key=lambda row: row[0])
+        for j in range(max(0, lo - 1), min(len(axis), hi + 1)):
+            t, v = axis[j]
+            mix = ease((t - wheel.start + 0.012) / (hold.start - wheel.start + 0.022))
+            mix *= ease((hold.end + tail - t) / min(tail, 0.12))
+            if h != wheel.hand:
+                aim = -19 - 17 * ease((t - hold.end) / 0.188)
+                axis[j] = t, v + mix * ((aim + 45) / 2.5 - v)
+            depths[h][t] = (-0.1 if h != wheel.hand else 0.04) * mix
+
+
 def round_holds(wheels, paths, middle=False):
     """Cut inside a held neighbour on free frames between rim contacts."""
     for wheel in wheels:
@@ -566,6 +602,8 @@ def round_holds(wheels, paths, middle=False):
                     angle = -(1 - 2 * wheel.hand) * pi * a
                     goal = -first * rect(1 - 0.09 * sin(pi * a) ** 2, angle)
                     curve[j] = t, z + ease(u / 0.34) * (goal - z)
+        if wheel.return_at:
+            clear_top(wheel, paths[1 - wheel.hand])
         for a, b, hold in wheel.bypasses:
             first = bisect_right(path, a, key=lambda r: r[0])
             last = bisect_left(path, b, key=lambda r: r[0])
@@ -586,6 +624,9 @@ def guard_holds(wheels, bearings, middle=False):
         other = 1 - wheel.hand
         holds = {hold.start: hold for _, _, hold in wheel.bypasses}
         for hold in holds.values():
+            if hold is wheel.overhead:
+                brace_top(wheel, bearings, depths)
+                continue
             held = hold.first
             if held.imag >= -0.85 or (1 - 2 * wheel.hand) * held.real <= 0:
                 continue
