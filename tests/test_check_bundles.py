@@ -1,3 +1,4 @@
+import csv
 import json
 import runpy
 from pathlib import Path
@@ -57,10 +58,14 @@ def test_index_keeps_failed_sources_and_sorts_the_completed_difficulties(tmp_pat
     cases = [
         {"source": "B.adx", "error": "failed"},
         {"source": "A.adx", "difficulty": 2},
-        {"source": "A.adx", "difficulty": 5},
+        {"source": "A.adx", "difficulty": 5, "playback": {"contacts": 123}},
     ]
     check["save"](tmp_path, cases)
     assert json.loads((tmp_path / "index.json").read_text()) == list(reversed(cases))
+    with (tmp_path / "index.csv").open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [r["contacts"] for r in rows] == ["123", "", ""]
+    assert rows[-1]["error"] == "failed"
 
 
 def test_playback_requires_success_and_the_same_song_motion_and_chart():
@@ -72,7 +77,7 @@ def test_playback_requires_success_and_the_same_song_motion_and_chart():
         "passed": True,
         "runtime_samples": 31_500,
         "contacts": 413,
-        "group_credits": 3,
+        "group_credits": [{"index": i, "group_credited": True} for i in range(3)],
         "misses": [],
         "position_px": {"maximum": 22},
         "control_px": {"maximum": 0.12},

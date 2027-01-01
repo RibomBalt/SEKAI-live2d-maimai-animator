@@ -228,12 +228,14 @@ uv run python scripts/render-videos.py --dry-run --all-difficulties
 ### 全库 5 秒抽查
 
 ```sh
-uv run python scripts/check-bundles.py --focus scripts/bundle-focus.json -j 3 --keep-cache
+uv run python scripts/check-bundles.py --focus scripts/bundle-focus.json -j 3 --keep-cache --verify
 ```
 
 该命令扫描 `maimai-assets/` 下所有 `.adx` 和 `maimai-assets/adx/` 下的 ZIP，逐个难度生成整曲动作、回读手序并比对结果。优先围绕[复验时间点](scripts/bundle-focus.json)取样，其余选取最密集的四秒并留出前后余量。每份输出必须解码出含音轨的 300 帧，且画面没有空白或全程冻结。终端按完成顺序报告，`artifacts/videos/bundles/index.json` 保存样片位置、摘要与失败日志。去掉 `--keep-cache` 可在成功后清理分段缓存。各谱面的清单位于 `tmp/check-bundles/<ID>/`，与主预览清单分离。样片检查覆盖指定的五秒，加 `--verify` 会逐张运行 `maimai verify` 检查整曲，按曲目 ID、动作和时间线摘要匹配后将结果写入 `index.json` 的 `playback` 字段。
 
-[v0.2.0 全库样片清单](docs/evidence/bundles.csv)覆盖本地 52 个 ADX 和 3 个 ZIP 共 227 张谱面、119,283 条记录。每张样片均解码出 300 个不同画面，共 68,100 帧。最后一轮重新渲染 84 段，另 143 段确认整曲动作相同或取样区间及相邻关键帧相同后复用并重新解码。清单中的 `sha256` 对应 MP4，另列手序、动作和谱面的摘要。五秒抽检与整曲验收分别统计。整曲检查覆盖两个模型各 13 张主谱面，另复核了 V2 的 23 张补充谱面。其中 11692 D6 在 73.297 秒的 25 点 TOUCH 阵有 16 点直接覆盖，另 9 点按同组判定计入。
+[v0.2.1 全库验收清单](docs/evidence/bundles.csv)覆盖本地 52 个 ADX 和 3 个 ZIP，共 227 张谱面、119,283 条记录。每段样片都解码出 300 个不同画面，共 68,100 帧。清单可从 `artifacts/videos/bundles/index.csv` 复现，列出视频、手序、动作和谱面摘要。仅检查样片时去掉 `--verify`，CSV 会省略整曲列。
+
+整曲回放按动作、手序和谱面的 SHA-256 核对后汇总。共采样 7,823,294 次，检查 119,126 个触点，按当前自适应时钟和同组规则漏判为 0。最大时间误差 16.567 ms，341 个触点超过 8 ms。11471 D5 和 11692 D6 各有一组 25 点 TOUCH 阵，分别直接覆盖 16 点，另 9 点按同组规则计入。这 18 点的距离记录为超出 24 px 的标记值 25，不能计为直接命中。固定在 60 FPS 显示帧上检查时有 209 项偏差，要求手掌严格跟随谱面星星时钟时有 1,711 项偏差。三个 ZIP 在两套宁宁模型上另做整曲回放，每套 13 张谱面、8,623 个触点均无需同组补计。
 
 ## 透明剪辑素材
 

@@ -1,6 +1,7 @@
 """Render and decode a five-second sample of every playable local chart."""
 
 import argparse
+import csv
 import json
 import shutil
 import subprocess
@@ -128,7 +129,7 @@ def playback(report, clip):
     return {
         "samples": report["runtime_samples"],
         "contacts": report["contacts"],
-        "group_credits": report["group_credits"],
+        "group_credits": len(report["group_credits"]),
         "misses": len(report["misses"]),
         "position_px": report["position_px"]["maximum"],
         "control_px": report["control_px"]["maximum"],
@@ -309,6 +310,36 @@ def save(out, results):
     tmp = out / "index.tmp"
     tmp.write_text(json.dumps(ordered, ensure_ascii=False, indent=2) + "\n")
     tmp.replace(index)
+    # Keep the portable summary next to the full reports. A preview-only
+    # run has no playback columns, so missing checks never look like zeros.
+    fields = [
+        "source",
+        "difficulty",
+        "sid",
+        "notes",
+        "start",
+        "frames",
+        "unique",
+        "plan_sha256",
+        "motion_sha256",
+        "chart_sha256",
+        "sha256",
+    ]
+    fields.extend(dict.fromkeys(k for row in ordered for k in row.get("playback", {})))
+    if any("error" in row for row in ordered):
+        fields.extend(("error", "log"))
+    with tmp.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(
+            stream, fields, extrasaction="ignore", lineterminator="\n"
+        )
+        writer.writeheader()
+        for row in ordered:
+            metrics = {
+                k: round(v, 6) if isinstance(v, float) else v
+                for k, v in row.get("playback", {}).items()
+            }
+            writer.writerow({**row, **metrics})
+    tmp.replace(out / "index.csv")
 
 
 if __name__ == "__main__":
