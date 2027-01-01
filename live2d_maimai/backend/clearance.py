@@ -508,10 +508,12 @@ def pickup_phase(wheel, t):
 
 
 def prepare_pickup(wheel, paths, middle=False):
-    """Keep the free hand below the incoming arm, then roll it up the rim.
+    """Prepare the opposing sweep without moving the rail or either strike.
 
-    The hand already at the low key lifts a little for the second strike.
-    Keep both the rail and the touchdown frames pinned.
+    For a finger press the free hand can wait on its own upper rim.
+    Sending it down to the opposite hip and back flips the upper arm
+    across the chest just before the sweep. The planted hand only needs
+    a short rebound. Preserve the lower approach of the palm preset.
     """
     rail = wheel.pickup
     side = 1 - 2 * wheel.hand
@@ -520,18 +522,14 @@ def prepare_pickup(wheel, paths, middle=False):
     hi = bisect_left(path, wheel.start - 1e-6, key=lambda row: row[0])
     for j in range(lo, hi):
         t, z = path[j]
-        progress, approach = pickup_phase(wheel, t)
         if middle:
-            progress = ease((t - rail.start + 0.10) / 0.25)
-            approach = ease(1 + (t - wheel.start) / 0.20)
-        arc = (
-            (2.15 + (1.30 if middle else 0.85) * progress)
-            * (1 - approach)
-            * side
-            * pi
-            / 4
-        )
-        position = wheel.origin * rect(1 + 0.067 * progress * (1 - approach), arc)
+            advance = ease(1 + (t - wheel.start) / 0.34)
+            arc = -1.25 * side * pi / 4 * (1 - advance)
+            position = wheel.origin * rect(0.79 + 0.21 * advance, arc)
+        else:
+            progress, approach = pickup_phase(wheel, t)
+            arc = (2.15 + 0.85 * progress) * (1 - approach) * side * pi / 4
+            position = wheel.origin * rect(1 + 0.067 * progress * (1 - approach), arc)
         path[j] = t, z + ease((t - rail.start + 0.12) / 0.20) * (position - z)
     path = paths[1 - wheel.hand]
     lo = bisect_right(path, rail.end, key=lambda row: row[0])
@@ -542,7 +540,7 @@ def prepare_pickup(wheel, paths, middle=False):
             (wheel.start - 1 / 120 - t) / 0.076
         )
         shift = (
-            complex(-0.17 * side, -0.325) if middle else complex(-0.30 * side, -0.16)
+            complex(-0.05 * side, -0.108) if middle else complex(-0.30 * side, -0.16)
         )
         path[j] = t, rail.last + offset * shift
 
@@ -610,19 +608,18 @@ def guard_holds(wheels, bearings, middle=False):
 
 
 def roll_entry(wheel, hold, bearings, depths):
-    """Wind from the low rim into an opposing sweep and a high hold.
+    """Open out of a high/low pickup without leading with a raised elbow.
 
-    A diameter precedes the sweep. The incoming elbow leads while the
-    other hand lifts off the low key, re-strikes and rolls up to the HOLD.
-    The offsets approximate a shoulder turning forward and the opposite
-    one receding (about 7 and 5 cm). They affect only forearm projection.
-    Fade back to parallel shoulders as the arms open on the far side.
+    The free arm stays close to vertical during the diameter stroke.
+    The opposite hand turns once, from the low key up to the high HOLD.
+    A small depth offset (fractions of a forearm) separates the elbows
+    as the shoulders turn, fading as the arms open on the far side.
     """
     rail = wheel.pickup
     period = wheel.period
     for h, (axes, _) in enumerate(bearings):
         curve = axes[8]
-        low = h == wheel.hand
+        sweeping = h == wheel.hand
         start = rail.start - 0.095
         lo = bisect_right(curve, start, key=lambda row: row[0])
         hi = bisect_left(curve, hold.end + 0.11, key=lambda row: row[0])
@@ -633,23 +630,18 @@ def roll_entry(wheel, hold, bearings, depths):
             mix = ease((t - start) / 0.12)
             progress = ease((t - rail.start) / (rail.end - rail.start))
             load = ease((d + 0.31) / 0.24) * ease((0.21 - d) / 0.115)
-            depths[h][t] = (0.17 if low else -0.245) * load
-            if low:
+            depths[h][t] = (0.09 if sweeping else -0.17) * load
+            if sweeping:
                 if d < 0:
-                    aim = -28 - 89 * ease(1 + d / 0.19)
+                    aim = -87 + 7 * ease(1 + d / 0.34)
                 else:
-                    aim = min(-39, -117 + min(1040, 29 / period) * d)
+                    aim = min(-41, -80 + min(810, 23 / period) * d)
                 mix *= ease((5.5 - u) / 1.45)
             else:
                 if d < 0:
-                    aim = (
-                        -69
-                        + 78 * progress
-                        - 75 * ease((t - rail.end + 0.025) / 0.19)
-                        + 66 * ease(1 + d / 0.17)
-                    )
+                    aim = -69 + 55 * progress
                 else:
-                    aim = -min(88, min(1020, 29 / period) * d)
+                    aim = -min(88, 14 + min(920, 26 / period) * d)
                     aim += (-44 - aim) * ease((d - 3.5 * period) / 0.19)
                 mix *= ease((hold.end + 0.11 - t) / 0.16)
             curve[j] = t, v + mix * ((aim + 45) / 2.5 - v)

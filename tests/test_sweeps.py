@@ -358,22 +358,33 @@ def test_trill_into_diameter_picks_up_the_last_tap_before_opposing_laps(mirror, 
         for t, z in paths[1 - wheel.hand]
         if pickup.end < t < wheel.start
     ]
-    assert max(map(abs, withdrawn)) < (0.37 if middle else 0.36)
-    # Both contact modes have a separate way to make room for the elbow.
-    # The reach for a finger strike needs more upward lift, less side travel.
+    assert max(map(abs, withdrawn)) < (0.13 if middle else 0.36)
     if middle:
-        assert min(z.imag for z in withdrawn) < -0.30
-        assert max(abs(z.real) for z in withdrawn) <= 0.17
+        # No detour to the low rim or rebound through the chest.
+        setup = [
+            z for t, z in paths[wheel.hand] if pickup.start + 0.10 <= t < wheel.start
+        ]
+        assert max(z.imag for z in setup) < -0.60
+        assert all(0.78 <= abs(z) <= 1.001 for z in setup)
+        assert abs(setup[0] - wheel.origin) < 1
+        assert -0.12 < min(z.imag for z in withdrawn) < -0.09
+        assert max(abs(z.real) for z in withdrawn) <= 0.051
     else:
         assert min(z.imag for z in withdrawn) == pytest.approx(-0.16)
     bearings = [({8: [(t, 0) for t, _ in path]}, None) for path in paths]
     shifts = guard_holds([wheel], bearings, middle)
     if middle:
         lead, trail = shifts[:: 1 - 2 * wheel.hand]
-        assert lead(wheel.start) > 0.15 and trail(wheel.start) < -0.2
+        assert 0.05 < lead(wheel.start) < 0.2 and -0.22 < trail(wheel.start) < -0.1
         assert all(f(pickup.start) == f(wheel.end) == 0 for f in shifts)
         lower, upper = [dict(axes[8]) for axes, _ in bearings[:: 1 - 2 * wheel.hand]]
-        assert lower[wheel.start] < -25 and upper[wheel.start] > 15
+        # A nearly vertical free forearm while the diameter clears.
+        assert all(
+            -95 < angle * 2.5 - 45 < -69
+            for t, angle in lower.items()
+            if pickup.end <= t <= wheel.start
+        )
+        assert -20 < upper[wheel.start] * 2.5 - 45 < -4
         # The high hand settles while the sweeping hand circles it.
         hold = wheel.bypasses[0][2]
         assert all(
