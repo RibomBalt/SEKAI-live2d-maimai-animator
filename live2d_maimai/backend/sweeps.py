@@ -9,7 +9,7 @@ from math import ceil, cos, pi, sin
 from typing import TYPE_CHECKING
 
 from .config import DEFAULT_SWEEP_MS
-from .geometry import STEP, key
+from .geometry import STEP, key, point
 from .phrasing import beat, parallel_sweeps, ring_groups
 
 if TYPE_CHECKING:
@@ -128,7 +128,7 @@ class SoloWheel:
         return STEP / abs(self.rate)
 
 
-def lap_entries(notes, interval):
+def split_laps(notes, interval):
     """Prefer an open stance for a double sweep splitting into HOLD + laps.
 
     One lane runs from the high key down the near side, the other comes
@@ -136,7 +136,6 @@ def lap_entries(notes, interval):
     the continuation beyond it to distinguish this from a double turn.
     """
     groups = list(ring_groups(notes))
-    roles = {}
     for hold in notes:
         if hold.kind != "hold" or hold.token[0] not in "18":
             continue
@@ -164,9 +163,17 @@ def lap_entries(notes, interval):
                 step += 1
         if len(run) < 10:
             continue
+        yield lane, run, groups[start - 1] if start else None
+
+
+def lap_entries(notes, interval):
+    """Allocate the continuous lane and its approach."""
+    roles = {}
+    for lane, run, previous in split_laps(notes, interval):
+        t, high = run[0]
         roles.update(dict.fromkeys(run, lane))
-        if start:
-            hit, keys = groups[start - 1]
+        if previous:
+            hit, keys = previous
             # If the last strike picks up a diameter rail, leave its
             # palm over the low key. The other hand can wait up high.
             if keys == (high,) and any(
@@ -187,6 +194,31 @@ def lap_entries(notes, interval):
         if n.kind in ("tap", "star", "hold")
         and (beat(n.start), int(n.token[0])) in roles
     }
+
+
+def lap_pads(notes, interval):
+    """Use the inner A sensors along a sweep that circles a held key.
+
+    Keep one radius from the opening double through the exit. Choose
+    the surface by source index so that the other lane stays on the
+    physical buttons, including the HOLD itself.
+    """
+    spans = {hit for _, run, _ in split_laps(notes, interval) for hit in run}
+    if not spans:
+        return {}
+    return {
+        i: "A" + n.token[0]
+        for i, n in enumerate(notes)
+        if n.kind == "tap" and (beat(n.start), int(n.token[0])) in spans
+    }
+
+
+def lap_overlay(notes, interval):
+    hint = {}
+    for i, pad in lap_pads(notes, interval).items():
+        z = point(pad)
+        hint[str(i)] = {"pad": pad, "xy": [z.real, z.imag]}
+    return hint
 
 
 def paired_entry(arms, h, start, origin, rate, hold):
@@ -341,8 +373,8 @@ def solo_wheels(arms, interval=DEFAULT_SWEEP_MS / 1000):
                     and abs(hold.start - start - 4 * step) < 1e-6
                 ):
                     overhead = hold
-                    # Do not carry a raised elbow through the next
-                    # strike, rest, or a hand-off to a different arm.
+                    # Follow the rim only if the released hand has time
+                    # to do so before its next assignment.
                     j = bisect_right(other, hold.start, key=lambda q: q.start)
                     free = other[j].start - hold.end if j < len(other) else 12 * step
                     if free >= 10 * step and end >= hold.end + 8 * step - 1e-6:
@@ -402,10 +434,17 @@ def counterbalance(stage, wheels, movement):
             x += mix * (-(0.50 if wheel.windup else 0.69) * lean - x)
             height = (-2 if wheel.bypasses else -1.35) - 1.4 * pre - 1.85 * load
             if wheel.overhead:
-                # Transfer weight toward the braced arm. Its sleeve stays
-                # behind the moving wrist as the latter passes 7 or 2.
-                x += 4 * hand * wave(t, min(b - 0.05, max(a + 0.15, t)), 0.32, 0.34)
-                height += 2 * wave(t, min(b - 0.17, max(a + 0.14, t)), 0.28, 0.3)
+                # Stand to the holding side and keep that shoulder forward.
+                # The free shoulder drops to accommodate the bottom keys.
+                shift = wave(t, min(b - 0.12, max(a + 0.125, t)), 0.30, 0.31)
+                x += shift * (8.5 * hand - x)
+                lean += shift * (-0.5 * hand - lean)
+                yaw += shift * (-hand - yaw)
+                height += 3.5 * shift
+                if len(rest) == 3:
+                    held, moving = 2 - wheel.hand, 1 + wheel.hand
+                    rest[held] += shift * (10 - rest[held])
+                    rest[moving] += shift * (-8 - rest[moving])
             if wheel.windup:
                 # Lead with the sweeping shoulder and let the opposite
                 # shoulder rise into the HOLD. Keep the feet planted

@@ -26,6 +26,7 @@ from .sweeps import (
     continuity,
     full_turns,
     lap_entries,
+    lap_pads,
     paired_launches,
     rim_links,
     rim_runs,
@@ -82,6 +83,9 @@ class Task:
     pair_start: float | None = None
     # TOUCH index, actual time and the rail being followed after any handoff.
     sensor_hits: tuple[tuple[int, float, int | None], ...] = ()
+    # Keep the unit-circle direction for the angular sweep planner.
+    # The A sensor determines the contact radius during sampling.
+    sweep_pad: str | None = None
 
     @classmethod
     def from_note(cls, n, events=()):
@@ -703,6 +707,7 @@ def arrange(
     runs = list(accented_runs(jobs, movement.sweep_interval))
     wheels = rim_links(jobs, runs, movement.sweep_interval)
     laps = lap_entries(notes, movement.sweep_interval)
+    inside = lap_pads(notes, movement.sweep_interval)
     keep = {}
     if not movement.prefer_paging:
         keep, repeats = solo_preferences(jobs, movement.sweep_interval)
@@ -930,6 +935,8 @@ def arrange(
             if q.stamp in bridges:
                 q.pad = bridges[q.stamp]
                 q.unison = True
+            if inside and q.start == q.end and len(q.events) == 1:
+                q.sweep_pad = inside.get(q.events[0])
             q.wheel = q.first in wheels.get(q.stamp, ())
             if any(run[0][0] <= q.stamp <= run[-1][0] for run in runs):
                 q.accent = not q.wheel

@@ -14,7 +14,7 @@ from live2d_maimai.backend.clearance import (
     wind_up,
 )
 from live2d_maimai.backend.config import Movement
-from live2d_maimai.backend.geometry import key
+from live2d_maimai.backend.geometry import key, point
 from live2d_maimai.backend.phrasing import parallel_sweeps
 from live2d_maimai.backend.plan import Task, arrange, exposures, samples
 from live2d_maimai.backend.sweeps import (
@@ -22,6 +22,8 @@ from live2d_maimai.backend.sweeps import (
     counterbalance,
     full_turns,
     lap_entries,
+    lap_overlay,
+    lap_pads,
     opposing,
     ring_groups,
     solo_wheels,
@@ -336,8 +338,79 @@ def diameter_laps(mirror, tail=""):
     return parse(f"&first=0.1\n&inote_5=(177.6){{12}}{body}{tail},E")[1]
 
 
+def test_lap_replay_reconstructs_the_inner_pad_from_the_unmodified_notes():
+    notes = score("1b/5,2/6,3/7,4/8,1h[12:5]/5,6,7,8,,2,3,4,5,6,7,8", div=48)
+    cfg = {"center": [960, 540], "radius": 312.8}
+    center = complex(*cfg["center"])
+    times = sorted(set(ticks(0.9, 2, 60)).union(*(checkpoints(n) for n in notes)))
+    hold = next(n for n in notes if n.kind == "hold")
+    outer = {
+        n.start: n.path[0][1]
+        for n in notes
+        if n.token in ("5", "6", "7", "8") and n.start < hold.start
+    }
+    inner = {
+        n.start: n.token[0]
+        for n in notes
+        if n.kind == "tap" and (n.start >= hold.start or int(n.token[0]) <= 4)
+    }
+
+    def replay(prefix):
+        samples = {
+            t: (
+                center + cfg["radius"] * outer.get(t, key(1)),
+                center + cfg["radius"] * point(prefix + inner[t])
+                if t in inner
+                else center,
+            )
+            for t in times
+        }
+        return assess(notes, cfg, times, samples)
+
+    result, records = replay("A")
+    assert not result["misses"]
+    hits = [r for r in records if "pad" in r]
+    assert len(hits) == len(inner)
+    assert all(r["hand"] == "L" and r["outer_only_px"] > 45 for r in hits)
+    wrong, _ = replay("")
+    assert len(wrong["misses"]) == len(hits)
+
+
 @pytest.mark.parametrize("mirror", [False, True])
-def test_open_entry_keeps_the_diameter_hand_low_then_braces_above_three_laps(mirror):
+def test_inner_sweep_uses_the_scored_a_sensors_and_leaves_the_hold_on_the_button(
+    mirror,
+):
+    tail = ",,2,3,4,5,6,7,8,1,2,3,4,D8"
+    if mirror:
+        tail = re.sub(r"([1-8])", lambda m: str(9 - int(m[1])), tail)
+    notes = diameter_laps(mirror, tail)
+    snapshot = [n.export() for n in notes]
+    arms, _ = arrange(notes, 5)
+    [wheel] = solo_wheels(arms)
+    paths, _ = coordinate(arms, 340, stabilize_elbows=True, wheels=[wheel])
+    round_holds([wheel], paths, True)
+    stamps = lap_pads(notes, 0.08)
+    hints = lap_overlay(notes, 0.08)
+    assert not lap_pads(notes, 0.025)
+    assert len(stamps) == len(hints) == 33
+    assert not any(q.sweep_pad for q in arms[1 - wheel.hand])
+    for h, tasks in enumerate(arms):
+        pos = dict(paths[h])
+        for q in tasks:
+            if not wheel.start - 1e-6 <= q.start <= wheel.end + 1e-6:
+                continue
+            if not q.sweep_pad:
+                assert pos[q.start] == q.first and pos[q.end] == q.last
+                continue
+            [i] = q.events
+            assert q.sweep_pad == stamps[i] == "A" + notes[i].token[0]
+            assert pos[q.start] == pytest.approx(point(q.sweep_pad))
+            assert complex(*hints[str(i)]["xy"]) == pytest.approx(pos[q.start])
+    assert [n.export() for n in notes] == snapshot
+
+
+@pytest.mark.parametrize("mirror", [False, True])
+def test_open_entry_keeps_the_elbow_down_behind_three_laps(mirror):
     # The final missed button coincides exactly with the HOLD release.
     tail = ",,2,3,4,5,6,7,8,1,2,3,4,D8"
     if mirror:
@@ -363,14 +436,16 @@ def test_open_entry_keeps_the_diameter_hand_low_then_braces_above_three_laps(mir
             if t in pinned or hand != h and not hold.end < t < wheel.return_at:
                 assert z == before[hand][t]
     flight = [z for t, z in paths[1 - h] if hold.end < t < wheel.return_at]
-    assert -1.16 < min(z.imag for z in flight) < -1.04
-    assert max(abs(z) for z in flight) < 1.16
+    assert -1.18 < min(z.imag for z in flight) < -1.04
+    assert max(abs(z) for z in flight) < 1.18
     bearings = [({8: [(t, 0) for t, _ in path]}, None) for path in paths]
     shifts = guard_holds([wheel], bearings, True)
-    assert shifts[h](hold.start + 0.25) > 0 > shifts[1 - h](hold.start + 0.25)
-    assert all(f(wheel.start - 0.05) == f(wheel.return_at + 0.02) == 0 for f in shifts)
+    assert shifts[h](hold.start + 0.25) == -0.13
+    depth = shifts[1 - h]
+    assert depth(hold.start + 0.25) == 0.42
+    assert depth(wheel.start - 0.05) == depth(wheel.return_at + 0.02) == 0
     assert all(
-        -22 < v * 2.5 - 45 < -16
+        -34 < v * 2.5 - 45 < -30
         for t, v in bearings[1 - h][0][8]
         if hold.start + 0.05 < t < hold.end
     )

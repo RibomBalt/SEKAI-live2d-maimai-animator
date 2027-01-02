@@ -286,6 +286,6 @@ def describe(notes, meta, arms, timing):
                         row["info"]["group"] = "full_panel"
             if n.kind == "hold" and q.end < n.end - 1e-6:
                 row["info"]["release"] = round(q.end, 9)
-            if q.pad:
-                row["info"]["pad"] = q.pad
+            if q.pad or q.sweep_pad:
+                row["info"]["pad"] = q.pad or q.sweep_pad
     return plan

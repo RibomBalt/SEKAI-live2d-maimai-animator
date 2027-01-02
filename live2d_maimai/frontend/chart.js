@@ -103,6 +103,7 @@ export async function board(canvas, data, cover) {
     n.start = n.path[0][0];
     n.end = n.path.at(-1)[0];
     n.strike = data.jack_pads?.[index];
+    n.lapPad = data.lap_pads?.[index];
     n.slide = ["slide", "wifi"].includes(n.kind);
     if (n.slide) {
       n.sweep = data.clearing_paths?.[index] ?? n.path;
@@ -627,7 +628,9 @@ export async function board(canvas, data, cover) {
         ? "RL"[hit.side] +
           (hit.pad.startsWith("A") ? "    内屏 " : "    外键 ") +
           hit.pad
-        : n.token;
+        : visible && n.lapPad
+          ? "内屏 " + n.lapPad.pad
+          : n.token;
       text("NOTE     /     " + label, 1500, 875, 21, mint);
       text(token, 1500, 928, 29, white, 500, "left", 314);
     }

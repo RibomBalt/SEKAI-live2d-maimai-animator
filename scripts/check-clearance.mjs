@@ -3,7 +3,8 @@
 import { launch } from "../live2d_maimai/frontend/chrome.mjs";
 import { serve } from "../live2d_maimai/frontend/server.mjs";
 
-const [song, start, end, rate = "120"] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const [song, start, end, rate = "120"] = args.filter((s) => s !== "--layers");
 const lo = Number(start),
   hi = Number(end),
   hz = Number(rate);
@@ -14,7 +15,9 @@ if (
   hz < 1 ||
   hz > 2000
 )
-  throw Error("Usage: node scripts/check-clearance.mjs SONG START END [HZ]");
+  throw Error(
+    "Usage: node scripts/check-clearance.mjs SONG START END [HZ] [--layers]",
+  );
 
 function replay({ song, lo, hi, hz }) {
   if (window.failure) throw Error(window.failure);
@@ -72,10 +75,11 @@ function replay({ song, lo, hi, hz }) {
     if (!stats[name] || value < stats[name].px)
       stats[name] = { px: value, time };
   }
+  const lift = ["R", "L"].map((h) => params.ids.indexOf("ParamArm" + h + 9));
   const ticks = new Set([lo, hi]);
   for (let i = Math.ceil(lo * hz); i / hz < hi; i++) ticks.add(i / hz);
   for (const time of [...ticks].sort((a, b) => a - b)) {
-    pose(time);
+    const markers = pose(time);
     for (const [name, index] of waist) {
       const v = params.values[index];
       const range = (stats.waist[name] ??= [v, v]);
@@ -89,6 +93,14 @@ function replay({ song, lo, hi, hz }) {
         [...wrist, wristClearance],
       ],
     );
+    // At a press the marker is on the glass. During a lift the wrist
+    // and the glove retreat together. A wrist-to-marker segment is a
+    // centreline estimate and does not model individual finger shapes.
+    const tips = markers.map(([x, y], h) => [
+      x,
+      y,
+      lift[h] < 0 ? 0 : 0.14 * depth * params.values[lift[h]],
+    ]);
     const [r, l] = bones.map((arm) => arm.map((p) => p.slice(0, 2)));
     const projection = nearest(r, l);
     if (projection < 1e-6) stats.projected_crossings++;
@@ -97,7 +109,14 @@ function replay({ song, lo, hi, hz }) {
     // A forearm can pass in front of the far shoulder. Check the two
     // forearms separately and record when an elbow rises above its shoulder.
     minimum("projected_forearms", gap(r[1], r[2], l[1], l[2]), time);
-    for (const [s, e] of bones) {
+    minimum("hands_3d", gap(bones[0][2], tips[0], bones[1][2], tips[1]), time);
+    for (const [h, [s, e, w]] of bones.entries()) {
+      minimum(
+        "hand_to_forearm_3d",
+        gap(w, tips[h], bones[1 - h][1], bones[1 - h][2]),
+        time,
+      );
+      minimum("elbow_" + "RL"[h] + "_below_shoulder", e[1] - s[1], time);
       minimum("elbow_below_shoulder", e[1] - s[1], time);
       minimum("upper_projection", Math.hypot(e[0] - s[0], e[1] - s[1]), time);
     }
@@ -152,23 +171,84 @@ function replay({ song, lo, hi, hz }) {
   }
   return stats;
 }
+// Render the six articulated parts separately. Centreline clearance does
+// not imply that a fingertip cannot cover fabric in a frontal projection.
+async function layers({ song, lo, hi, textures }) {
+  const { rig, data, pose } = demo;
+  const { renderer } = await import("/renderer.js");
+  const canvas = document.createElement("canvas");
+  const w = (canvas.width = 960),
+    h = (canvas.height = 540);
+  const draw = await renderer(
+    canvas,
+    rig,
+    textures.map((t) => "/data/" + song + "/" + t),
+    data.config,
+  );
+  const gl = canvas.getContext("webgl2");
+  const alpha = rig.model.drawables.opacities;
+  const saved = alpha.slice();
+  const groups = rig.armLayers.flatMap((arm) => arm.groups);
+  const parts = ["upper", "forearm", "hand"];
+  const pixels = new Uint8Array(4 * w * h);
+  const mask = new Uint8Array(w * h);
+  const result = { hz: 60, samples: 0, pixel_scale: 2, pairs: {} };
+  for (const a of parts)
+    for (const b of parts)
+      result.pairs[a + "_" + b] = { frames: 0, peak_px2: 0 };
+  for (let j = Math.ceil(lo * 60); j / 60 <= hi; j++) {
+    const time = j / 60;
+    pose(time);
+    result.samples++;
+    saved.set(alpha);
+    mask.fill(0);
+    for (const [k, group] of groups.entries()) {
+      alpha.fill(0);
+      for (const i of group) alpha[i] = saved[i];
+      draw();
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      alpha.set(saved);
+      if (gl.getError()) throw Error("Arm readback failed at " + time);
+      const area = [0, 0, 0];
+      for (let i = 0; i < mask.length; i++) {
+        if (pixels[i * 4 + 3] < 128) continue;
+        if (k < 3) mask[i] |= 1 << k;
+        else if (mask[i]) {
+          for (let a = 0; a < 3; a++) if (mask[i] & (1 << a)) area[a] += 4;
+        }
+      }
+      for (const [a, count] of area.entries()) {
+        if (!count) continue;
+        const pair = result.pairs[parts[a] + "_" + parts[k - 3]];
+        pair.frames++;
+        if (count > pair.peak_px2)
+          Object.assign(pair, { peak_px2: count, time });
+      }
+    }
+  }
+  return result;
+}
+
 const server = await serve();
 try {
   const browser = await launch();
   try {
     const base = "http://127.0.0.1:" + server.address().port;
     const songs = await (await fetch(base + "/songs")).json();
-    if (!songs.some((q) => q.id === song)) throw Error("Unknown song " + song);
+    const entry = songs.find((q) => q.id === song);
+    if (!entry) throw Error("Unknown song " + song);
     const page = await browser.newPage();
     await page.goto(base + "/?song=" + encodeURIComponent(song));
     await page.waitForFunction(() => window.demo || window.failure);
-    console.log(
-      JSON.stringify(
-        await page.evaluate(replay, { song, lo, hi, hz }),
-        null,
-        2,
-      ),
-    );
+    const stats = await page.evaluate(replay, { song, lo, hi, hz });
+    if (args.includes("--layers"))
+      stats.layers = await page.evaluate(layers, {
+        song,
+        lo,
+        hi,
+        textures: entry.textures,
+      });
+    console.log(JSON.stringify(stats, null, 2));
   } finally {
     await browser.close();
   }

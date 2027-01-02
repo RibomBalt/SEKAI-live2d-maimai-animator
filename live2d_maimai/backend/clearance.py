@@ -8,7 +8,7 @@ from math import ceil, cos, exp, pi, radians, sin
 
 from .articulation import Linear, ease, smooth
 from .config import DEFAULT_SWEEP_MS, Movement
-from .geometry import key
+from .geometry import RADII, key
 from .plan import (
     exposures,
     repeated_strike,
@@ -254,6 +254,29 @@ def change_places(arms, paths):
                 path[i] = t, z
 
 
+def apply_lap_pads(tasks, path):
+    """Change radius once on entry and exit, never between the inner taps."""
+    for j, task in enumerate(tasks):
+        if not task.sweep_pad or j and tasks[j - 1].sweep_pad:
+            continue
+        a = max(tasks[j - 1].end, task.start - 0.12) if j else task.start
+        k = j
+        while k + 1 < len(tasks) and tasks[k + 1].sweep_pad:
+            k += 1
+        b = (
+            min(tasks[k + 1].start, tasks[k].end + 0.12)
+            if k + 1 < len(tasks)
+            else tasks[k].end
+        )
+        lo = bisect_left(path, a, key=lambda row: row[0])
+        hi = bisect_right(path, b, key=lambda row: row[0])
+        for i in range(lo, hi):
+            t, z = path[i]
+            enter = ease((t - a) / (task.start - a)) if a < task.start else 1
+            leave = ease((b - t) / (b - tasks[k].end)) if b > tasks[k].end else 1
+            path[i] = t, z * (1 - (1 - RADII["A"]) * enter * leave)
+
+
 def coordinate(arms, radius, *, stabilize_elbows=False, movement=None, wheels=()):
     movement = movement or Movement()
     targets = [
@@ -275,7 +298,7 @@ def coordinate(arms, radius, *, stabilize_elbows=False, movement=None, wheels=()
             delay_entry(arm, frames, wheel)
 
     def build(h, stops=None):
-        return list(
+        path = list(
             dense(
                 samples(
                     arms[h],
@@ -287,6 +310,9 @@ def coordinate(arms, radius, *, stabilize_elbows=False, movement=None, wheels=()
                 )
             )
         )
+
+        apply_lap_pads(arms[h], path)
+        return path
 
     initial = [build(h) for h in range(2)]
     paths, lifts, fields = [], [], []
@@ -546,39 +572,57 @@ def prepare_pickup(wheel, paths, middle=False):
 
 
 def clear_top(wheel, path):
-    """Lift above the rim until the next pass below the released key."""
+    """Follow the outside edge until the sweep passes the released key."""
     hold = wheel.overhead
     leave = bisect_right(path, hold.end, key=lambda row: row[0])
     arrive = bisect_left(path, wheel.return_at, key=lambda row: row[0])
     for j in range(leave, arrive):
         t, z = path[j]
         u = (t - hold.end) / wheel.period
-        angle = (1 - 2 * wheel.hand) * 1.18 * ease(u / 6.75)
-        outer = hold.first * rect(1 + 0.145 * ease(u / 3.4), angle)
+        angle = (1 - 2 * wheel.hand) * 0.91 * ease(u / 6.5)
+        outer = hold.first * rect(1 + 0.168 * ease(u / 3.4), angle)
         mix = ease(u / 1.6) * ease((wheel.return_at - t) / (3.8 * wheel.period))
         path[j] = t, z + mix * (outer - z)
 
 
-def brace_top(wheel, bearings, depths):
-    """Brace on a diagonal, with the elbow close to shoulder height.
+def tuck_elbow(wheel, bearings, depths):
+    """Keep the holding elbow down while the free hand sweeps the inside.
 
-    Let the forearm rise as the free hand passes below. Turn the hand
-    back toward the near side on release, then relax before the next hit.
+    Lead the circle with the forearm, then vary its inclination once per
+    revolution. The HOLD uses a stable diagonal and a small wrist bend.
+    Depth offsets are fractions of a forearm and taper off in free flight.
     """
     hold = wheel.overhead
-    tail = wheel.return_at - hold.end if wheel.return_at else 0.14
     for h, (axes, _) in enumerate(bearings):
+        moving = h == wheel.hand
+        start = wheel.start - (0.08 if moving else min(0.028, wheel.period))
+        end = wheel.end + 0.075 if moving else hold.end + 0.245
         axis = axes[8]
-        lo = bisect_left(axis, wheel.start - 0.015, key=lambda row: row[0])
-        hi = bisect_right(axis, hold.end + tail, key=lambda row: row[0])
+        lo = bisect_left(axis, start, key=lambda row: row[0])
+        hi = bisect_right(axis, end, key=lambda row: row[0])
         for j in range(max(0, lo - 1), min(len(axis), hi + 1)):
             t, v = axis[j]
-            mix = ease((t - wheel.start + 0.012) / (hold.start - wheel.start + 0.022))
-            mix *= ease((hold.end + tail - t) / min(tail, 0.12))
-            if h != wheel.hand:
-                aim = -19 - 17 * ease((t - hold.end) / 0.188)
-                axis[j] = t, v + mix * ((aim + 45) / 2.5 - v)
-            depths[h][t] = (-0.1 if h != wheel.hand else 0.04) * mix
+            if moving:
+                u = (t - wheel.start) / wheel.period
+                # Upright at the far side, more horizontal on the return.
+                bearing = -65 - 32 * cos(pi / 4 * (u - 1))
+                aim = -91 + ease((u - 1) / 1.3) * (bearing + 91)
+                mix = ease((t - start) / 0.085) * ease((end - t) / 0.1)
+                depths[h][t] = -0.13 * mix
+            else:
+                settle = ease((t - hold.start + 0.008) / 0.055)
+                release = ease((t - hold.end) / 0.15)
+                aim = -37 + 6 * settle - 24 * release
+                mix = ease((t - start) / (hold.start - start + 0.005))
+                mix *= ease((end - t) / 0.12)
+                depths[h][t] = 0.42 * mix
+            axis[j] = t, v + mix * ((aim + 45) / 2.5 - v)
+
+        if not moving and 7 in axes:
+            for j, (t, bend) in enumerate(axes[7]):
+                mix = ease((t - start) / 0.155) * ease((end - t) / 0.16)
+                if mix:
+                    axes[7][j] = t, bend + mix * (3 - bend)
 
 
 def round_holds(wheels, paths, middle=False):
@@ -613,19 +657,23 @@ def round_holds(wheels, paths, middle=False):
                 # The key on either side has |p.imag| = sin(45°).
                 # Keep the contact and its nearest presentation frame.
                 if abs(p.imag) < 0.64:
-                    cap = 0.495 + 0.51 * ease((abs(p.imag) - 0.1) / 0.55)
+                    if hold is wheel.overhead:
+                        # Cut a chord under the hand, clear of the fingertips.
+                        cap = 0.365 + 0.5 * ease((abs(p.imag) - 0.12) / 0.55)
+                    else:
+                        cap = 0.495 + 0.51 * ease((abs(p.imag) - 0.1) / 0.55)
                     path[k] = t, complex(min(p.real, cap), p.imag) * hold.first
 
 
 def guard_holds(wheels, bearings, middle=False):
-    """Leave the lane under a high HOLD clear for the opposite hand."""
+    """Make room for a sweep around an occupied high key."""
     depths = [{}, {}]
     for wheel in wheels:
         other = 1 - wheel.hand
         holds = {hold.start: hold for _, _, hold in wheel.bypasses}
         for hold in holds.values():
             if hold is wheel.overhead:
-                brace_top(wheel, bearings, depths)
+                tuck_elbow(wheel, bearings, depths)
                 continue
             held = hold.first
             if held.imag >= -0.85 or (1 - 2 * wheel.hand) * held.real <= 0:

@@ -405,6 +405,8 @@ def animate(notes, duration, rig, config, arms, performance=None):
     forms, breaks = flourishes(tracks, paths, lifts, duration, gestures_enabled)
     if performance is not None:
         performance.update(hand_states=tracks, rest_gestures=breaks)
+        if inner := sweeps.lap_overlay(notes, config.movement.sweep_interval):
+            performance["lap_pads"] = inner
     drives = (
         [
             dynamics.drive(tasks, paths[h], h, duration, config.movement)

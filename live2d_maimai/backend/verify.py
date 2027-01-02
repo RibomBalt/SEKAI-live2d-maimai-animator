@@ -30,7 +30,7 @@ from .phrasing import (
     turns,
 )
 from .strokes import alternatives, designs, scheduled_paths
-from .sweeps import wheel_runs
+from .sweeps import lap_overlay, lap_pads, wheel_runs
 from .touch import full_panel, palm_offset, touch_strokes
 
 FRAME = 1 / 60
@@ -793,6 +793,7 @@ def assess(
     radius = config["radius"]
     movement = movement_settings(config)
     pads = jack_strikes(notes, movement.jack_interval)
+    inner = lap_pads(notes, movement.sweep_interval)
     releases = release_candidates(notes, config)
 
     def distance(t, z, hand):
@@ -825,10 +826,11 @@ def assess(
     discrete = []
     frame_misses = []
     records = []
-    for n in notes:
+    for note_index, n in enumerate(notes):
         start, end = n.start, n.end
         early = None
         pad = pads.get(beat(start)) if n.kind in ("tap", "star") else None
+        sector = inner.get(note_index)
         touch = fixed_touches.get(id(n))
         if touch:
             hand, wide, hit = touch
@@ -903,7 +905,7 @@ def assess(
             ]
             # Reconstruct the unique numbered surface from the source chart.
             # The idle hand cannot rescue a miss on an alternating strike.
-            target = pad.position if pad else n.path[0][1]
+            target = pad.position if pad else point(sector) if sector else n.path[0][1]
             candidates = (pad.side,) if pad else (0, 1)
             err, delay, t, hand = min(
                 (
@@ -975,6 +977,7 @@ def assess(
         if (
             n.kind in ("tap", "star")
             and not pad
+            and not sector
             and start == end
             and err <= 0.08
             and (other := distance(t, n.path[0][1], 1 - hand)) <= 0.08
@@ -1011,8 +1014,8 @@ def assess(
         if n.kind == "wifi" and not n.lane:
             middle.append(record)
             continue
-        if pad:
-            record["pad"] = pad.pad
+        if pad or sector:
+            record["pad"] = pad.pad if pad else sector
             record["outer_only_px"] = distance(t, n.path[0][1], hand)
         if touch and wide:
             record["palm_center_px"] = hit["center_px"]
@@ -1409,7 +1412,11 @@ def _measure(sid, entry, cache):
     ] and chart.get("clearing_paths", {}) == scheduled_paths(
         notes, expected, chart["config"]
     )
-    interval = movement_settings(chart["config"]).jack_interval
+    movement = movement_settings(chart["config"])
+    overlay_matches &= chart.get("lap_pads", {}) == lap_overlay(
+        notes, movement.sweep_interval
+    )
+    interval = movement.jack_interval
     overlay_matches &= chart.get("jack_pads", {}) == jack_pads(notes, interval)
     trajectory = [samples[t] for t in ticks(0, duration, 60)]
     velocities = [[b[h] - a[h] for a, b in pairwise(trajectory)] for h in (0, 1)]
